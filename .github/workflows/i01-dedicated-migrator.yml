@@ -203,3 +203,60 @@ jobs:
         run: |
           bash -n scripts/run-i01-local.sh
           bash scripts/run-i01-local.sh
+
+      - name: I02 E4 candidate committed upgrade and pre-upgrade restore
+        run: |
+          # Use only this job's disposable PostgreSQL service. No active
+          # revision or existing application database is modified.
+          psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE medarchive_i02_cutover'
+          target=postgresql://postgres:ci-admin-only@localhost:5432/medarchive_i02_cutover
+          psql "$target" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE, CREATE ON SCHEMA public TO medarchive_owner'
+          export MEDARCHIVE_MIGRATION_DATABASE_URL=postgresql+asyncpg://medarchive_migrator:ci-migrator-only@localhost:5432/medarchive_i02_cutover
+          alembic upgrade 0024_receipt_invalidation
+          client_bin="$RUNNER_TEMP/postgresql16-client"
+          export PATH="$client_bin:$PATH"
+          snapshot="$RUNNER_TEMP/i02-pre-cutover.dump"
+          pg_dump --format=custom --no-owner --no-acl --file="$snapshot" "$target"
+          # A temporary revision directory exercises the real Alembic graph,
+          # revision tracking, transaction and dedicated migration identity.
+          tempdir="$(mktemp -d "$RUNNER_TEMP/i02-alembic.XXXXXX")"
+          cp -r migrations "$tempdir/migrations"
+          cp migrations/candidates/0025_workflow_cutover.py "$tempdir/migrations/versions/"
+          python - "$tempdir" <<'PY'
+          import sys
+          from alembic import command
+          from alembic.config import Config
+          from alembic.script import ScriptDirectory
+          config = Config("alembic.ini")
+          config.set_main_option("script_location", sys.argv[1] + "/migrations")
+          assert ScriptDirectory.from_config(config).get_current_head() == "0025_workflow_cutover"
+          command.upgrade(config, "head")
+          PY
+          psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $cutover$
+          BEGIN
+            IF (SELECT version_num FROM public.alembic_version) <> '0025_workflow_cutover'
+              OR to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
+              OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard' AND tgenabled='O')
+              OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                  WHERE n.nspname='public' AND pg_get_userbyid(p.proowner) <> 'medarchive_owner')
+            THEN RAISE EXCEPTION 'Committed E4 schema mismatch'; END IF;
+          END $cutover$;
+          SQL
+          psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE medarchive_i02_pre_restore'
+          restored=postgresql://postgres:ci-admin-only@localhost:5432/medarchive_i02_pre_restore
+          psql "$restored" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE, CREATE ON SCHEMA public TO medarchive_owner'
+          PGPASSWORD=ci-admin-only pg_restore --role=medarchive_owner --no-owner --no-acl --exit-on-error --host=localhost --username=postgres --dbname=medarchive_i02_pre_restore "$snapshot"
+          psql "$restored" -X -v ON_ERROR_STOP=1 -c 'SET ROLE medarchive_owner' -f db/postgresql/grant-backup-read.sql
+          psql "$restored" -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $restored$
+          BEGIN
+            IF (SELECT version_num FROM public.alembic_version) <> '0024_receipt_invalidation'
+              OR to_regclass('public.uq_card_one_active_archive_request') IS NULL
+              OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.cards'::regclass
+                  AND conname='fk_card_shipment_manifest')
+              OR EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard')
+            THEN RAISE EXCEPTION 'Pre-cutover restore mismatch'; END IF;
+          END $restored$;
+          SQL
+          rm -f "$snapshot"
