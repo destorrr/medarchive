@@ -516,6 +516,19 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             assert active_placement is not None
             assert active_placement.shelf_id == archive_shelf.id
             assert active_placement.placed_by == archive_actor.id
+            other_shelf = ArchiveShelf(section_name="I06 test", shelf_name=uuid.uuid4().hex[:10], is_active=True)
+            session.add(other_shelf)
+            await session.flush()
+            moved = await client.post("/placement/move-box", data={
+                "box_id": str(central_box_id), "shelf_id": str(other_shelf.id),
+            })
+            assert moved.status_code == 303
+            await session.refresh(active_placement)
+            assert active_placement.removed_at is not None
+            assert await session.scalar(select(BoxPlacement.shelf_id).where(
+                BoxPlacement.box_id == central_box_id, BoxPlacement.removed_at.is_(None)
+            )) == other_shelf.id
+
 
         await session.refresh(card)
         await session.refresh(second_card)

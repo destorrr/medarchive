@@ -186,6 +186,49 @@ class PostgreSQLArchiveWorkflow:
         })
         return placement
 
+    async def move_box(self, *, box_id: uuid.UUID, shelf_id: uuid.UUID,
+                       actor_id: uuid.UUID) -> BoxPlacement:
+        actor = await self._user(actor_id, "archive")
+        box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
+        archive = await self.session.scalar(select(Location).where(
+            Location.kind == "archive", Location.is_active.is_(True)
+        ))
+        if box is None or archive is None or box.status != "active" or box.current_location_id != archive.id or box.current_shipment_id is not None:
+            raise ArchiveWorkflowError("Коробка недоступна для перемещения")
+        placement = await self.session.scalar(select(BoxPlacement).where(
+            BoxPlacement.box_id == box.id, BoxPlacement.removed_at.is_(None)
+        ).with_for_update())
+        if placement is None:
+            raise ArchiveWorkflowError("Коробка не размещена на полке")
+        if placement.shelf_id == shelf_id:
+            raise ArchiveWorkflowError("Выберите другую полку")
+        request_id = await self.session.scalar(select(ArchiveRequest.id).join(
+            BoxCardMembership, BoxCardMembership.card_id == ArchiveRequest.card_id
+        ).join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id).where(
+            BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None),
+            BoxCardMembership.removed_at.is_(None),
+            ArchiveRequest.status.in_(("new", "in_progress")),
+        ).limit(1))
+        if request_id is not None:
+            raise ArchiveWorkflowError("Коробка содержит карту с незавершённой заявкой")
+        shelf = await self.session.scalar(select(ArchiveShelf).where(
+            ArchiveShelf.id == shelf_id, ArchiveShelf.is_active.is_(True)
+        ).with_for_update())
+        if shelf is None:
+            raise ArchiveWorkflowError("Архивная полка не найдена или неактивна")
+        previous_shelf_id = placement.shelf_id
+        placement.removed_at = datetime.now(timezone.utc)
+        placement.removed_by = actor.id
+        await self.session.flush()
+        new_placement = BoxPlacement(box_id=box.id, shelf_id=shelf.id, placed_by=actor.id)
+        self.session.add(new_placement)
+        await self.session.flush()
+        await self._event("box.moved_in_archive", "box", box.id, actor.id, {
+            "from_shelf_id": str(previous_shelf_id), "to_shelf_id": str(shelf.id),
+            "placement_id": str(new_placement.id),
+        })
+        return new_placement
+
     async def place_card(
         self, *, card_id: uuid.UUID, shelf_id: uuid.UUID, actor_id: uuid.UUID
     ) -> CardPlacement:

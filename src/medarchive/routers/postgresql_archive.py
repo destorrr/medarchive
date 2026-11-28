@@ -526,6 +526,27 @@ async def place_box(
     return RedirectResponse("/placement?message=Коробка+размещена", status_code=303)
 
 
+@router.post("/placement/move-box")
+async def move_box(
+    request: Request,
+    box_id: uuid.UUID = Form(...),
+    shelf_id: uuid.UUID = Form(...),
+    user: User = Depends(archive_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        await PostgreSQLArchiveWorkflow(session).move_box(
+            box_id=box_id, shelf_id=shelf_id, actor_id=user.id
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
+                                    else "Перемещение заблокировано.", user=user, session=session)
+    return RedirectResponse("/placement?message=" + quote("Коробка перемещена.", safe=""), status_code=303)
+
+
 @router.post("/placement/card")
 async def place_card(
     request: Request,
