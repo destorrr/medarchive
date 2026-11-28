@@ -2164,6 +2164,8 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
         async with database.session_factory() as session:
             session.add_all([target_admin, standby_admin, employee])
             await session.commit()
+            from medarchive.dependencies import get_auth
+            old_token = get_auth().create_session_token(employee)
 
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -2240,6 +2242,25 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
             assert persisted[standby_admin.id].role == "admin"
             assert persisted[standby_admin.id].is_active is True
             assert persisted[employee.id].is_active is True
+            assert persisted[employee.id].session_version == 2
+            assert persisted[target_admin.id].session_version == 1
+
+            from fastapi import HTTPException
+            from starlette.requests import Request
+            from medarchive.dependencies import get_pg_current_user
+
+            def request_with_token(token):
+                return Request({"type": "http", "headers": [
+                    (b"cookie", f"session={token}".encode())
+                ], "method": "GET", "path": "/"})
+
+            with pytest.raises(HTTPException) as revoked:
+                await get_pg_current_user(request_with_token(old_token), session)
+            assert revoked.value.status_code == 401
+            fresh_token = get_auth().create_session_token(persisted[employee.id])
+            assert (await get_pg_current_user(
+                request_with_token(fresh_token), session
+            )).id == employee.id
     finally:
         async with database.session_factory() as session:
             for user_id in (target_admin.id, standby_admin.id, employee.id):

@@ -34,6 +34,9 @@ class AuthService:
             # A one-way credential fingerprint revokes previously issued sessions
             # after a password reset without exposing the password hash in the cookie.
             payload["credential_version"] = hashlib.sha256(password_hash.encode()).hexdigest()
+        session_version = getattr(user, "session_version", None)
+        if session_version is not None:
+            payload["session_version"] = session_version
         return self._serializer.dumps(payload)
 
     def verify_session_token(self, token: str) -> dict | None:

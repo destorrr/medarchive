@@ -328,6 +328,13 @@ class PostgreSQLAdminService:
             role != "admin" or not next_active
         ):
             await self._ensure_another_active_admin(user.id)
+        if (
+            role != user.role
+            or branch_id != user.branch_id
+            or next_active != user.is_active
+            or password_hash is not None
+        ):
+            user.session_version += 1
         user.full_name, user.role, user.branch_id = full_name, role, branch_id
         user.is_active = next_active
         if password_hash:
