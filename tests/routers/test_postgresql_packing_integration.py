@@ -219,6 +219,29 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
                 DomainEvent.aggregate_id == box_id,
             ))
             assert event is not None
+
+            manual_box = await client.post("/packing/new-box")
+            manual_box_id = parse_qs(urlparse(manual_box.headers["location"]).query)["box_id"][0]
+            manual = {"box_id": manual_box_id, "card_number": f"MAN-{uuid.uuid4().hex[:12]}",
+                      "full_name": qr["full_name"], "birth_date": "1985-04-23"}
+            review = await client.post("/packing/manual-card", data=manual)
+            assert review.status_code == 200
+            assert qr["card_number"] in review.text
+            assert await session.scalar(select(Card.id).where(Card.card_number == manual["card_number"])) is None
+            accepted = await client.post("/packing/manual-card", data={**manual, "confirmed": "true"})
+            assert accepted.status_code == 303
+            manual_card = await session.scalar(select(Card).where(Card.card_number == manual["card_number"]))
+            assert manual_card is not None and manual_card.phone is None
+            assert await session.scalar(select(BoxCardMembership.id).where(
+                BoxCardMembership.card_id == manual_card.id, BoxCardMembership.removed_at.is_(None)
+            )) is not None
+            duplicate_manual = await client.post("/packing/manual-card", data={**manual, "confirmed": "true"})
+            assert duplicate_manual.status_code == 200
+            rejected = {**manual, "box_id": str(box_id), "card_number": f"FAIL-{uuid.uuid4().hex[:12]}"}
+            response = await client.post("/packing/manual-card", data={**rejected, "confirmed": "true"})
+            assert response.status_code == 200
+            assert await session.scalar(select(Card.id).where(Card.card_number == rejected["card_number"])) is None
+
     finally:
         app.dependency_overrides.clear()
         await session.rollback()

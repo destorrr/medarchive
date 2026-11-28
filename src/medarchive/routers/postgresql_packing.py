@@ -118,7 +118,10 @@ async def _render_packing(
     session: AsyncSession,
     **kwargs,
 ):
+    manual = kwargs.pop('manual', None)
+    matches = kwargs.pop('matches', [])
     context = await _packing_context(request, user, session, **kwargs)
+    context.update(manual=manual, matches=matches)
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_packing.html", context=context
     )
@@ -234,6 +237,47 @@ async def scan_card(
 
 # Old confirmation submissions use the same atomic operation.
 router.post("/packing/confirm-card")(scan_card)
+
+
+@router.post("/packing/manual-card")
+async def manual_card(
+    request: Request,
+    box_id: uuid.UUID = Form(...),
+    card_number: str = Form(...),
+    full_name: str = Form(...),
+    birth_date: str = Form(...),
+    phone: str = Form(""),
+    confirmed: bool = Form(False),
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    manual = dict(card_number=card_number, full_name=full_name,
+                  birth_date=birth_date, phone=phone)
+    try:
+        context = await _packing_context(request, user, session, box_id=box_id)
+        if context["box"] is None:
+            raise ValueError("Коробка недоступна")
+        card, matches = await PostgreSQLCardIntakeService(session).register_manual(
+            actor_id=user.id, confirmed=confirmed, **manual
+        )
+        if card is None:
+            return await _render_packing(request, user, session, box_id=box_id,
+                                         manual=manual, matches=matches)
+        await PostgreSQLShipmentWorkflow(session).add_card_to_box(
+            box_id=box_id, card_id=card.id, actor_id=user.id
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await _render_packing(
+            request, user, session, box_id=box_id, manual=manual,
+            error=str(exc) if isinstance(exc, ValueError) else "Конфликт данных. Карта не создана.",
+        )
+    return RedirectResponse(
+        url=f"/packing?box_id={box_id}&message={quote('Карта создана и добавлена в коробку.', safe='')}",
+        status_code=303,
+    )
 
 
 @router.post("/packing/remove-card")

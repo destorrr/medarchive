@@ -58,6 +58,26 @@
             </div>
             <button class="btn btn-primary" type="submit">Добавить по QR</button>
         </form>
+        <details {% if manual %}open{% endif %}>
+            <summary>Создать карту вручную</summary>
+            <form method="post" action="/packing/manual-card" class="operation-form">
+                <input type="hidden" name="box_id" value="{{ box.id }}">
+                <label for="manual-number">Номер карты</label>
+                <input id="manual-number" name="card_number" required value="{{ manual.card_number if manual else '' }}">
+                <label for="manual-name">ФИО пациента</label>
+                <input id="manual-name" name="full_name" required value="{{ manual.full_name if manual else '' }}">
+                <label for="manual-birth">Дата рождения</label>
+                <input id="manual-birth" name="birth_date" type="date" required value="{{ manual.birth_date if manual else '' }}">
+                <label for="manual-phone">Телефон (необязательно)</label>
+                <input id="manual-phone" name="phone" type="tel" value="{{ manual.phone if manual else '' }}">
+                {% if matches %}
+                <p>Найдены карты с таким ФИО. Проверьте совпадения:</p>
+                <ul>{% for match in matches %}<li>{{ match.full_name }} — {{ match.card_number }} — {{ match.date_of_birth }} — {{ match.phone or '—' }}</li>{% endfor %}</ul>
+                <label><input type="checkbox" name="confirmed" value="true" required> Создаю отдельную медицинскую карту</label>
+                {% endif %}
+                <button class="btn btn-primary" type="submit">Создать и добавить</button>
+            </form>
+        </details>
     </section>
 
     <section class="card operation-panel" aria-labelledby="box-content-title">

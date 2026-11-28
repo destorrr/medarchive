@@ -6,10 +6,10 @@ import json
 import uuid
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from medarchive.adapters.postgresql.models import Card, DomainEvent, Location, User
+from medarchive.adapters.postgresql.models import Card, DomainEvent, Location, Shipment, User
 
 
 class CardIntakeError(ValueError):
@@ -110,7 +110,7 @@ class PostgreSQLCardIntakeService:
     async def register_from_qr(
         self, *, payload: str, actor_id: uuid.UUID
     ) -> tuple[Card, bool]:
-        """Create a previously previewed card only after operator confirmation."""
+        """Register a QR card or return an existing available card."""
         actor, location = await self._actor_and_location(actor_id)
         data = self.parse_payload(payload)
         existing = await self.session.scalar(
@@ -135,6 +135,41 @@ class PostgreSQLCardIntakeService:
                 )
             return existing, False
 
+        return await self._create_card(data, actor, location, "medical_system_qr"), True
+
+    async def register_manual(
+        self, *, actor_id: uuid.UUID, card_number: str, full_name: str,
+        birth_date: str, phone: str = "", confirmed: bool = False,
+    ) -> tuple[Card | None, list[Card]]:
+        """Check visible name matches before creating a separate medical card."""
+        actor, location = await self._actor_and_location(actor_id)
+        card_number, full_name = card_number.strip(), full_name.strip()
+        if not card_number or not full_name:
+            raise CardIntakeError("Укажите номер карты и ФИО пациента")
+        try:
+            birthday = date.fromisoformat(birth_date.strip())
+        except ValueError as exc:
+            raise CardIntakeError("Укажите корректную дату рождения") from exc
+        if await self.session.scalar(select(Card.id).where(Card.card_number == card_number)):
+            raise CardIntakeError("Карта с таким номером уже зарегистрирована")
+        visible_shipments = select(Shipment.id).where(
+            Shipment.status == "in_transit",
+            or_(Shipment.from_location_id == location.id, Shipment.to_location_id == location.id),
+        )
+        candidates = (await self.session.scalars(select(Card).where(
+            or_(Card.current_location_id == location.id,
+                Card.current_shipment_id.in_(visible_shipments))
+        ).order_by(Card.full_name, Card.card_number))).all()
+        def normalized(value: str) -> str:
+            return " ".join(value.casefold().replace("ё", "е").split())
+        matches = [card for card in candidates if normalized(card.full_name) == normalized(full_name)]
+        if matches and not confirmed:
+            return None, matches
+        data = {"card_number": card_number, "full_name": full_name,
+                "birth_date": birthday, "phone": phone.strip() or None}
+        return await self._create_card(data, actor, location, "manual"), []
+
+    async def _create_card(self, data: dict, actor: User, location: Location, source: str) -> Card:
         card = Card(
             card_number=data["card_number"],
             full_name=data["full_name"],
@@ -150,14 +185,14 @@ class PostgreSQLCardIntakeService:
         self.session.add(card)
         await self.session.flush()
         self.session.add(DomainEvent(
-            event_type="card.registered_from_medical_system_qr",
+            event_type=("card.registered_from_medical_system_qr" if source == "medical_system_qr" else "card.registered_manually"),
             aggregate_type="card",
             aggregate_id=card.id,
             actor_user_id=actor.id,
             payload={
-                "source": "medical_system_qr",
+                "source": source,
                 "location_id": str(location.id),
             },
         ))
         await self.session.flush()
-        return card, True
+        return card
