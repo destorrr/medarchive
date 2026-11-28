@@ -529,6 +529,28 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 BoxPlacement.box_id == central_box_id, BoxPlacement.removed_at.is_(None)
             )) == other_shelf.id
 
+            # A mixed valid/invalid batch must leave the empty branch box unplaced.
+            invalid_batch = await client.post("/placement/batch-boxes", data={
+                "box_ids": [str(branch_box_id), str(central_box_id)],
+                "shelf_id": str(archive_shelf.id), "operation": "place",
+            })
+            assert invalid_batch.status_code == 200
+            assert await session.scalar(select(BoxPlacement.id).where(
+                BoxPlacement.box_id == branch_box_id, BoxPlacement.removed_at.is_(None)
+            )) is None
+            assert (await client.post("/placement/batch-boxes", data={
+                "box_ids": [str(branch_box_id)], "shelf_id": str(other_shelf.id),
+                "operation": "place",
+            })).status_code == 303
+            assert (await client.post("/placement/batch-boxes", data={
+                "box_ids": [str(branch_box_id), str(central_box_id)],
+                "shelf_id": str(archive_shelf.id), "operation": "move",
+            })).status_code == 303
+            for selected_id in (branch_box_id, central_box_id):
+                assert await session.scalar(select(BoxPlacement.shelf_id).where(
+                    BoxPlacement.box_id == selected_id, BoxPlacement.removed_at.is_(None)
+                )) == archive_shelf.id
+
 
         await session.refresh(card)
         await session.refresh(second_card)

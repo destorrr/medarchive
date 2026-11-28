@@ -229,6 +229,25 @@ class PostgreSQLArchiveWorkflow:
         })
         return new_placement
 
+    async def batch_place_boxes(
+        self, *, box_ids: list[uuid.UUID], shelf_id: uuid.UUID,
+        actor_id: uuid.UUID, move: bool = False,
+    ) -> list[BoxPlacement]:
+        if not box_ids or len(box_ids) != len(set(box_ids)):
+            raise ArchiveWorkflowError("Выберите коробки без повторов")
+        operation = self.move_box if move else self.place_box
+        placements = []
+        # Lock all selected boxes before any operation locks the shelf.
+        async with self.session.begin_nested():
+            await self._user(actor_id, "archive")
+            for box_id in sorted(box_ids, key=str):
+                await self.session.scalar(select(Box.id).where(Box.id == box_id).with_for_update())
+            for box_id in sorted(box_ids, key=str):
+                placements.append(await operation(
+                    box_id=box_id, shelf_id=shelf_id, actor_id=actor_id
+                ))
+        return placements
+
     async def place_card(
         self, *, card_id: uuid.UUID, shelf_id: uuid.UUID, actor_id: uuid.UUID
     ) -> CardPlacement:

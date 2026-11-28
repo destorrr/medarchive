@@ -547,6 +547,33 @@ async def move_box(
     return RedirectResponse("/placement?message=" + quote("Коробка перемещена.", safe=""), status_code=303)
 
 
+@router.post("/placement/batch-boxes")
+async def batch_place_boxes(
+    request: Request,
+    shelf_id: uuid.UUID = Form(...),
+    box_ids: list[uuid.UUID] = Form(default=[]),
+    operation: str = Form(...),
+    user: User = Depends(archive_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        if operation not in ("place", "move"):
+            raise ValueError("Неизвестная операция")
+        await PostgreSQLArchiveWorkflow(session).batch_place_boxes(
+            box_ids=box_ids, shelf_id=shelf_id, actor_id=user.id,
+            move=operation == "move",
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await placement_page(
+            request, error=str(exc) if isinstance(exc, ValueError)
+            else "Массовая операция заблокирована.", user=user, session=session,
+        )
+    return RedirectResponse("/placement?message=" + quote("Коробки обработаны.", safe=""), status_code=303)
+
+
 @router.post("/placement/card")
 async def place_card(
     request: Request,
