@@ -745,14 +745,60 @@ class PostgreSQLShipmentWorkflow:
         if prior is not None:
             raise ShipmentWorkflowError("Приёмка уже исправлена")
         fact = ReceiptCorrectionPayload(shipment.id, box.id, original_event_id, reason_code)
-        event = await resolve_ordinary_box_receipt_correction(
-            self.session, fact, actor_id=actor.id,
+        original = await self.session.get(DomainEvent, original_event_id)
+        latest = await self.session.scalar(select(DomainEvent.id).where(
+            DomainEvent.aggregate_type == "shipment",
+            DomainEvent.aggregate_id == shipment.id,
+            DomainEvent.event_type.in_(("shipment.box_received", "shipment.box_receipt_corrected")),
+            DomainEvent.payload["box_id"].astext == str(box.id),
+        ).order_by(DomainEvent.id.desc()).limit(1))
+        if original is None or latest != original_event_id:
+            raise ShipmentWorkflowError("Выберите последнее подтверждение приёмки")
+        manifest = await self.session.get(ShipmentBox, (shipment.id, box.id))
+        if manifest is None or manifest.received_at is None:
+            raise ShipmentWorkflowError("Первоначальная приёмка отсутствует")
+        from medarchive.adapters.postgresql.receipt_correction import build_receipt_correction_event
+        event = build_receipt_correction_event(
+            fact, original, actor_id=actor.id,
+            receipt_event_type="shipment.box_received",
+            correction_event_type="shipment.box_receipt_corrected",
+            receipt_payload_version=1,
             allowed_reason_codes=frozenset(RECEIPT_CORRECTION_REASONS),
         )
         self.session.add(event)
         await self.session.flush()
         # Correction is a separate historical fact; no implicit reversal of
         # receipt, custody, location or shelf placement.
+
+    async def reconfirm_box_receipt(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
+                                    actor_id: uuid.UUID) -> None:
+        actor = await self._active_user(actor_id)
+        shipment = await self.session.scalar(select(Shipment).where(
+            Shipment.id == shipment_id
+        ).with_for_update())
+        if shipment is None or shipment.status not in ("in_transit", "received"):
+            raise ShipmentWorkflowError("Отправление недоступно")
+        source, target = await self._locations(shipment.from_location_id, shipment.to_location_id)
+        await self._authorize_location(actor, target)
+        if actor.role != "archive" or target.kind != "archive" or source.kind not in ("branch", "central_office"):
+            raise ShipmentWorkflowError("Недопустимый маршрут")
+        box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
+        manifest = await self.session.get(ShipmentBox, (shipment.id, box_id))
+        if box is None or manifest is None or manifest.received_at is None:
+            raise ShipmentWorkflowError("Первоначальная приёмка отсутствует")
+        if box.current_location_id != target.id or box.current_shipment_id is not None:
+            raise ShipmentWorkflowError("Коробка не находится в архиве")
+        latest = await self.session.scalar(select(DomainEvent).where(
+            DomainEvent.aggregate_type == "shipment",
+            DomainEvent.aggregate_id == shipment.id,
+            DomainEvent.event_type.in_(("shipment.box_received", "shipment.box_receipt_corrected")),
+            DomainEvent.payload["box_id"].astext == str(box.id),
+        ).order_by(DomainEvent.id.desc()).limit(1))
+        if latest is None or latest.event_type != "shipment.box_receipt_corrected":
+            raise ShipmentWorkflowError("Нет исправления, требующего повторного подтверждения")
+        await self._event("shipment.box_received", "shipment", shipment.id, actor.id, {
+            "version": 1, "shipment_id": str(shipment.id), "box_id": str(box.id),
+        })
 
     async def receive_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
                           actor_id: uuid.UUID) -> Shipment:

@@ -43,6 +43,12 @@
         {% if event.payload and event.payload.get("note") %}<p>{{ event.payload.get("note") }}</p>{% endif %}
         {% if event.payload and event.payload.get("resolution_note") %}<p>{{ event.payload.get("resolution_note") }}</p>{% endif %}
         {% if event.payload.get("reason_code") %}<p>Причина: {{ correction_reasons.get(event.payload.get("reason_code"), event.payload.get("reason_code")) }}</p>{% endif %}
+        {% if event.can_reconfirm %}
+        <form method="post" action="/shipments/{{ shipment.id }}/reconfirm-receipt">
+          <input type="hidden" name="box_id" value="{{ event.payload.get('box_id') }}">
+          <button class="btn btn-primary" type="submit">Повторно подтвердить приёмку коробки</button>
+        </form>
+        {% endif %}
         {% if event.can_correct %}
         <details><summary>Исправить ошибочную приёмку</summary>
           <form method="post" action="/shipments/{{ shipment.id }}/correct-receipt">

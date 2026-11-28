@@ -485,6 +485,16 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             """), {"original": original_id})).scalar_one() == 1
 
 
+            reconfirmed = await client.post(f"/shipments/{central_to_archive.id}/reconfirm-receipt", data={
+                "box_id": str(central_box_id),
+            })
+            assert reconfirmed.status_code == 303
+            assert "message=" in reconfirmed.headers["location"]
+            assert (await session.execute(text("""
+                SELECT count(*) FROM domain_events WHERE aggregate_id = :sid
+                AND event_type = 'shipment.box_received'
+            """), {"sid": central_to_archive.id})).scalar_one() == 2
+
             # Archive stores the received Central Office box on its own shelf.
             # The transport box was created and dispatched by Central Office;
             # archive only performs receipt and placement.

@@ -218,9 +218,11 @@ async def shipment_detail(
         )
         .order_by(DomainEvent.occurred_at, DomainEvent.id)
     )).all()
+    latest_box_events = {event.payload.get("box_id"): event.id for event, _ in timeline_rows if event.event_type in ("shipment.box_received", "shipment.box_receipt_corrected")}
     corrected_ids = {event.correction_of_event_id for event, _ in timeline_rows if event.event_type == "shipment.box_receipt_corrected"}
     timeline = [{
         "id": event.id,
+        "can_reconfirm": user.role == "archive" and target.id == location.id and event.event_type == "shipment.box_receipt_corrected" and latest_box_events.get(event.payload.get("box_id")) == event.id,
         "can_correct": user.role == "archive" and target.id == location.id and event.event_type == "shipment.box_received" and event.id not in corrected_ids,
         "event_type": event.event_type, "event_label": EVENT_LABELS.get(event.event_type, event.event_type),
         "occurred_at": event.occurred_at,
@@ -269,3 +271,24 @@ async def correct_receipt(
             status_code=303)
     return RedirectResponse(url=f"/shipments/{shipment_id}?message=" +
         quote("Исправление приёмки зафиксировано.", safe=""), status_code=303)
+
+
+@router.post("/shipments/{shipment_id}/reconfirm-receipt")
+async def reconfirm_receipt(
+    shipment_id: uuid.UUID,
+    box_id: uuid.UUID = Form(...),
+    user: User = Depends(archive_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        await PostgreSQLShipmentWorkflow(session).reconfirm_box_receipt(
+            shipment_id=shipment_id, box_id=box_id, actor_id=user.id
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        return RedirectResponse(url=f"/shipments/{shipment_id}?error=" +
+            quote(str(exc) if isinstance(exc, ValueError) else "Подтверждение не сохранено", safe=""),
+            status_code=303)
+    return RedirectResponse(url=f"/shipments/{shipment_id}?message=" +
+        quote("Приёмка повторно подтверждена.", safe=""), status_code=303)
