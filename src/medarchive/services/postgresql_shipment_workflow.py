@@ -689,6 +689,39 @@ class PostgreSQLShipmentWorkflow:
         """), {"shipment_id": shipment.id, "kind": kind, "expected": expected,
                "observed": observed, "actor": actor.id})
 
+    async def resolve_box_discrepancy(self, *, shipment_id: uuid.UUID,
+                                      discrepancy_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
+        actor = await self._active_user(actor_id)
+        shipment = await self.session.scalar(select(Shipment).where(
+            Shipment.id == shipment_id
+        ).with_for_update())
+        if shipment is None or shipment.status not in ("in_transit", "received"):
+            raise ShipmentWorkflowError("Отправление недоступно")
+        source, target = await self._locations(shipment.from_location_id, shipment.to_location_id)
+        await self._authorize_location(actor, target)
+        if target.kind != "archive" or source.kind not in ("branch", "central_office"):
+            raise ShipmentWorkflowError("Недопустимый маршрут")
+        row = (await self.session.execute(text("""
+            SELECT kind, expected_box_id FROM shipment_discrepancies
+            WHERE id = :id AND shipment_id = :sid FOR UPDATE
+        """), {"id": discrepancy_id, "sid": shipment.id})).mappings().one_or_none()
+        if row is None:
+            raise ShipmentWorkflowError("Расхождение не найдено")
+        if row["kind"] == "missing_box":
+            manifest = await self.session.get(ShipmentBox, (shipment.id, row["expected_box_id"]))
+            if manifest is None or manifest.received_at is None:
+                raise ShipmentWorkflowError("Сначала примите недостающую коробку")
+        already = await self.session.scalar(select(DomainEvent.id).where(
+            DomainEvent.aggregate_id == shipment.id,
+            DomainEvent.event_type == "shipment.discrepancy_resolved",
+            DomainEvent.payload["discrepancy_id"].astext == str(discrepancy_id),
+        ).limit(1))
+        if already is None:
+            await self._event("shipment.discrepancy_resolved", "shipment", shipment.id, actor.id, {
+                "discrepancy_id": str(discrepancy_id),
+            })
+        return shipment
+
     async def correct_box_receipt(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
                                   original_event_id: int, reason_code: str, actor_id: uuid.UUID) -> None:
         actor = await self._active_user(actor_id)

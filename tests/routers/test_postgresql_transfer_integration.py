@@ -187,7 +187,7 @@ async def test_postgresql_shipment_register_and_detail_are_location_scoped():
                     "session": get_auth().create_session_token(user)
                 })
 
-            for user in (branch_user, archive_user):
+            for user in (branch_user,):
                 listing = await get_as(user, "/shipments")
                 detail = await get_as(user, "/shipments/" + str(shipment.id))
                 assert listing.status_code == 200
@@ -195,6 +195,12 @@ async def test_postgresql_shipment_register_and_detail_are_location_scoped():
                 assert detail.status_code == 200
                 assert "Shipment Register Branch" in detail.text
                 assert "Основные сведения" in detail.text
+
+            archive_list = await get_as(archive_user, "/shipments")
+            assert archive_list.status_code == 200
+            for draft in (shipment, central_shipment):
+                assert "№ " + str(draft.shipment_number) not in archive_list.text
+                assert (await get_as(archive_user, "/shipments/" + str(draft.id))).status_code == 404
 
             central_list = await get_as(central_user, "/shipments")
             central_detail = await get_as(central_user, "/shipments/" + str(central_shipment.id))

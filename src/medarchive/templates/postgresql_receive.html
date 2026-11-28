@@ -68,7 +68,14 @@
                     <details>
                         <summary>Расхождения</summary>
                         {% for d in shipment.discrepancies %}
-                        <p>{{ "Недостающая" if d.kind == "missing_box" else "Лишняя" }} коробка {{ d.box_number if d.box_number is not none else "не идентифицирована" }} · {{ d.recorded_at }} · {{ d.full_name }}</p>
+                        <p>{{ "Недостающая" if d.kind == "missing_box" else "Лишняя" }} коробка {{ d.box_number if d.box_number is not none else "не идентифицирована" }} · {{ d.recorded_at }} · {{ d.full_name }} · {{ "Обработано" if d.resolved else "Ожидает обработки" }}</p>
+                        {% if not d.resolved %}
+                        <form method="post" action="/receive/discrepancy/resolve">
+                            <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+                            <input type="hidden" name="discrepancy_id" value="{{ d.id }}">
+                            <button class="btn btn-secondary" type="submit">Подтвердить обработку</button>
+                        </form>
+                        {% endif %}
                         {% endfor %}
                         <form method="post" action="/receive/discrepancy">
                             <input type="hidden" name="shipment_id" value="{{ shipment.id }}">

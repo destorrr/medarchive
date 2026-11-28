@@ -149,7 +149,10 @@ async def receive_page(
                 for row, card in manifest_rows if row.box_id is None
             ]
             discrepancies = (await session.execute(text("""
-                SELECT d.kind, b.box_number, d.recorded_at, u.full_name
+                SELECT d.id, d.kind, b.box_number, d.recorded_at, u.full_name,
+                       EXISTS (SELECT 1 FROM domain_events e WHERE e.aggregate_id=d.shipment_id
+                         AND e.event_type='shipment.discrepancy_resolved'
+                         AND e.payload->>'discrepancy_id'=d.id::text) AS resolved
                 FROM shipment_discrepancies d
                 LEFT JOIN boxes b ON b.id = coalesce(d.expected_box_id, d.observed_box_id)
                 JOIN users u ON u.id = d.recorded_by
@@ -171,6 +174,27 @@ async def receive_page(
         request, user, session, "postgresql_receive.html",
         incoming=incoming, incidents=incidents, error=error, success=message,
     )
+
+
+@router.post("/receive/discrepancy/resolve")
+async def resolve_discrepancy(
+    request: Request,
+    shipment_id: uuid.UUID = Form(...),
+    discrepancy_id: uuid.UUID = Form(...),
+    user: User = Depends(archive_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        await PostgreSQLShipmentWorkflow(session).resolve_box_discrepancy(
+            shipment_id=shipment_id, discrepancy_id=discrepancy_id, actor_id=user.id
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
+                                  else "Не удалось обработать расхождение.", user=user, session=session)
+    return RedirectResponse(url="/receive?message=" + quote("Расхождение обработано.", safe=""), status_code=303)
 
 
 @router.post("/receive/discrepancy")
