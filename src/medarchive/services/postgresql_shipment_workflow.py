@@ -312,6 +312,7 @@ class PostgreSQLShipmentWorkflow:
             "from_location_id": str(source.id),
             "to_location_id": str(target.id),
             "courier_id": str(courier.id),
+            "courier_full_name": courier.full_name,
         })
         return shipment
 

@@ -300,6 +300,27 @@ async def couriers_create(
     return _redirect("/admin/couriers")
 
 
+@router.post("/admin/couriers/{courier_id}/edit")
+async def couriers_edit(
+    courier_id: uuid.UUID,
+    full_name: str = Form(...),
+    actor: User = Depends(admin_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        await PostgreSQLAdminService(session).rename_courier(
+            courier_id, full_name=full_name, actor_id=actor.id
+        )
+        await session.commit()
+    except LookupError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _redirect("/admin/couriers")
+
+
 @router.post("/admin/couriers/{courier_id}/status")
 async def couriers_status(
     courier_id: uuid.UUID,

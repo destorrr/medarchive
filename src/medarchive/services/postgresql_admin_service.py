@@ -146,16 +146,47 @@ class PostgreSQLAdminService:
         )
         return list(result.scalars().all())
 
+    async def _validate_courier_name(
+        self, full_name: str, exclude_id: uuid.UUID | None = None
+    ) -> str:
+        full_name = " ".join(full_name.split())
+        if not full_name or len(full_name) > 255:
+            raise ValueError("Укажите ФИО курьера (до 255 символов)")
+        # Serialize directory name changes, including inactive records.
+        await self.session.execute(text("SELECT pg_advisory_xact_lock(741928364)"))
+        rows = await self.session.execute(select(Courier.id, Courier.full_name))
+        if any(
+            item_id != exclude_id and " ".join(name.split()).casefold() == full_name.casefold()
+            for item_id, name in rows
+        ):
+            raise ValueError("Курьер с таким ФИО уже существует")
+        return full_name
+
     async def create_courier(
         self, *, full_name: str, actor_id: uuid.UUID | None = None
     ) -> Courier:
-        full_name = full_name.strip()
-        if not full_name:
-            raise ValueError("ФИО курьера обязательно")
+        full_name = await self._validate_courier_name(full_name)
         courier = Courier(full_name=full_name, is_active=True)
         self.session.add(courier)
         await self.session.flush()
         await self._audit_admin_change("admin.courier_created", "courier", courier.id, actor_id, {"full_name": courier.full_name})
+        return courier
+
+    async def rename_courier(
+        self, courier_id: uuid.UUID, *, full_name: str, actor_id: uuid.UUID | None = None
+    ) -> Courier:
+        full_name = await self._validate_courier_name(full_name, exclude_id=courier_id)
+        courier = await self.session.get(Courier, courier_id, with_for_update=True)
+        if courier is None:
+            raise LookupError("Курьер не найден")
+        before = courier.full_name
+        if before != full_name:
+            courier.full_name = full_name
+            await self.session.flush()
+            await self._audit_admin_change(
+                "admin.courier_renamed", "courier", courier.id, actor_id,
+                {"before": {"full_name": before}, "after": {"full_name": full_name}},
+            )
         return courier
 
     async def set_courier_active(

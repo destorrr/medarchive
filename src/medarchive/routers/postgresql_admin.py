@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -208,3 +208,78 @@ async def update_user(
             status_code=409,
             detail="Изменение конфликтует с ограничениями БД",
         ) from exc
+
+
+class CourierInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str = Field(min_length=1, max_length=255)
+
+
+class CourierStatusInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    is_active: bool
+
+
+def _courier_json(courier):
+    return {"id": str(courier.id), "full_name": courier.full_name, "is_active": courier.is_active}
+
+
+@router.get("/couriers")
+async def list_couriers(
+    actor: User = Depends(admin_only), session: AsyncSession = Depends(get_pg_session)
+):
+    return [_courier_json(item) for item in await PostgreSQLAdminService(session).list_couriers()]
+
+
+@router.post("/couriers", status_code=201)
+async def create_courier(
+    data: CourierInput, actor: User = Depends(admin_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        courier = await PostgreSQLAdminService(session).create_courier(
+            full_name=data.full_name, actor_id=actor.id
+        )
+        result = _courier_json(courier)
+        await session.commit()
+        return result
+    except ValueError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.put("/couriers/{courier_id}")
+async def rename_courier(
+    courier_id: uuid.UUID, data: CourierInput, actor: User = Depends(admin_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        courier = await PostgreSQLAdminService(session).rename_courier(
+            courier_id, full_name=data.full_name, actor_id=actor.id
+        )
+        result = _courier_json(courier)
+        await session.commit()
+        return result
+    except LookupError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/couriers/{courier_id}/status")
+async def set_courier_status(
+    courier_id: uuid.UUID, data: CourierStatusInput, actor: User = Depends(admin_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        courier = await PostgreSQLAdminService(session).set_courier_active(
+            courier_id, data.is_active, actor_id=actor.id
+        )
+        result = _courier_json(courier)
+        await session.commit()
+        return result
+    except LookupError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

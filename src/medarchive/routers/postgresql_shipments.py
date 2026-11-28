@@ -32,6 +32,25 @@ STATUS_LABELS = {
 }
 
 
+async def _courier_names_at_assignment(session: AsyncSession, shipment_ids):
+    if not shipment_ids:
+        return {}
+    rows = await session.execute(
+        select(DomainEvent.aggregate_id, DomainEvent.payload)
+        .where(
+            DomainEvent.aggregate_type == "shipment",
+            DomainEvent.event_type == "shipment.created",
+            DomainEvent.aggregate_id.in_(shipment_ids),
+        )
+        .order_by(DomainEvent.id)
+    )
+    names = {}
+    for shipment_id, payload in rows:
+        if payload.get("courier_full_name"):
+            names.setdefault(shipment_id, payload["courier_full_name"])
+    return names
+
+
 async def _user_location(session: AsyncSession, user: User):
     if user.role == "branch":
         return await session.scalar(select(Location).where(
@@ -138,11 +157,12 @@ async def shipment_list(
         .limit(200)
     )).all()
     items = []
+    courier_names = await _courier_names_at_assignment(session, [row[0].id for row in rows])
     for shipment, origin, target, courier, box_count, card_count in rows:
         items.append({
             "id": shipment.id, "number": shipment.shipment_number,
             "source": origin.name, "destination": target.name,
-            "courier": courier.full_name, "status": shipment.status,
+            "courier": courier_names.get(shipment.id, courier.full_name), "status": shipment.status,
             "status_label": STATUS_LABELS[shipment.status],
             "created_at": shipment.created_at, "handed_over_at": shipment.handed_over_at,
             "received_at": shipment.received_at, "box_count": box_count or 0,
@@ -191,10 +211,11 @@ async def shipment_detail(
         "occurred_at": event.occurred_at,
         "actor": actor.full_name if actor else "Система", "payload": event.payload or {},
     } for event, actor in timeline_rows]
+    courier_names = await _courier_names_at_assignment(session, [shipment.id])
     detail = {
         "id": shipment.id, "number": shipment.shipment_number,
         "source": origin.name, "destination": target.name,
-        "courier": courier.full_name,
+        "courier": courier_names.get(shipment.id, courier.full_name),
         "status": shipment.status, "status_label": STATUS_LABELS[shipment.status],
         "created_at": shipment.created_at, "handed_over_at": shipment.handed_over_at,
         "received_at": shipment.received_at, "exception_at": shipment.exception_at,

@@ -49,6 +49,14 @@
                     {% else %}<span class="status-pill status-pill-muted">Отключён</span>{% endif %}
                 </td>
                 <td>
+                    <details>
+                        <summary>Изменить ФИО</summary>
+                        <form method="post" action="/admin/couriers/{{ courier.id }}/edit">
+                            <label for="courier-name-{{ courier.id }}">ФИО курьера</label>
+                            <input id="courier-name-{{ courier.id }}" name="full_name" value="{{ courier.full_name }}" maxlength="255" required>
+                            <button type="submit" class="btn btn-secondary btn-sm">Сохранить</button>
+                        </form>
+                    </details>
                     <form class="courier-status-form" method="post" action="/admin/couriers/{{ courier.id }}/status">
                         <input type="hidden" name="is_active" value="{{ 'false' if courier.is_active else 'true' }}">
                         <button type="submit" class="btn btn-quiet btn-sm">{{ "Отключить" if courier.is_active else "Восстановить" }}</button>

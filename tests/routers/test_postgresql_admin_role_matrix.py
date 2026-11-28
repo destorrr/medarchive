@@ -56,7 +56,7 @@ async def test_non_admin_roles_cannot_open_postgresql_admin_pages_or_api():
             "/admin/couriers", "/admin/sections", "/admin/incidents",
             f"/admin/incidents/{uuid.uuid4()}", "/admin/audit",
         )
-        api_paths = ("/api/admin/branches", "/api/admin/users")
+        api_paths = ("/api/admin/branches", "/api/admin/users", "/api/admin/couriers")
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             for role, token in tokens.items():
@@ -89,6 +89,7 @@ async def test_non_admin_roles_cannot_open_postgresql_admin_pages_or_api():
                         "full_name": "Forbidden User", "role": "archive",
                         "branch_id": "", "password": "", "is_active": "true",
                     }),
+                    (f"/admin/couriers/{uuid.uuid4()}/edit", {"full_name": "Forbidden"}),
                     (f"/admin/couriers/{uuid.uuid4()}/status", {"is_active": "false"}),
                     ("/admin/sections", {
                         "section_name": "Forbidden", "shelf_name": uuid.uuid4().hex[:8],
@@ -103,6 +104,9 @@ async def test_non_admin_roles_cannot_open_postgresql_admin_pages_or_api():
                     assert response.status_code == 403, (role, path)
 
                 api_mutations = (
+                    ("POST", "/api/admin/couriers", {"full_name": "Forbidden"}),
+                    ("PUT", f"/api/admin/couriers/{uuid.uuid4()}", {"full_name": "Forbidden"}),
+                    ("POST", f"/api/admin/couriers/{uuid.uuid4()}/status", {"is_active": False}),
                     ("POST", "/api/admin/branches", {
                         "code": f"DENY-{uuid.uuid4().hex[:8]}", "name": "Forbidden",
                     }),

@@ -863,6 +863,24 @@ async def test_admin_html_courier_shelf_forms_and_validation_on_postgresql():
             assert 'name="phone"' not in response.text
             assert f"{courier_name} optional phone" in response.text
 
+            duplicate = await client.post(
+                "/admin/couriers", data={"full_name": "  " + courier_name.upper().replace(" ", "  ") + " "}
+            )
+            assert duplicate.status_code == 422
+            renamed = await client.post(
+                f"/admin/couriers/{courier_id}/edit", data={"full_name": courier_name + " Updated"}
+            )
+            assert renamed.status_code == 303
+            api_list = await client.get("/api/admin/couriers")
+            assert api_list.status_code == 200
+            entry = next(item for item in api_list.json() if item["id"] == str(courier_id))
+            assert entry == {"id": str(courier_id), "full_name": courier_name + " Updated", "is_active": True}
+            response = await client.put(
+                f"/api/admin/couriers/{courier_id}", json={"full_name": courier_name}
+            )
+            assert response.status_code == 200
+            assert response.json()["full_name"] == courier_name
+
             missing_courier = await client.post(
                 f"/admin/couriers/{uuid.uuid4()}/status",
                 data={"is_active": "false"},
@@ -3266,6 +3284,7 @@ async def test_admin_service_audits_all_administrative_mutations_with_actor_and_
             courier = await service.create_courier(
                 full_name=f"Audit Courier {suffix}", actor_id=actor.id
             )
+            await service.rename_courier(courier.id, full_name=f"Renamed Courier {suffix}", actor_id=actor.id)
             await service.set_courier_active(courier.id, False, actor_id=actor.id)
             await service.set_courier_active(courier.id, True, actor_id=actor.id)
 
@@ -3306,7 +3325,7 @@ async def test_admin_service_audits_all_administrative_mutations_with_actor_and_
             expected = {
                 "admin.branch_created", "admin.branch_updated",
                 "admin.branch_deactivated", "admin.branch_activated",
-                "admin.courier_created", "admin.courier_deactivated",
+                "admin.courier_created", "admin.courier_renamed", "admin.courier_deactivated",
                 "admin.courier_activated", "admin.shelf_created",
                 "admin.shelf_updated", "admin.shelf_deactivated",
                 "admin.shelf_activated", "admin.user_created",
