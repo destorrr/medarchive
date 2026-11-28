@@ -186,7 +186,7 @@ async def record_discrepancy(
     try:
         if kind == "extra_box":
             box_id = await session.scalar(select(Box.id).where(Box.box_number == box_number.strip()))
-        if box_id is None:
+        if box_id is None and kind != "extra_box":
             raise ValueError("Коробка не найдена")
         await PostgreSQLShipmentWorkflow(session).record_box_discrepancy(
             shipment_id=shipment_id, box_id=box_id, kind=kind, actor_id=user.id

@@ -255,6 +255,13 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 "kind": "missing_box",
             })
             assert missing.status_code == 303
+            unknown_extra = await client.post("/receive/discrepancy", data={
+                "shipment_id": str(branch_shipment.id), "kind": "extra_box", "box_number": "",
+            })
+            assert unknown_extra.status_code == 303
+            assert (await session.execute(text(
+                "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'extra_box' AND observed_box_id IS NULL"
+            ), {"sid": branch_shipment.id})).scalar_one() == 1
             assert (await session.execute(text(
                 "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'missing_box'"
             ), {"sid": branch_shipment.id})).scalar_one() == 1

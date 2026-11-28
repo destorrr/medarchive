@@ -651,7 +651,7 @@ class PostgreSQLShipmentWorkflow:
         return shipment
 
     async def record_box_discrepancy(self, *, shipment_id: uuid.UUID,
-                                     box_id: uuid.UUID, kind: str, actor_id: uuid.UUID) -> None:
+                                     box_id: uuid.UUID | None, kind: str, actor_id: uuid.UUID) -> None:
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
             Shipment.id == shipment_id
@@ -662,13 +662,13 @@ class PostgreSQLShipmentWorkflow:
         await self._authorize_location(actor, target)
         if target.kind != "archive" or source.kind not in ("branch", "central_office"):
             raise ShipmentWorkflowError("Недопустимый маршрут")
-        manifest = await self.session.get(ShipmentBox, (shipment.id, box_id))
+        manifest = await self.session.get(ShipmentBox, (shipment.id, box_id)) if box_id is not None else None
         if kind == "missing_box":
             if manifest is None or manifest.received_at is not None:
                 raise ShipmentWorkflowError("Коробка не ожидается в этом отправлении")
             expected, observed = box_id, None
         elif kind == "extra_box":
-            if manifest is not None or await self.session.get(Box, box_id) is None:
+            if manifest is not None or (box_id is not None and await self.session.get(Box, box_id) is None):
                 raise ShipmentWorkflowError("Укажите существующую коробку вне состава отправления")
             expected, observed = None, box_id
         else:
@@ -723,6 +723,9 @@ class PostgreSQLShipmentWorkflow:
         manifest.received_at = now
         manifest.received_by = actor.id
         await self.session.flush()
+        await self._event("shipment.box_received", "shipment", shipment.id, actor.id, {
+            "version": 1, "shipment_id": str(shipment.id), "box_id": str(box.id),
+        })
         await self._event("box.shipment_received", "box", box.id, actor.id, {
             "shipment_id": str(shipment.id), "to_location_id": str(target.id),
         })
