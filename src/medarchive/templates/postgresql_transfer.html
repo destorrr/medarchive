@@ -20,7 +20,7 @@
         </div>
         <span class="badge badge-ready">{{ ready_boxes|length }} готово</span>
     </div>
-    <form method="post" action="/transfer/confirm" class="operation-form transfer-form">
+    <form method="post" action="/transfer/draft" class="operation-form transfer-form">
         <div class="form-group">
             <label for="box_id">Коробки</label>
             <select id="box_id" name="box_id" class="dd-select" multiple required>
@@ -50,7 +50,7 @@
         </div>
         <div class="operation-form-footer">
             <p class="form-help">Отправление будет адресовано только одному получателю.</p>
-            <button type="submit" class="btn btn-primary">Передать коробки курьеру</button>
+            <button type="submit" class="btn btn-primary">Сохранить черновик</button>
         </div>
     </form>
     {% else %}
@@ -64,4 +64,24 @@
     </div>
     {% endif %}
 </section>
+{% if drafts %}
+<section class="card operation-panel">
+    <h2>Мои черновики отправлений</h2>
+    {% for draft in drafts %}
+    <div class="operation-summary">
+        <div>
+            <h3>Отправление № {{ draft.number }}</h3>
+            <p>Курьер: {{ draft.courier }}</p>
+            <p>Коробки: {% for box in draft.boxes %}{{ box.box_number }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+        </div>
+        <form method="post" action="/transfer/draft/{{ draft.id }}/handover">
+            <button type="submit" class="btn btn-primary">Передать курьеру</button>
+        </form>
+        <form method="post" action="/transfer/draft/{{ draft.id }}/cancel">
+            <button type="submit" class="btn btn-secondary">Отменить черновик</button>
+        </form>
+    </div>
+    {% endfor %}
+</section>
+{% endif %}
 {% endblock %}

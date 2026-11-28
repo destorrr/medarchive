@@ -188,13 +188,15 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 },
             )
             assert invalid_dispatch.status_code == 422
+            for obj in (branch_location, central_location, archive_location, courier, archive_actor, central_actor, archive_shelf):
+                await session.refresh(obj)
             assert await session.scalar(select(Shipment.id).where(
                 Shipment.from_location_id == branch_location.id,
                 Shipment.to_location_id == central_location.id,
             )) is None
             client.cookies.set("session", branch_token)
             branch_dispatch = await client.post(
-                "/transfer/confirm",
+                "/transfer/draft",
                 data={
                     "box_id": str(branch_box_id),
                     "to_location_id": str(archive_location.id),
@@ -209,6 +211,11 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 )
             )
             assert branch_shipment is not None
+            assert branch_shipment.status == "draft"
+            assert (await client.get("/transfer")).status_code == 200
+            handover = await client.post(f"/transfer/draft/{branch_shipment.id}/handover")
+            assert handover.status_code == 303
+            await session.refresh(branch_shipment)
             assert branch_shipment.status == "in_transit"
 
             client.cookies.set("session", archive_token)

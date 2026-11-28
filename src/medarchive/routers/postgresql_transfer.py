@@ -47,6 +47,7 @@ async def _transfer_context(
     ready_boxes = []
     destinations = []
     couriers = []
+    drafts = []
     if source is not None:
         active_shipment_box = (
             select(ShipmentBox.box_id)
@@ -96,6 +97,17 @@ async def _transfer_context(
             )
         ).all())
 
+    if source is not None:
+        rows = await session.execute(select(Shipment, Courier).join(Courier, Courier.id == Shipment.courier_id).where(
+            Shipment.from_location_id == source.id, Shipment.issued_by == user.id,
+            Shipment.status == "draft",
+        ).order_by(Shipment.created_at.desc()))
+        for shipment, courier in rows.all():
+            boxes = list((await session.scalars(select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id).where(
+                ShipmentBox.shipment_id == shipment.id
+            ).order_by(Box.box_number))).all())
+            drafts.append({"id": shipment.id, "number": shipment.shipment_number, "courier": courier.full_name, "boxes": boxes})
+
     initials = "".join(part[0] for part in (user.full_name or "").split()[:2]).upper()
     if not initials:
         initials = user.username[:1].upper()
@@ -118,6 +130,7 @@ async def _transfer_context(
             {"url": "/transfer", "label": "Передача курьеру"},
         ],
         "ready_boxes": ready_boxes,
+        "drafts": drafts,
         "destinations": destinations,
         "couriers": couriers,
         "error": error,
@@ -140,6 +153,7 @@ async def transfer_page(
     )
 
 
+@router.post("/transfer/draft")
 @router.post("/transfer/confirm")
 async def confirm_transfer(
     request: Request,
@@ -175,9 +189,9 @@ async def confirm_transfer(
             await workflow.add_box(
                 shipment_id=shipment.id, box_id=selected_box_id, actor_id=user.id
             )
-        await workflow.hand_over(
-            shipment_id=shipment.id, actor_id=user.id
-        )
+        is_draft = request.url.path == "/transfer/draft"
+        if not is_draft:
+            await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id)
         shipment_number = shipment.shipment_number
         await session.commit()
     except ValueError as exc:
@@ -199,7 +213,38 @@ async def confirm_transfer(
             request=request, name="postgresql_transfer.html",
             context=context, status_code=409,
         )
-    message = f"Отправление № {shipment_number} передано курьеру."
+    message = (f"Черновик № {shipment_number} сохранён." if is_draft else
+               f"Отправление № {shipment_number} передано курьеру.")
     return RedirectResponse(
         url=f"/transfer?message={quote(message, safe='')}", status_code=303
     )
+
+
+@router.post("/transfer/draft/{shipment_id}/handover")
+@router.post("/transfer/draft/{shipment_id}/cancel")
+async def finish_draft(
+    request: Request,
+    shipment_id: uuid.UUID,
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        workflow = PostgreSQLShipmentWorkflow(session)
+        if request.url.path.endswith("/cancel"):
+            await workflow.cancel_draft(shipment_id=shipment_id, actor_id=user.id)
+            message = "Черновик отменён."
+        else:
+            await workflow.hand_over(shipment_id=shipment_id, actor_id=user.id)
+            message = "Отправление передано курьеру."
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        context = await _transfer_context(
+            request, user, session,
+            error=str(exc) if isinstance(exc, ValueError) else "Конфликт данных.",
+        )
+        return request.app.state.templates.TemplateResponse(
+            request=request, name="postgresql_transfer.html", context=context, status_code=422
+        )
+    return RedirectResponse(url=f"/transfer?message={quote(message, safe='')}", status_code=303)

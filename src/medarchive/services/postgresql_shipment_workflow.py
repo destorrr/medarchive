@@ -316,6 +316,16 @@ class PostgreSQLShipmentWorkflow:
         })
         return shipment
 
+    async def cancel_draft(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
+        shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
+        await self._authorize_location(actor, await self._location(shipment.from_location_id))
+        shipment.status = "cancelled"
+        shipment.cancelled_at = datetime.now(timezone.utc)
+        shipment.cancelled_by = actor.id
+        await self.session.flush()
+        await self._event("shipment.cancelled", "shipment", shipment.id, actor.id, {})
+        return shipment
+
     async def add_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID, actor_id: uuid.UUID) -> None:
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
         source, target = await self._locations(
@@ -781,6 +791,8 @@ class PostgreSQLShipmentWorkflow:
         )
         if shipment is None or shipment.status != "draft":
             raise ShipmentWorkflowError("Черновик отправления не найден или уже передан курьеру")
+        if shipment.issued_by != actor.id:
+            raise ShipmentWorkflowError("Операция доступна только автору черновика")
         return shipment, actor
 
     async def _active_user(self, user_id: uuid.UUID) -> User:
