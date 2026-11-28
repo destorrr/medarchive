@@ -9,7 +9,7 @@ from sqlalchemy import text
 from medarchive.adapters.postgresql.target_transport_cutover import install_transport_constraints
 
 
-async def rehearse_ordinary_manifest_constraints(connection):
+async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=False):
     if not connection.in_transaction():
         raise RuntimeError("Rehearsal requires an enclosing transaction")
     async with connection.begin_nested():
@@ -57,7 +57,8 @@ async def rehearse_ordinary_manifest_constraints(connection):
             END
             $body$
         """))
-        await connection.execute(text("""
+        p09_enabled = "true" if include_p09 else "false"
+        await connection.execute(text(f"""
             CREATE FUNCTION public.medarchive_rehearsal_validate_ordinary()
             RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path = pg_catalog, pg_temp AS $body$
@@ -77,6 +78,17 @@ async def rehearse_ordinary_manifest_constraints(connection):
                 JOIN public.locations dst ON dst.id=sh.to_location_id
                 WHERE sh.id=sid FOR UPDATE OF sh;
                 IF NOT FOUND THEN RETURN NULL; END IF;
+                IF s.source_kind = 'archive' AND s.target_kind = 'central_office' AND {p09_enabled} THEN
+                    PERFORM public.medarchive_validate_target_receipts(sid);
+                    IF EXISTS (
+                        SELECT 1 FROM public.shipment_cards sc JOIN public.cards c ON c.id=sc.card_id
+                        WHERE sc.shipment_id=sid AND sc.received_at IS NOT NULL
+                          AND c.current_shipment_id=sid
+                    ) THEN
+                        RAISE EXCEPTION 'Received P09 card still in transit' USING ERRCODE='23514';
+                    END IF;
+                    RETURN NULL;
+                END IF;
                 IF s.source_kind NOT IN ('branch','central_office') OR s.target_kind <> 'archive' THEN
                     RAISE EXCEPTION 'Rehearsal supports ordinary routes only' USING ERRCODE='23514';
                 END IF;
