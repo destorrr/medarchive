@@ -81,6 +81,9 @@
                             {% if item.event.event_type in ['admin.permission_granted', 'admin.permission_revoked'] %}<p>Полномочие: {{ item.event.payload.get('permission_code', '—') }}</p>
                             {% elif item.event.event_type == 'admin.credential_reset' %}<p>Сгенерирован временный пароль</p>
                             {% elif item.event.event_type == 'authn.password_changed' %}<p>Пароль изменён</p>
+                            {% elif item.event.event_type in ['admin.branch_created', 'admin.branch_updated', 'admin.branch_activated', 'admin.branch_deactivated', 'admin.courier_created', 'admin.courier_renamed', 'admin.courier_activated', 'admin.courier_deactivated', 'admin.shelf_created', 'admin.shelf_updated', 'admin.shelf_activated', 'admin.shelf_deactivated', 'admin.user_created', 'admin.user_updated'] %}
+                            {% for key in ['code','name','full_name','username','role','branch_id','is_active','section_name','shelf_name','password_changed'] %}{% if key in item.event.payload %}<p>{{ key }}: {{ item.event.payload[key] }}</p>{% endif %}{% endfor %}
+                            {% for state in ['before','after'] %}{% if state in item.event.payload %}<p>{{ 'До' if state == 'before' else 'После' }}</p>{% for key in ['code','name','full_name','role','branch_id','is_active','section_name','shelf_name'] %}{% if key in item.event.payload[state] %}<p>{{ key }}: {{ item.event.payload[state][key] }}</p>{% endif %}{% endfor %}{% endif %}{% endfor %}
                             {% else %}<p>Событие безопасности</p>{% endif %}
                             {% else %}<pre>{{ item.event.payload | tojson(indent=2) }}</pre>{% endif %}
                         </details>

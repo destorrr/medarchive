@@ -9,7 +9,7 @@ from medarchive.adapters.postgresql.target_grouped_cutover import (
 )
 
 revision = "0025_workflow_cutover"
-down_revision = "0024d_password_reset"
+down_revision = "0024e_admin_audit"
 branch_labels = None
 depends_on = None
 

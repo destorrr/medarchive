@@ -485,8 +485,8 @@ async def admin_audit_page(
                literal("legacy").label("source"))
         .where(DomainEvent.event_type.like("admin.%")),
         select(AdminSecurityAudit.id, AdminSecurityAudit.event_type,
-               literal("user").label("aggregate_type"),
-               AdminSecurityAudit.target_user_id.label("aggregate_id"),
+               AdminSecurityAudit.aggregate_type,
+               func.coalesce(AdminSecurityAudit.aggregate_id, AdminSecurityAudit.target_user_id).label("aggregate_id"),
                AdminSecurityAudit.actor_user_id, AdminSecurityAudit.occurred_at,
                AdminSecurityAudit.payload, literal("security").label("source")),
     ).subquery()

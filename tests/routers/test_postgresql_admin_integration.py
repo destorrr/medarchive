@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
-    ArchiveShelf, Box, BoxCardMembership, BoxCycle, BoxPlacement, Branch,
+    AdminSecurityAudit, ArchiveShelf, Box, BoxCardMembership, BoxCycle, BoxPlacement, Branch,
     Card, CardPlacement, Courier, DomainEvent, Location, Shipment, User,
 )
 from medarchive.config import Config
@@ -155,10 +155,10 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
                 assert location.name == branch.name
                 assert location.is_active is True
                 branch_event = await session.scalar(
-                    select(DomainEvent).where(
-                        DomainEvent.aggregate_type == "branch",
-                        DomainEvent.aggregate_id == branch.id,
-                        DomainEvent.event_type == "admin.branch_created",
+                    select(AdminSecurityAudit).where(
+                        AdminSecurityAudit.aggregate_type == "branch",
+                        AdminSecurityAudit.aggregate_id == branch.id,
+                        AdminSecurityAudit.event_type == "admin.branch_created",
                     )
                 )
                 assert branch_event is not None
@@ -3342,10 +3342,10 @@ async def test_admin_service_audits_all_administrative_mutations_with_actor_and_
             )
 
             events = list((await session.scalars(
-                select(DomainEvent).where(
-                    DomainEvent.actor_user_id == actor.id,
-                    DomainEvent.event_type.like("admin.%"),
-                ).order_by(DomainEvent.id)
+                select(AdminSecurityAudit).where(
+                    AdminSecurityAudit.actor_user_id == actor.id,
+                    AdminSecurityAudit.event_type.like("admin.%"),
+                ).order_by(AdminSecurityAudit.id)
             )).all())
             event_types = {event.event_type for event in events}
             expected = {
@@ -3438,10 +3438,10 @@ async def test_admin_ui_archive_shelf_create_edit_and_status_on_postgresql():
                 shelf_id = shelf.id
                 assert shelf.is_active is True
                 created_event = await session.scalar(
-                    select(DomainEvent).where(
-                        DomainEvent.aggregate_type == "archive_shelf",
-                        DomainEvent.aggregate_id == shelf.id,
-                        DomainEvent.event_type == "admin.shelf_created",
+                    select(AdminSecurityAudit).where(
+                        AdminSecurityAudit.aggregate_type == "archive_shelf",
+                        AdminSecurityAudit.aggregate_id == shelf.id,
+                        AdminSecurityAudit.event_type == "admin.shelf_created",
                     )
                 )
                 assert created_event is not None
