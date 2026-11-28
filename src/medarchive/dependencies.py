@@ -127,7 +127,7 @@ async def get_pg_current_user(
         or payload.get("session_version") != user.session_version
     ):
         raise HTTPException(status_code=401, detail="Session revoked")
-    if getattr(user, "password_change_required", False) and request.url.path != "/password/change":
+    if getattr(user, "password_change_required", False) and request.url.path not in {"/password/change", "/logout"}:
         raise HTTPException(status_code=403, detail="Необходимо сменить пароль")
     return user
 

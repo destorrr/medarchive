@@ -1,5 +1,7 @@
 """Роутер аутентификации: логин/логаут."""
 from fastapi import APIRouter, Request, Form, Depends, HTTPException
+import asyncio
+import logging
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 from medarchive.adapters.postgresql.models import User, AdminSecurityAudit
@@ -47,6 +49,10 @@ async def login(
                         await throttle.record_failure(username, client_ip)
                     else:
                         await throttle.clear_identity_failures(username, client_ip)
+                        pg_session.add(AdminSecurityAudit(
+                            event_type="authn.login_succeeded", actor_user_id=user.id,
+                            target_user_id=user.id, payload={"method": "password"},
+                        ))
         if retry_after is not None:
             return request.app.state.templates.TemplateResponse(
                 request,
@@ -93,8 +99,26 @@ async def login(
     return response
 
 
+async def _audit_logout(request: Request):
+    pg_db = await get_pg_database()
+    async with pg_db.session_factory() as session:
+        user = await get_pg_current_user(request, session)
+        session.add(AdminSecurityAudit(
+            event_type="authn.logout", actor_user_id=user.id,
+            target_user_id=user.id, payload={},
+        ))
+        await session.commit()
+
+
 @router.post("/logout")
-async def logout():
+async def logout(request: Request):
+    if request.app.state.config.auth_backend == "postgresql" and request.cookies.get("session"):
+        try:
+            await asyncio.wait_for(_audit_logout(request), timeout=0.25)
+        except HTTPException:
+            pass
+        except Exception:
+            logging.getLogger(__name__).warning("Logout audit unavailable")
     response = RedirectResponse(url="/login", status_code=303)
     response.delete_cookie("session", path="/")
     return response

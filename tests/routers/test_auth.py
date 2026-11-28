@@ -176,3 +176,47 @@ class TestAuthRouter:
 
         assert response.status_code == 429
         assert response.headers["Retry-After"] == "60"
+
+
+@pytest.mark.asyncio
+async def test_postgresql_login_audit_commits_before_session(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, Mock
+    from starlette.requests import Request
+    from medarchive.config import Config
+    from medarchive.routers import auth as router
+    from medarchive.services.auth_service import AuthService
+    import uuid
+
+    credentials = AuthService("audit-test")
+    user = SimpleNamespace(id=uuid.uuid4(), username="employee", role="archive",
+                           password_hash=credentials.hash_password("correct-password"),
+                           session_version=0, password_change_required=False)
+    session = Mock()
+    session.add = Mock()
+    context = AsyncMock()
+    context.__aenter__.return_value = session
+    context.__aexit__.return_value = False
+    transaction = AsyncMock()
+    transaction.__aexit__.return_value = False
+    session.begin.return_value = transaction
+    monkeypatch.setattr(router, "get_pg_database", AsyncMock(return_value=SimpleNamespace(
+        session_factory=lambda: context)))
+    throttle = AsyncMock()
+    throttle.retry_after.return_value = None
+    monkeypatch.setattr("medarchive.services.postgresql_login_throttle.PostgreSQLLoginThrottle",
+                        lambda *_: throttle)
+    monkeypatch.setattr(router, "PostgreSQLAuthService",
+                        lambda *_: SimpleNamespace(authenticate=AsyncMock(return_value=user)))
+    config = Config(auth_backend="postgresql", postgres_enabled=True, secret_key="audit-test")
+    request = Request({"type": "http", "method": "POST", "path": "/login",
+                       "headers": [], "app": SimpleNamespace(state=SimpleNamespace(config=config))})
+    response = await router.login(request, "employee", "correct-password", credentials)
+    assert response.status_code == 303
+    event = session.add.call_args.args[0]
+    assert event.event_type == "authn.login_succeeded"
+    assert event.actor_user_id == user.id
+    assert event.payload == {"method": "password"}
+    transaction.__aexit__.side_effect = RuntimeError("audit commit failed")
+    with pytest.raises(RuntimeError, match="audit commit failed"):
+        await router.login(request, "employee", "correct-password", credentials)
