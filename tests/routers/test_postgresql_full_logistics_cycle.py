@@ -179,6 +179,20 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             second_card_id = second_card.id
 
             client.cookies.set("session", branch_token)
+            invalid_dispatch = await client.post(
+                "/transfer/confirm",
+                data={
+                    "box_id": str(branch_box_id),
+                    "to_location_id": str(central_location.id),
+                    "courier_id": str(courier.id),
+                },
+            )
+            assert invalid_dispatch.status_code == 422
+            assert await session.scalar(select(Shipment.id).where(
+                Shipment.from_location_id == branch_location.id,
+                Shipment.to_location_id == central_location.id,
+            )) is None
+            client.cookies.set("session", branch_token)
             branch_dispatch = await client.post(
                 "/transfer/confirm",
                 data={

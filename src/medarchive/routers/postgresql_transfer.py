@@ -82,7 +82,7 @@ async def _transfer_context(
             await session.scalars(
                 select(Location)
                 .where(
-                    Location.kind.in_(("central_office", "archive")),
+                    Location.kind == "archive",
                     Location.is_active.is_(True),
                 )
                 .order_by(Location.kind)
@@ -143,7 +143,7 @@ async def transfer_page(
 @router.post("/transfer/confirm")
 async def confirm_transfer(
     request: Request,
-    box_id: uuid.UUID = Form(...),
+    box_id: list[uuid.UUID] = Form(...),
     to_location_id: uuid.UUID = Form(...),
     courier_id: uuid.UUID = Form(...),
     user: User = Depends(branch_only),
@@ -159,6 +159,11 @@ async def confirm_transfer(
         )
         if source is None:
             raise ValueError("Для филиала не настроено активное место хранения")
+        if not box_id:
+            raise ValueError("Выберите хотя бы одну коробку")
+        target = await session.get(Location, to_location_id)
+        if target is None or target.kind != "archive":
+            raise ValueError("Из филиала коробки отправляются только в архив")
         workflow = PostgreSQLShipmentWorkflow(session)
         shipment = await workflow.create_draft(
             from_location_id=source.id,
@@ -166,9 +171,10 @@ async def confirm_transfer(
             courier_id=courier_id,
             issued_by=user.id,
         )
-        await workflow.add_box(
-            shipment_id=shipment.id, box_id=box_id, actor_id=user.id
-        )
+        for selected_box_id in sorted(set(box_id)):
+            await workflow.add_box(
+                shipment_id=shipment.id, box_id=selected_box_id, actor_id=user.id
+            )
         await workflow.hand_over(
             shipment_id=shipment.id, actor_id=user.id
         )

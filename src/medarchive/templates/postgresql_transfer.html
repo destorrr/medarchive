@@ -4,7 +4,7 @@
     <div>
         <p class="eyebrow">Логистика филиала</p>
         <h1>Передача курьеру</h1>
-        <p class="page-description">Сформируйте отправление из одной коробки и укажите единственного получателя и курьера.</p>
+        <p class="page-description">Сформируйте отправление из одной или нескольких коробок и укажите единственного получателя и курьера.</p>
     </div>
 </header>
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
@@ -16,20 +16,19 @@
         <div>
             <p class="eyebrow">Новое отправление</p>
             <h2>Параметры передачи</h2>
-            <p class="page-description">Перед передачей проверьте коробку и маршрут. После передачи состав отправления фиксируется.</p>
+            <p class="page-description">Перед передачей проверьте коробки и маршрут. После передачи состав отправления фиксируется.</p>
         </div>
         <span class="badge badge-ready">{{ ready_boxes|length }} готово</span>
     </div>
     <form method="post" action="/transfer/confirm" class="operation-form transfer-form">
         <div class="form-group">
-            <label for="box_id">Коробка</label>
-            <select id="box_id" name="box_id" class="dd-select" required>
-                <option value="">— Выберите коробку —</option>
+            <label for="box_id">Коробки</label>
+            <select id="box_id" name="box_id" class="dd-select" multiple required>
                 {% for box in ready_boxes %}
                 <option value="{{ box.id }}"{% if selected_box_id is defined and selected_box_id|string == box.id|string %} selected{% endif %}>{{ box.box_number }} · {{ box.card_count }} карт</option>
                 {% endfor %}
             </select>
-            <p class="form-help">В отправление включается полный текущий состав выбранной коробки.</p>
+            <p class="form-help">В отправление включается полный текущий состав выбранных коробок.</p>
         </div>
         <div class="form-group">
             <label for="to_location_id">Получатель</label>
@@ -45,13 +44,13 @@
             <select id="courier_id" name="courier_id" class="dd-select" required>
                 <option value="">— Выберите курьера —</option>
                 {% for courier in couriers %}
-                <option value="{{ courier.id }}">{{ courier.full_name }}{% if courier.phone %} · {{ courier.phone }}{% endif %}</option>
+                <option value="{{ courier.id }}">{{ courier.full_name }}</option>
                 {% endfor %}
             </select>
         </div>
         <div class="operation-form-footer">
             <p class="form-help">Отправление будет адресовано только одному получателю.</p>
-            <button type="submit" class="btn btn-primary">Передать коробку курьеру</button>
+            <button type="submit" class="btn btn-primary">Передать коробки курьеру</button>
         </div>
     </form>
     {% else %}
