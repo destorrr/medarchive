@@ -249,3 +249,29 @@ async def test_grouped_cutover_retires_incident_state_and_metadata(pg_session):
                 """),{**p,"state":state})
         assert error.value.orig.sqlstate=="23514"
     assert await c.scalar(text("SELECT count(*) FROM public.shipments"))==0
+
+
+@pytest.mark.asyncio
+async def test_grouped_cutover_retires_legacy_parent_reservation(pg_session):
+    c = await pg_session.connection()
+    async with c.begin_nested() as rehearsal:
+        await rehearse_grouped_request_constraints(c)
+        assert await c.scalar(text("""
+            SELECT to_regclass('public.uq_card_one_active_archive_request') IS NULL
+        """))
+        _, _, _, _, _, _, requester, _ = await seed_locations(pg_session)
+        parent = await c.scalar(text("""
+            INSERT INTO public.archive_requests(requested_by)
+            VALUES (:actor) RETURNING id
+        """), {"actor":requester.id})
+        with pytest.raises(DBAPIError) as error:
+            async with c.begin_nested():
+                await c.execute(text("""
+                    UPDATE public.archive_requests SET result_note='legacy outcome'
+                    WHERE id=:parent
+                """), {"parent":parent})
+        assert error.value.orig.sqlstate == "23514"
+        await rehearsal.rollback()
+    assert await c.scalar(text("""
+        SELECT to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
+    """))

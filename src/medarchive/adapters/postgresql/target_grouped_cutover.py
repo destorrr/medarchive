@@ -32,6 +32,12 @@ async def rehearse_grouped_request_constraints(connection):
         if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM public.archive_requests)")):
             raise RuntimeError("Grouped rehearsal requires empty request history")
         await rehearse_ordinary_manifest_constraints(connection, include_p09=True)
+        # The retired single-card parent reservation must not coexist with
+        # the target item reservation model. Rehearsal has already proved
+        # the parent table empty; retain columns for coordinated ORM cutover.
+        await connection.execute(text("""
+            DROP INDEX public.uq_card_one_active_archive_request
+        """))
         await connection.execute(text("""
             ALTER TABLE public.archive_requests
                 DROP CONSTRAINT archive_requests_status_check,
@@ -43,6 +49,7 @@ async def rehearse_grouped_request_constraints(connection):
                 ),
                 ADD CONSTRAINT ck_rehearsal_grouped_parent CHECK (
                     card_id IS NULL AND fulfillment_shipment_id IS NULL
+                    AND fulfilled_by IS NULL AND completed_at IS NULL AND result_note IS NULL
                 )
         """))
         await connection.execute(text("DROP TRIGGER trg_archive_request_guard ON public.archive_requests"))
