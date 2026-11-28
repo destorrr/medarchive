@@ -185,16 +185,17 @@ async def resolve_discrepancy(
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        await PostgreSQLShipmentWorkflow(session).resolve_box_discrepancy(
+        shipment = await PostgreSQLShipmentWorkflow(session).resolve_box_discrepancy(
             shipment_id=shipment_id, discrepancy_id=discrepancy_id, actor_id=user.id
         )
+        message = "Отправление принято полностью." if shipment.status == "received" else "Расхождение обработано."
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
         return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
                                   else "Не удалось обработать расхождение.", user=user, session=session)
-    return RedirectResponse(url="/receive?message=" + quote("Расхождение обработано.", safe=""), status_code=303)
+    return RedirectResponse(url="/receive?message=" + quote(message, safe=""), status_code=303)
 
 
 @router.post("/receive/discrepancy")

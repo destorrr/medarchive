@@ -720,6 +720,7 @@ class PostgreSQLShipmentWorkflow:
             await self._event("shipment.discrepancy_resolved", "shipment", shipment.id, actor.id, {
                 "discrepancy_id": str(discrepancy_id),
             })
+        await self._complete_box_shipment(shipment, actor, target)
         return shipment
 
     async def correct_box_receipt(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
@@ -806,21 +807,37 @@ class PostgreSQLShipmentWorkflow:
             await self._event("card.shipment_received", "card", card.id, actor.id, {
                 "shipment_id": str(shipment.id), "to_location_id": str(target.id),
             })
+        await self._complete_box_shipment(shipment, actor, target)
+        return shipment
+
+    async def _complete_box_shipment(self, shipment: Shipment, actor: User, target: Location) -> None:
+        if shipment.status != "in_transit":
+            return
         pending = await self.session.scalar(select(ShipmentBox.box_id).where(
             ShipmentBox.shipment_id == shipment.id, ShipmentBox.received_at.is_(None)
         ).limit(1))
         standalone = await self.session.scalar(select(ShipmentCard.card_id).where(
             ShipmentCard.shipment_id == shipment.id, ShipmentCard.box_id.is_(None)
         ).limit(1))
-        if pending is None and standalone is None:
+        unresolved = await self.session.scalar(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM shipment_discrepancies d
+                WHERE d.shipment_id = :sid AND NOT EXISTS (
+                    SELECT 1 FROM domain_events e
+                    WHERE e.aggregate_id = d.shipment_id
+                      AND e.event_type = 'shipment.discrepancy_resolved'
+                      AND e.payload->>'discrepancy_id' = d.id::text
+                )
+            )
+        """), {"sid": shipment.id})
+        if pending is None and standalone is None and not unresolved:
             shipment.status = "received"
             shipment.received_by = actor.id
-            shipment.received_at = now
+            shipment.received_at = datetime.now(timezone.utc)
             await self.session.flush()
             await self._event("shipment.received", "shipment", shipment.id, actor.id, {
                 "to_location_id": str(target.id),
             })
-        return shipment
 
     async def receive(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
         """Receive an ordinary in-transit shipment after full manifest validation."""
@@ -858,6 +875,12 @@ class PostgreSQLShipmentWorkflow:
             shipment.from_location_id, shipment.to_location_id
         )
         await self._authorize_location(actor, target)
+        if target.kind == "archive" and source.kind in ("branch", "central_office"):
+            has_discrepancies = await self.session.scalar(text("""
+                SELECT EXISTS (SELECT 1 FROM shipment_discrepancies WHERE shipment_id = :sid)
+            """), {"sid": shipment.id})
+            if has_discrepancies:
+                raise ShipmentWorkflowError("Примите коробки по отдельности и обработайте расхождения")
 
         boxes = list((await self.session.scalars(
             select(Box)

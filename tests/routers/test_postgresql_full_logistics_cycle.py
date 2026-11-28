@@ -268,7 +268,18 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             assert (await client.get("/receive")).status_code == 200
             assert (await client.post("/receive/box", data={"shipment_id": str(branch_shipment.id), "box_id": str(extra_box_id)})).status_code == 303
             await session.refresh(branch_shipment)
-            assert branch_shipment.status == "received"
+            assert branch_shipment.status == "in_transit"
+            discrepancies = (await session.execute(text("""
+                SELECT id FROM shipment_discrepancies WHERE shipment_id = :sid ORDER BY kind
+            """), {"sid": branch_shipment.id})).scalars().all()
+            assert len(discrepancies) == 2
+            for index, discrepancy_id in enumerate(discrepancies):
+                resolved = await client.post("/receive/discrepancy/resolve", data={
+                    "shipment_id": str(branch_shipment.id), "discrepancy_id": str(discrepancy_id),
+                })
+                assert resolved.status_code == 303
+                await session.refresh(branch_shipment)
+                assert branch_shipment.status == ("in_transit" if index == 0 else "received")
             await session.refresh(card)
             branch_box = await session.get(Box, branch_box_id)
             await session.refresh(second_card)
