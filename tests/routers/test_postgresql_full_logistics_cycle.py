@@ -458,6 +458,21 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 },
             )
             assert archive_final_receipt.status_code == 303
+            original_id = (await session.execute(text("""
+                SELECT id FROM domain_events WHERE aggregate_id = :sid
+                AND event_type = 'shipment.box_received'
+            """), {"sid": central_to_archive.id})).scalar_one()
+            corrected = await client.post(f"/shipments/{central_to_archive.id}/correct-receipt", data={
+                "box_id": str(central_box_id), "original_event_id": str(original_id),
+                "reason_code": "erroneous_confirmation",
+            })
+            assert corrected.status_code == 303
+            assert "message=" in corrected.headers["location"]
+            assert (await session.execute(text("""
+                SELECT count(*) FROM domain_events WHERE correction_of_event_id = :original
+                AND event_type = 'shipment.box_receipt_corrected'
+            """), {"original": original_id})).scalar_one() == 1
+
 
             # Archive stores the received Central Office box on its own shelf.
             # The transport box was created and dispatched by Central Office;

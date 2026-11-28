@@ -6,6 +6,8 @@
     <p class="page-description">Сведения о маршруте, курьере, составе и последовательности событий.</p></div>
   <a class="btn btn-secondary" href="/shipments">К списку</a>
 </header>
+{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 <section class="shipment-detail-grid">
   <article class="card shipment-summary">
     <div class="shipment-detail-title"><h2>Основные сведения</h2><span class="badge badge-{{ shipment.status }}">{{ shipment.status_label }}</span></div>
@@ -40,6 +42,20 @@
         <strong>{{ event.event_label }}</strong><p>{{ event.occurred_at.strftime("%d.%m.%Y %H:%M:%S") if event.occurred_at else "—" }} · {{ event.actor }}</p>
         {% if event.payload and event.payload.get("note") %}<p>{{ event.payload.get("note") }}</p>{% endif %}
         {% if event.payload and event.payload.get("resolution_note") %}<p>{{ event.payload.get("resolution_note") }}</p>{% endif %}
+        {% if event.payload.get("reason_code") %}<p>Причина: {{ correction_reasons.get(event.payload.get("reason_code"), event.payload.get("reason_code")) }}</p>{% endif %}
+        {% if event.can_correct %}
+        <details><summary>Исправить ошибочную приёмку</summary>
+          <form method="post" action="/shipments/{{ shipment.id }}/correct-receipt">
+            <input type="hidden" name="original_event_id" value="{{ event.id }}">
+            <input type="hidden" name="box_id" value="{{ event.payload.get('box_id') }}">
+            <label>Причина <select name="reason_code" required>
+              <option value="">Выберите причину</option>
+              {% for code, label in correction_reasons.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+            </select></label>
+            <button type="submit" class="btn btn-secondary">Зафиксировать исправление</button>
+          </form>
+        </details>
+        {% endif %}
       </div></li>{% endfor %}
     </ol>{% else %}<p class="shipment-muted">События по отправлению не зарегистрированы.</p>{% endif %}
   </article>

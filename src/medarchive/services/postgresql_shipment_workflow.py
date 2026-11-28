@@ -29,6 +29,15 @@ from medarchive.adapters.postgresql.models import (
 )
 
 
+from medarchive.adapters.postgresql.receipt_correction import resolve_ordinary_box_receipt_correction
+from medarchive.domain.receipt_correction import ReceiptCorrectionPayload
+
+RECEIPT_CORRECTION_REASONS = {
+    "wrong_box": "Ошибочно выбрана коробка",
+    "erroneous_confirmation": "Ошибочное подтверждение приёмки",
+}
+
+
 class ShipmentWorkflowError(ValueError):
     """A requested logistics transition violates a business rule."""
 
@@ -679,6 +688,37 @@ class PostgreSQLShipmentWorkflow:
             VALUES (:shipment_id, :kind, :expected, :observed, :actor)
         """), {"shipment_id": shipment.id, "kind": kind, "expected": expected,
                "observed": observed, "actor": actor.id})
+
+    async def correct_box_receipt(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
+                                  original_event_id: int, reason_code: str, actor_id: uuid.UUID) -> None:
+        actor = await self._active_user(actor_id)
+        shipment = await self.session.scalar(select(Shipment).where(
+            Shipment.id == shipment_id
+        ).with_for_update())
+        if shipment is None or shipment.status not in ("in_transit", "received"):
+            raise ShipmentWorkflowError("Отправление недоступно для исправления")
+        source, target = await self._locations(shipment.from_location_id, shipment.to_location_id)
+        await self._authorize_location(actor, target)
+        if actor.role != "archive" or target.kind != "archive" or source.kind not in ("branch", "central_office"):
+            raise ShipmentWorkflowError("Исправление доступно только архиву")
+        box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
+        if box is None:
+            raise ShipmentWorkflowError("Коробка не найдена")
+        prior = await self.session.scalar(select(DomainEvent.id).where(
+            DomainEvent.correction_of_event_id == original_event_id,
+            DomainEvent.event_type == "shipment.box_receipt_corrected",
+        ).limit(1))
+        if prior is not None:
+            raise ShipmentWorkflowError("Приёмка уже исправлена")
+        fact = ReceiptCorrectionPayload(shipment.id, box.id, original_event_id, reason_code)
+        event = await resolve_ordinary_box_receipt_correction(
+            self.session, fact, actor_id=actor.id,
+            allowed_reason_codes=frozenset(RECEIPT_CORRECTION_REASONS),
+        )
+        self.session.add(event)
+        await self.session.flush()
+        # Correction is a separate historical fact; no implicit reversal of
+        # receipt, custody, location or shelf placement.
 
     async def receive_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
                           actor_id: uuid.UUID) -> Shipment:

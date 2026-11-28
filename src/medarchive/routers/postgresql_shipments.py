@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy.exc import IntegrityError
+from urllib.parse import quote
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -15,7 +18,12 @@ from medarchive.adapters.postgresql.models import (
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
 
+from medarchive.services.postgresql_shipment_workflow import (
+    PostgreSQLShipmentWorkflow, RECEIPT_CORRECTION_REASONS,
+)
+
 router = APIRouter()
+archive_only = require_pg_role("archive")
 shipment_reader = require_pg_role("branch", "central_office", "archive")
 
 EVENT_LABELS = {
@@ -23,6 +31,8 @@ EVENT_LABELS = {
     "shipment.handed_over": "Передано курьеру",
     "shipment.exception_registered": "Зарегистрировано расхождение",
     "shipment.received": "Отправление принято",
+    "shipment.box_received": "Коробка принята",
+    "shipment.box_receipt_corrected": "Приёмка коробки исправлена",
     "shipment.exception_resolved": "Инцидент разрешён",
 }
 
@@ -100,7 +110,7 @@ def _context(request: Request, user: User, location: Location, **extra):
 def _visibility(location: Location):
     return or_(
         Shipment.from_location_id == location.id,
-        Shipment.to_location_id == location.id,
+        (Shipment.to_location_id == location.id) & Shipment.status.notin_(("draft", "cancelled")),
     )
 
 
@@ -180,6 +190,8 @@ async def shipment_detail(
     request: Request,
     user: User = Depends(shipment_reader),
     session: AsyncSession = Depends(get_pg_session),
+    error: str | None = None,
+    message: str | None = None,
 ):
     location = await _user_location(session, user)
     if location is None:
@@ -206,7 +218,10 @@ async def shipment_detail(
         )
         .order_by(DomainEvent.occurred_at, DomainEvent.id)
     )).all()
+    corrected_ids = {event.correction_of_event_id for event, _ in timeline_rows if event.event_type == "shipment.box_receipt_corrected"}
     timeline = [{
+        "id": event.id,
+        "can_correct": user.role == "archive" and target.id == location.id and event.event_type == "shipment.box_received" and event.id not in corrected_ids,
         "event_type": event.event_type, "event_label": EVENT_LABELS.get(event.event_type, event.event_type),
         "occurred_at": event.occurred_at,
         "actor": actor.full_name if actor else "Система", "payload": event.payload or {},
@@ -226,6 +241,31 @@ async def shipment_detail(
         request=request, name="postgresql_shipment_detail.html",
         context=_context(
             request, user, location, shipment=detail, boxes=boxes,
-            standalone_cards=standalone, timeline=timeline,
+            standalone_cards=standalone, timeline=timeline, error=error, success=message,
+            correction_reasons=RECEIPT_CORRECTION_REASONS,
         ),
     )
+
+
+@router.post("/shipments/{shipment_id}/correct-receipt")
+async def correct_receipt(
+    shipment_id: uuid.UUID,
+    box_id: uuid.UUID = Form(...),
+    original_event_id: int = Form(...),
+    reason_code: str = Form(...),
+    user: User = Depends(archive_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        await PostgreSQLShipmentWorkflow(session).correct_box_receipt(
+            shipment_id=shipment_id, box_id=box_id, original_event_id=original_event_id,
+            reason_code=reason_code, actor_id=user.id,
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        return RedirectResponse(url=f"/shipments/{shipment_id}?error=" +
+            quote(str(exc) if isinstance(exc, ValueError) else "Исправление не сохранено", safe=""),
+            status_code=303)
+    return RedirectResponse(url=f"/shipments/{shipment_id}?message=" +
+        quote("Исправление приёмки зафиксировано.", safe=""), status_code=303)
