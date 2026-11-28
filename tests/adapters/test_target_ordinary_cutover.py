@@ -6,14 +6,15 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
-from medarchive.adapters.postgresql.models import Card
+from medarchive.adapters.postgresql.models import Card, DomainEvent
+from medarchive.adapters.postgresql.receipt_correction import project_effective_box_receipt
 from medarchive.adapters.postgresql.target_ordinary_cutover import rehearse_ordinary_manifest_constraints
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 from tests.adapters.test_postgresql_shipment_workflow import pg_session, seed_locations
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("discrepancy", [None, "missing_box", "extra_box"])
+@pytest.mark.parametrize("discrepancy", [None, "missing_box", "extra_box", "correction"])
 async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
     c = await pg_session.connection()
     await rehearse_ordinary_manifest_constraints(c)
@@ -45,7 +46,7 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
                             {**p, "id": obj.id})
     await c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
     await c.execute(text("SET CONSTRAINTS ALL DEFERRED"))
-    if discrepancy:
+    if discrepancy in ("missing_box", "extra_box"):
         before = (await c.execute(text("""
             SELECT box_id,received_at FROM public.shipment_boxes WHERE shipment_id=:sid ORDER BY box_id
         """),p)).all()
@@ -112,6 +113,69 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
             assert error.value.orig.sqlstate == "23514"
             assert "unresolved discrepancies" in str(error.value.orig)
     assert await c.scalar(text("SELECT count(*) FROM public.shipment_cards WHERE shipment_id=:sid"), p) == 0
+    if discrepancy == "correction":
+        # Persist actual receipt and correction events for the same box.
+        q = {**p, "box": boxes[0].id}
+        received_at = await c.scalar(text("""
+            SELECT received_at FROM public.shipment_boxes
+            WHERE shipment_id=:sid AND box_id=:box
+        """), q)
+        original = DomainEvent(
+            event_type="shipment.box_received", aggregate_type="shipment",
+            aggregate_id=shipment.id, actor_user_id=archivist.id,
+            occurred_at=received_at,
+            payload={"version":1,"shipment_id":str(shipment.id),"box_id":str(boxes[0].id)},
+        )
+        pg_session.add(original)
+        await pg_session.flush()
+        correction = DomainEvent(
+            event_type="shipment.box_receipt_corrected", aggregate_type="shipment",
+            aggregate_id=shipment.id, actor_user_id=archivist.id,
+            occurred_at=await c.scalar(text("SELECT clock_timestamp()")),
+            correction_of_event_id=original.id,
+            payload={**original.payload,"original_event_id":original.id,"reason_code":"test_reason"},
+        )
+        pg_session.add(correction)
+        await pg_session.flush()
+        q.update(receipt=original.id, correction=correction.id)
+        insert = text("""
+            INSERT INTO public.box_receipt_invalidations
+                (receipt_event_id,correction_event_id,shipment_id,box_id,invalidated_by)
+            VALUES (:receipt,:correction,:sid,:box,:actor)
+        """)
+        # Wrong manifest box must fail, even though it belongs to the shipment.
+        with pytest.raises(DBAPIError) as error:
+            async with c.begin_nested():
+                await c.execute(insert,{**q,"box":boxes[1].id})
+        assert error.value.orig.sqlstate == "23514"
+        before = (await c.execute(text("""
+            SELECT * FROM public.shipment_boxes WHERE shipment_id=:sid ORDER BY box_id
+        """),q)).all()
+        box_before = (await c.execute(text("SELECT * FROM public.boxes WHERE id=:box"),q)).one()
+        await c.execute(insert,q)
+        ids = frozenset((await c.execute(text("""
+            SELECT receipt_event_id FROM public.box_receipt_invalidations
+            WHERE shipment_id=:sid AND box_id=:box
+        """),q)).scalars())
+        assert ids == frozenset({original.id})
+        assert project_effective_box_receipt(
+            shipment.id, boxes[0].id, [original], [correction],
+            explicitly_invalidated_receipt_ids=ids,
+        ) is None
+        with pytest.raises(DBAPIError) as error:
+            async with c.begin_nested():
+                await c.execute(insert,q)
+        assert error.value.orig.sqlstate == "23505"
+        with pytest.raises(DBAPIError) as error:
+            async with c.begin_nested():
+                await c.execute(text("""
+                    DELETE FROM public.box_receipt_invalidations WHERE receipt_event_id=:receipt
+                """),q)
+        assert error.value.orig.sqlstate == "23514"
+        assert before == (await c.execute(text("""
+            SELECT * FROM public.shipment_boxes WHERE shipment_id=:sid ORDER BY box_id
+        """),q)).all()
+        assert box_before == (await c.execute(text("SELECT * FROM public.boxes WHERE id=:box"),q)).one()
     assert history == (await c.execute(history_query,p)).all()
     assert await c.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),p) == (
         "in_transit" if discrepancy == "extra_box" else "received"
