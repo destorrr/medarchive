@@ -183,11 +183,13 @@ async def users_page(
 
 @router.post("/admin/users")
 async def users_create(
+    request: Request,
     username: str = Form(...),
     full_name: str = Form(...),
     password: str = Form(...),
     role: str = Form(...),
     branch_id: str = Form(""),
+    admin_password: str = Form(""),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -196,13 +198,18 @@ async def users_create(
             status_code=422, detail="Пароль должен содержать не менее 4 символов"
         )
     try:
+        confirmed = False
+        if role == "admin":
+            from medarchive.services.postgresql_credentials import reauthenticate_admin
+            await reauthenticate_admin(request, session, actor, admin_password)
+            confirmed = True
         await PostgreSQLAdminService(session).create_user(
             username=username,
             full_name=full_name,
             password_hash=get_auth().hash_password(password),
             role=role,
             branch_id=uuid.UUID(branch_id) if branch_id else None,
-            actor_id=actor.id,
+            actor_id=actor.id, admin_confirmed=confirmed,
         )
         await session.commit()
     except IntegrityError as exc:
@@ -222,12 +229,14 @@ async def users_create(
 
 @router.post("/admin/users/{user_id}/edit")
 async def users_edit(
+    request: Request,
     user_id: uuid.UUID,
     full_name: str = Form(...),
     role: str = Form(...),
     branch_id: str = Form(""),
     password: str = Form(""),
     is_active: bool = Form(False),
+    admin_password: str = Form(""),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -243,6 +252,11 @@ async def users_edit(
             status_code=422, detail="Пароль должен содержать не менее 4 символов"
         )
     try:
+        confirmed = False
+        if role == "admin" and admin_password:
+            from medarchive.services.postgresql_credentials import reauthenticate_admin
+            await reauthenticate_admin(request, session, actor, admin_password)
+            confirmed = True
         await PostgreSQLAdminService(session).update_user(
             user_id,
             full_name=full_name,
@@ -250,7 +264,7 @@ async def users_edit(
             branch_id=uuid.UUID(branch_id) if branch_id else None,
             password_hash=get_auth().hash_password(password) if password else None,
             is_active=is_active,
-            actor_id=actor.id,
+            actor_id=actor.id, admin_confirmed=confirmed,
         )
         await session.commit()
     except LookupError as exc:

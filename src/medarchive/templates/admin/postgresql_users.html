@@ -20,6 +20,7 @@
         <div class="form-group"><label for="new-password">Пароль</label><input id="new-password" type="password" name="password" minlength="4" autocomplete="new-password" required><span class="field-hint">Не менее 4 символов</span></div>
         <div class="form-group"><label for="new-role">Роль</label><select id="new-role" name="role" required><option value="" disabled selected>Выберите роль</option>{% for r in role_options %}<option value="{{ r.value }}">{{ r.label }}</option>{% endfor %}</select></div>
         <div class="form-group"><label for="new-branch">Филиал</label><select id="new-branch" name="branch_id"><option value="">— Без филиала —</option>{% for b in branches %}{% if b.is_active %}<option value="{{ b.id }}">{{ b.code }} — {{ b.name }}</option>{% endif %}{% endfor %}</select></div>
+        <div class="form-group"><label for="new-admin-password">Ваш пароль (при назначении администратора)</label><input id="new-admin-password" type="password" name="admin_password" autocomplete="current-password"></div>
         <div class="admin-form-submit"><button type="submit" class="btn btn-primary">Создать пользователя</button></div>
     </form>
 </section>
@@ -39,6 +40,7 @@
                         <form id="user-{{ u.id }}" class="admin-user-edit-form" method="post" action="/admin/users/{{ u.id }}/edit">
                             <input aria-label="ФИО пользователя {{ u.username }}" type="hidden" name="full_name" value="{{ u.full_name }}">
 
+                            {% if u.id != user.id %}<label>Ваш пароль (для назначения или активации администратора)<input type="password" name="admin_password" autocomplete="current-password"></label>{% endif %}
                             <div class="admin-user-controls">
                                 {% if u.id == user.id %}
                                 <input type="hidden" name="is_active" value="true"><span class="badge badge-info">Ваша учётная запись</span>

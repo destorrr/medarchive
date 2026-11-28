@@ -424,3 +424,5 @@ I03: CI at 2431073: Dedicated 46160096002 success; Foundation 46160095998: 731 p
 I03: CI at a17824e both green (Foundation 46160622036, Dedicated 46160622034). Add required successful-login audit in authentication transaction before cookie issuance, best-effort bounded explicit logout audit, no failed-login records. Unit regression covers successful login event and failed commit preventing session issuance. CI pending. No scope expansion.
 
 I03: CI at 43d3fc4: Dedicated 46161042499 success; Foundation 46161042478: 733 passed, 53 skipped, one Chromium fixture teardown error due to immutable login audit FK. Use unique synthetic login names and deactivate test accounts/branch instead of deleting audited identities. No changes to production audit constraints. CI pending.
+
+I03: both CI at 6d14dc4 green. Added shared administrator password reauthentication for admin role assignment and activation, new admin accounts start inactive, explicit role-change audit. Existing four roles retained. CI pending.

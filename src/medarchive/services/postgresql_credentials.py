@@ -7,9 +7,7 @@ from medarchive.dependencies import get_auth, get_pg_current_user
 from medarchive.services.postgresql_login_throttle import PostgreSQLLoginThrottle
 
 
-async def reset_password(request, session, actor, user_id, admin_password):
-    if actor.id == user_id:
-        raise HTTPException(409, "Нельзя сбрасывать собственный пароль")
+async def reauthenticate_admin(request, session, actor, admin_password):
     await session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
     current = await session.get(User, actor.id, with_for_update=True, populate_existing=True)
     await get_pg_current_user(request, session)
@@ -27,6 +25,15 @@ async def reset_password(request, session, actor, user_id, admin_password):
         await throttle.record_failure(current.username, ip)
         await session.commit()
         raise HTTPException(403, "Неверный действующий пароль")
+    await throttle.clear_identity_failures(current.username, ip)
+    return current
+
+
+async def reset_password(request, session, actor, user_id, admin_password):
+    if actor.id == user_id:
+        raise HTTPException(409, "Нельзя сбрасывать собственный пароль")
+    current = await reauthenticate_admin(request, session, actor, admin_password)
+    auth = get_auth()
     target = await session.get(User, user_id, with_for_update=True)
     if target is None:
         raise HTTPException(404, "Пользователь не найден")
@@ -38,6 +45,5 @@ async def reset_password(request, session, actor, user_id, admin_password):
     target.session_version += 1
     session.add(AdminSecurityAudit(event_type="admin.credential_reset",
         actor_user_id=current.id, target_user_id=target.id, payload={"method": "temporary_password"}))
-    await throttle.clear_identity_failures(current.username, ip)
     await session.commit()
     return temporary

@@ -30,6 +30,7 @@ class BranchInput(BaseModel):
 
 
 class UserCreateInput(BaseModel):
+    admin_password: str = ""
     username: str = Field(min_length=1, max_length=128)
     full_name: str = Field(min_length=1, max_length=255)
     password: str = Field(min_length=4)
@@ -38,6 +39,7 @@ class UserCreateInput(BaseModel):
 
 
 class UserUpdateInput(BaseModel):
+    admin_password: str = ""
     full_name: str = Field(min_length=1, max_length=255)
     role: str
     branch_id: uuid.UUID | None = None
@@ -156,15 +158,20 @@ async def list_users(
 
 @router.post("/users", status_code=201)
 async def create_user(
-    data: UserCreateInput, actor: User = Depends(admin_only),
+    request: Request, data: UserCreateInput, actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     auth = get_auth()
     try:
+        confirmed = False
+        if data.role == "admin":
+            from medarchive.services.postgresql_credentials import reauthenticate_admin
+            await reauthenticate_admin(request, session, actor, data.admin_password)
+            confirmed = True
         user = await PostgreSQLAdminService(session).create_user(
             username=data.username, full_name=data.full_name,
             password_hash=auth.hash_password(data.password),
-            role=data.role, branch_id=data.branch_id, actor_id=actor.id,
+            role=data.role, branch_id=data.branch_id, actor_id=actor.id, admin_confirmed=confirmed,
         )
         result = _user_json(user)
         await session.commit()
@@ -179,7 +186,7 @@ async def create_user(
 
 @router.put("/users/{user_id}")
 async def update_user(
-    user_id: uuid.UUID, data: UserUpdateInput,
+    request: Request, user_id: uuid.UUID, data: UserUpdateInput,
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -189,11 +196,16 @@ async def update_user(
         raise HTTPException(422, "Используйте отдельную операцию сброса пароля")
     auth = get_auth()
     try:
+        confirmed = False
+        if data.role == "admin" and data.admin_password:
+            from medarchive.services.postgresql_credentials import reauthenticate_admin
+            await reauthenticate_admin(request, session, actor, data.admin_password)
+            confirmed = True
         user = await PostgreSQLAdminService(session).update_user(
             user_id, full_name=data.full_name, role=data.role,
             branch_id=data.branch_id,
             password_hash=auth.hash_password(data.password) if data.password else None,
-            is_active=data.is_active, actor_id=actor.id,
+            is_active=data.is_active, actor_id=actor.id, admin_confirmed=confirmed,
         )
         result = _user_json(user)
         await session.commit()

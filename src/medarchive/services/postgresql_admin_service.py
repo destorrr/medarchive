@@ -282,8 +282,11 @@ class PostgreSQLAdminService:
     async def create_user(
         self, *, username: str, full_name: str, password_hash: str,
         role: str, branch_id: uuid.UUID | None, actor_id: uuid.UUID | None = None,
+        admin_confirmed: bool = False,
     ) -> User:
         await self.session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
+        if role == "admin" and not admin_confirmed:
+            raise ValueError("Подтвердите назначение роли администратора действующим паролем")
         username, full_name = username.strip().lower(), full_name.strip()
         self._validate_user_fields(username, full_name, role, branch_id)
         if await self.users.get_by_username(username):
@@ -296,6 +299,9 @@ class PostgreSQLAdminService:
             username=username, full_name=full_name, password_hash=password_hash,
             role=role, branch_id=branch_id,
         )
+        if role == "admin":
+            user.is_active = False
+            await self.session.flush()
         await self._audit_admin_change("admin.user_created", "user", user.id, actor_id, {"username": user.username, "full_name": user.full_name, "role": user.role, "branch_id": str(user.branch_id) if user.branch_id else None, "is_active": user.is_active})
         return user
 
@@ -303,6 +309,7 @@ class PostgreSQLAdminService:
         self, user_id: uuid.UUID, *, full_name: str, role: str,
         branch_id: uuid.UUID | None, password_hash: str | None = None,
         is_active: bool | None = None, actor_id: uuid.UUID | None = None,
+        admin_confirmed: bool = False,
     ) -> User:
         # Acquire the shared user-mutation lock before any row lock. This gives
         # concurrent administrator role changes a consistent lock order and
@@ -327,6 +334,8 @@ class PostgreSQLAdminService:
             if branch is None or not branch.is_active:
                 raise ValueError("Выберите действующий филиал")
         next_active = user.is_active if is_active is None else is_active
+        if role == "admin" and (user.role != "admin" or (next_active and not user.is_active)) and not admin_confirmed:
+            raise ValueError("Подтвердите назначение или активацию администратора действующим паролем")
         if user.role == "admin" and user.is_active and (
             role != "admin" or not next_active
         ):
@@ -346,6 +355,8 @@ class PostgreSQLAdminService:
         after = {"full_name": user.full_name, "role": user.role, "branch_id": str(user.branch_id) if user.branch_id else None, "is_active": user.is_active}
         if before != after or password_hash is not None:
             await self._audit_admin_change("admin.user_updated", "user", user.id, actor_id, {"username": user.username, "before": before, "after": after, "password_changed": password_hash is not None})
+        if before["role"] != role:
+            await self._audit_admin_change("admin.user_role_changed", "user", user.id, actor_id, {"before": {"role": before["role"]}, "after": {"role": role}})
         return user
 
     async def list_user_permissions(self) -> dict[uuid.UUID, list[str]]:
