@@ -180,8 +180,9 @@ async def receive_box(
         message = "Отправление принято полностью." if shipment.status == "received" else "Коробка принята."
         await session.commit()
     except (ValueError, IntegrityError) as exc:
-        user_id = user.id
         await session.rollback()
+        await session.refresh(user)
+        user_id = user.id
         user = await session.get(User, user_id)
         return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
                                   else "Приёмка заблокирована ограничениями целостности.",

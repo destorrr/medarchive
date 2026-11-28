@@ -178,6 +178,15 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             assert second_card is not None
             second_card_id = second_card.id
 
+            extra_box = await client.post("/packing/new-box")
+            assert extra_box.status_code == 303
+            extra_box_id = uuid.UUID(parse_qs(urlparse(extra_box.headers["location"]).query)["box_id"][0])
+            extra_payload = json.dumps({"version": 1, "card_number": f"EXTRA-{uuid.uuid4().hex[:10]}",
+                                        "full_name": "Extra Test Patient", "birth_date": "1980-01-01"})
+            assert (await client.post("/packing/scan-card", data={
+                "box_id": str(extra_box_id), "qr_payload": extra_payload,
+            })).status_code == 303
+
             client.cookies.set("session", branch_token)
             invalid_dispatch = await client.post(
                 "/transfer/confirm",
@@ -198,7 +207,7 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             branch_dispatch = await client.post(
                 "/transfer/draft",
                 data={
-                    "box_id": str(branch_box_id),
+                    "box_id": [str(branch_box_id), str(extra_box_id)],
                     "to_location_id": str(archive_location.id),
                     "courier_id": str(courier.id),
                 },
@@ -215,7 +224,7 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             assert (await client.get("/transfer")).status_code == 200
             edited = await client.post(
                 f"/transfer/draft/{branch_shipment.id}/edit",
-                data={"box_id": str(branch_box_id), "courier_id": str(courier.id)},
+                data={"box_id": [str(branch_box_id), str(extra_box_id)], "courier_id": str(courier.id)},
             )
             assert edited.status_code == 303
             handover = await client.post(f"/transfer/draft/{branch_shipment.id}/handover")
@@ -237,6 +246,13 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 data={"shipment_id": str(branch_shipment.id), "box_id": str(branch_box_id)},
             )
             assert archive_receipt.status_code == 303
+            await session.refresh(branch_shipment)
+            assert branch_shipment.status == "in_transit"
+            pending_box = await session.get(Box, extra_box_id)
+            assert pending_box.current_shipment_id == branch_shipment.id
+            assert (await client.post("/receive/box", data={"shipment_id": str(branch_shipment.id), "box_id": str(extra_box_id)})).status_code == 303
+            await session.refresh(branch_shipment)
+            assert branch_shipment.status == "received"
             await session.refresh(card)
             branch_box = await session.get(Box, branch_box_id)
             await session.refresh(second_card)
