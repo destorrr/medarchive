@@ -220,3 +220,32 @@ async def test_grouped_cutover_rejects_excluded_draft_route(pg_session, route):
                    "courier":courier.id,"actor":actor.id})
     assert error.value.orig.sqlstate == "23514"
     assert await c.scalar(text("SELECT count(*) FROM public.shipments")) == 0
+
+
+@pytest.mark.asyncio
+async def test_grouped_cutover_retires_incident_state_and_metadata(pg_session):
+    c = await pg_session.connection()
+    await rehearse_grouped_request_constraints(c)
+    _, branch, archive, _, sender, _, _, courier = await seed_locations(pg_session)
+    p = {"source":branch.id,"destination":archive.id,"actor":sender.id,"courier":courier.id}
+    # Check declarative constraints as well as the trigger boundary.
+    constraints = dict((await c.execute(text("""
+        SELECT conname,pg_get_constraintdef(oid) FROM pg_constraint
+        WHERE conrelid='public.shipments'::regclass
+          AND conname IN ('shipments_status_check','ck_shipment_handover_time',
+                          'ck_target_no_incident_metadata','ck_shipment_exception_fields')
+    """))).all())
+    assert "exception" not in constraints["shipments_status_check"]
+    assert "exception" not in constraints["ck_shipment_handover_time"]
+    assert "ck_shipment_exception_fields" not in constraints
+    assert "exception_note IS NULL" in constraints["ck_target_no_incident_metadata"]
+    for state in ("exception","draft"):
+        with pytest.raises(DBAPIError) as error:
+            async with c.begin_nested():
+                await c.execute(text("""
+                    INSERT INTO public.shipments(from_location_id,to_location_id,courier_id,
+                        issued_by,status,exception_by,exception_at,exception_note)
+                    VALUES (:source,:destination,:courier,:actor,:state,:actor,now(),'synthetic')
+                """),{**p,"state":state})
+        assert error.value.orig.sqlstate=="23514"
+    assert await c.scalar(text("SELECT count(*) FROM public.shipments"))==0

@@ -178,3 +178,24 @@ async def rehearse_grouped_request_constraints(connection):
         await connection.execute(text("""
             REVOKE ALL ON FUNCTION public.medarchive_rehearsal_route_guard() FROM PUBLIC
         """))
+
+        # Enforce removal of the retired incident state and its metadata
+        # declaratively, in addition to the immediate route guard.
+        await connection.execute(text("""
+            ALTER TABLE public.shipments
+                DROP CONSTRAINT shipments_status_check,
+                DROP CONSTRAINT ck_shipment_handover_time,
+                DROP CONSTRAINT ck_shipment_exception_fields,
+                ADD CONSTRAINT shipments_status_check CHECK (
+                    status IN ('draft','in_transit','partially_received','received','cancelled')
+                    AND (status <> 'partially_received' OR request_id IS NOT NULL)
+                ),
+                ADD CONSTRAINT ck_shipment_handover_time CHECK (
+                    (status IN ('draft','cancelled') AND handed_over_at IS NULL)
+                    OR (status IN ('in_transit','partially_received','received')
+                        AND handed_over_at IS NOT NULL)
+                ),
+                ADD CONSTRAINT ck_target_no_incident_metadata CHECK (
+                    exception_at IS NULL AND exception_by IS NULL AND exception_note IS NULL
+                )
+        """))
