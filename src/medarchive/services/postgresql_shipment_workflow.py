@@ -650,6 +650,72 @@ class PostgreSQLShipmentWorkflow:
         })
         return shipment
 
+    async def receive_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
+                          actor_id: uuid.UUID) -> Shipment:
+        actor = await self._active_user(actor_id)
+        shipment = await self.session.scalar(select(Shipment).where(
+            Shipment.id == shipment_id
+        ).with_for_update())
+        if shipment is None or shipment.status not in ("in_transit", "received"):
+            raise ShipmentWorkflowError("Отправление недоступно для приёмки")
+        source, target = await self._locations(shipment.from_location_id, shipment.to_location_id)
+        await self._authorize_location(actor, target)
+        if target.kind != "archive" or source.kind not in ("branch", "central_office"):
+            raise ShipmentWorkflowError("Маршрут не поддерживает приёмку коробок")
+        manifest = await self.session.scalar(select(ShipmentBox).where(
+            ShipmentBox.shipment_id == shipment.id, ShipmentBox.box_id == box_id
+        ).with_for_update())
+        if manifest is None:
+            raise ShipmentWorkflowError("Коробка не входит в отправление")
+        if manifest.received_at is not None:
+            return shipment
+        if shipment.status != "in_transit":
+            raise ShipmentWorkflowError("Отправление уже закрыто")
+        box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
+        if box is None or box.current_shipment_id != shipment.id or box.current_location_id is not None:
+            raise ShipmentWorkflowError("Коробка не находится в пути в этом отправлении")
+        cards = list((await self.session.scalars(select(Card).join(
+            ShipmentCard, ShipmentCard.card_id == Card.id
+        ).where(ShipmentCard.shipment_id == shipment.id,
+                ShipmentCard.box_id == box_id).order_by(Card.id).with_for_update())).all())
+        if not cards:
+            raise ShipmentWorkflowError("В манифесте нет карт коробки")
+        if any(card.current_shipment_id != shipment.id or card.current_location_id is not None for card in cards):
+            raise ShipmentWorkflowError("Состояние карт не соответствует отправлению")
+        now = datetime.now(timezone.utc)
+        box.current_shipment_id = None
+        box.current_location_id = target.id
+        box.updated_at = now
+        for card in cards:
+            card.current_shipment_id = None
+            card.current_location_id = target.id
+            card.updated_at = now
+        manifest.received_at = now
+        manifest.received_by = actor.id
+        await self.session.flush()
+        await self._event("box.shipment_received", "box", box.id, actor.id, {
+            "shipment_id": str(shipment.id), "to_location_id": str(target.id),
+        })
+        for card in cards:
+            await self._event("card.shipment_received", "card", card.id, actor.id, {
+                "shipment_id": str(shipment.id), "to_location_id": str(target.id),
+            })
+        pending = await self.session.scalar(select(ShipmentBox.box_id).where(
+            ShipmentBox.shipment_id == shipment.id, ShipmentBox.received_at.is_(None)
+        ).limit(1))
+        standalone = await self.session.scalar(select(ShipmentCard.card_id).where(
+            ShipmentCard.shipment_id == shipment.id, ShipmentCard.box_id.is_(None)
+        ).limit(1))
+        if pending is None and standalone is None:
+            shipment.status = "received"
+            shipment.received_by = actor.id
+            shipment.received_at = now
+            await self.session.flush()
+            await self._event("shipment.received", "shipment", shipment.id, actor.id, {
+                "to_location_id": str(target.id),
+            })
+        return shipment
+
     async def receive(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
         """Receive an ordinary in-transit shipment after full manifest validation."""
         return await self._receive(

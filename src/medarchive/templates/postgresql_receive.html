@@ -4,7 +4,7 @@
     <div>
         <p class="eyebrow">Операции архива</p>
         <h1>Приёмка отправлений</h1>
-        <p class="page-description">Принимайте отправления из филиалов и центрального офиса после сверки полного манифеста.</p>
+        <p class="page-description">Принимайте отправления из филиалов и центрального офиса по отдельным коробкам.</p>
     </div>
 </header>
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
@@ -15,7 +15,7 @@
         <div>
             <p class="eyebrow">Ожидают приёмки</p>
             <h2>Отправления в архив</h2>
-            <p class="page-description">Сверяйте весь манифест до подтверждения. Отправление принимается только целиком.</p>
+            <p class="page-description">Подтверждайте каждую поступившую коробку. Отправление закрывается после приёмки всех коробок.</p>
         </div>
         <span class="badge badge-in_transit">{% if incoming %}{{ incoming|length }} в пути{% else %}Нет ожидающих{% endif %}</span>
     </div>
@@ -50,11 +50,22 @@
                 </td>
                 <td class="receipt-date">{{ shipment.handed_over_at }}</td>
                 <td>
+                    {% for box in shipment.boxes %}
+                    {% if box.received %}<p>{{ box.box_number }} — принята</p>{% else %}
+                    <form method="post" action="/receive/box" class="receipt-confirm-form">
+                        <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+                        <input type="hidden" name="box_id" value="{{ box.id }}">
+                        <button class="btn btn-primary" type="submit">Принять {{ box.box_number }}</button>
+                    </form>
+                    {% endif %}
+                    {% endfor %}
+                    {% if shipment.standalone_cards %}
                     <form method="post" action="/receive/confirm" class="receipt-confirm-form">
                         <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
                         <label class="receipt-check"><input type="checkbox" name="confirmed" value="true" required> Полный состав проверен, расхождений нет</label>
                         <button class="btn btn-primary" type="submit">Принять целиком</button>
                     </form>
+                    {% endif %}
                 </td>
             </tr>
             {% endfor %}

@@ -446,6 +446,13 @@ async def central_transfer_confirm(
         target = await session.get(Location, to_location_id)
         if target is None or target.kind != "archive":
             raise ValueError("Из ЦО отправления направляются только в архив")
+        if card_ids:
+            external = await session.scalar(select(Card.id).where(
+                Card.id.in_(card_ids), Card.current_location_id == source.id,
+                Card.custody_status != "available",
+            ).limit(1))
+            if external is not None:
+                raise ValueError("Карта передана во внешнюю организацию и недоступна для внутреннего перемещения")
         if not box_id or card_ids:
             raise ValueError("Выберите непустые коробки; отдельные карты сначала упакуйте")
         workflow = PostgreSQLShipmentWorkflow(session)

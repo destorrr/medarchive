@@ -139,6 +139,8 @@ async def receive_page(
                     for row, card in manifest_rows if row.box_id == box.id
                 ]
                 manifest_boxes.append({
+                    "id": box.id,
+                    "received": box.current_shipment_id != shipment.id,
                     "box_number": box.box_number,
                     "cards": members,
                 })
@@ -161,6 +163,30 @@ async def receive_page(
         request, user, session, "postgresql_receive.html",
         incoming=incoming, incidents=incidents, error=error, success=message,
     )
+
+
+@router.post("/receive/box")
+async def receive_box(
+    request: Request,
+    shipment_id: uuid.UUID = Form(...),
+    box_id: uuid.UUID = Form(...),
+    user: User = Depends(archive_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        shipment = await PostgreSQLShipmentWorkflow(session).receive_box(
+            shipment_id=shipment_id, box_id=box_id, actor_id=user.id
+        )
+        message = "Отправление принято полностью." if shipment.status == "received" else "Коробка принята."
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        user_id = user.id
+        await session.rollback()
+        user = await session.get(User, user_id)
+        return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
+                                  else "Приёмка заблокирована ограничениями целостности.",
+                                  user=user, session=session)
+    return RedirectResponse(url=f"/receive?message={quote(message, safe='')}", status_code=303)
 
 
 @router.post("/receive/confirm")

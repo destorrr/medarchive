@@ -233,8 +233,8 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             assert card_number in archive_incoming.text
             client.cookies.set("session", archive_token)
             archive_receipt = await client.post(
-                "/receive/confirm",
-                data={"shipment_id": str(branch_shipment.id), "confirmed": "true"},
+                "/receive/box",
+                data={"shipment_id": str(branch_shipment.id), "box_id": str(branch_box_id)},
             )
             assert archive_receipt.status_code == 303
             await session.refresh(card)
@@ -419,10 +419,10 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
 
             client.cookies.set("session", archive_token)
             archive_final_receipt = await client.post(
-                "/receive/confirm",
+                "/receive/box",
                 data={
                     "shipment_id": str(central_to_archive.id),
-                    "confirmed": "true",
+                    "box_id": str(central_box_id),
                 },
             )
             assert archive_final_receipt.status_code == 303
