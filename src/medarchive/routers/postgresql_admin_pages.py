@@ -236,6 +236,8 @@ async def users_edit(
             status_code=409,
             detail="Нельзя отключить себя или снять с себя роль администратора",
         )
+    if password:
+        raise HTTPException(422, "Используйте отдельную операцию сброса пароля")
     if password and len(password) < 4:
         raise HTTPException(
             status_code=422, detail="Пароль должен содержать не менее 4 символов"
@@ -267,6 +269,19 @@ async def users_edit(
         await session.rollback()
         raise
     return _redirect("/admin/users")
+
+
+@router.post("/admin/users/{user_id}/reset-password")
+async def users_reset_password(
+    request: Request, user_id: uuid.UUID, admin_password: str = Form(...),
+    actor: User = Depends(admin_only), session: AsyncSession = Depends(get_pg_session),
+):
+    from medarchive.services.postgresql_credentials import reset_password
+    temporary = await reset_password(request, session, actor, user_id, admin_password)
+    return request.app.state.templates.TemplateResponse(
+        request, "admin/temporary_password.html", {"temporary_password": temporary},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/admin/users/{user_id}/permissions/{code}")

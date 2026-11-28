@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -185,6 +185,8 @@ async def update_user(
 ):
     if actor.id == user_id and (data.is_active is False or data.role != "admin"):
         raise HTTPException(status_code=409, detail="Нельзя отключить себя или снять с себя роль администратора")
+    if data.password:
+        raise HTTPException(422, "Используйте отдельную операцию сброса пароля")
     auth = get_auth()
     try:
         user = await PostgreSQLAdminService(session).update_user(
@@ -307,3 +309,19 @@ async def set_card_correct(
     except ValueError as exc:
         await session.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+class ResetPasswordInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    admin_password: str
+
+
+@router.post("/users/{user_id}/reset-password")
+async def reset_user_password(
+    request: Request, user_id: uuid.UUID, data: ResetPasswordInput,
+    actor: User = Depends(admin_only), session: AsyncSession = Depends(get_pg_session),
+):
+    from fastapi.responses import JSONResponse
+    from medarchive.services.postgresql_credentials import reset_password
+    temporary = await reset_password(request, session, actor, user_id, data.admin_password)
+    return JSONResponse({"temporary_password": temporary}, headers={"Cache-Control": "no-store"})

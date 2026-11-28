@@ -66,6 +66,7 @@ class User(Base):
     username: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     session_version: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    password_change_required: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     full_name: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
     branch_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("branches.id", ondelete="RESTRICT"))

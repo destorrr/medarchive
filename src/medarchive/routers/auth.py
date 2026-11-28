@@ -1,5 +1,9 @@
 """Роутер аутентификации: логин/логаут."""
-from fastapi import APIRouter, Request, Form, Depends
+from fastapi import APIRouter, Request, Form, Depends, HTTPException
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+from medarchive.adapters.postgresql.models import User, AdminSecurityAudit
+from medarchive.dependencies import get_pg_current_user, get_pg_session
 from fastapi.responses import RedirectResponse
 from medarchive.dependencies import get_auth, get_pg_database, get_db
 from medarchive.adapters.sqlite.database import Database
@@ -74,6 +78,8 @@ async def login(
 
     token = auth.create_session_token(user)
     destination = "/admin" if config.auth_backend == "postgresql" and user.role == "admin" else "/dashboard"
+    if config.auth_backend == "postgresql" and user.password_change_required:
+        destination = "/password/change"
     response = RedirectResponse(url=destination, status_code=303)
     response.set_cookie(
         "session",
@@ -91,4 +97,43 @@ async def login(
 async def logout():
     response = RedirectResponse(url="/login", status_code=303)
     response.delete_cookie("session", path="/")
+    return response
+
+
+@router.get("/password/change")
+async def password_change_page(request: Request, user: User = Depends(get_pg_current_user)):
+    return request.app.state.templates.TemplateResponse(
+        request, "password_change.html", {"required": user.password_change_required},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post("/password/change")
+async def password_change(
+    request: Request, new_password: str = Form(...), current_password: str = Form(""),
+    user: User = Depends(get_pg_current_user), session: AsyncSession = Depends(get_pg_session),
+    auth: AuthService = Depends(get_auth),
+):
+    if len(new_password) < 4 or len(new_password.encode("utf-8")) > 72:
+        raise HTTPException(422, "Пароль должен содержать от 4 символов до 72 байт")
+    await session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
+    locked = await session.get(User, user.id, with_for_update=True, populate_existing=True)
+    # Revalidate the presented session after obtaining the mutation lock.
+    await get_pg_current_user(request, session)
+    if not locked.password_change_required and not auth.verify_password(current_password, locked.password_hash):
+        raise HTTPException(403, "Неверный действующий пароль")
+    if auth.verify_password(new_password, locked.password_hash):
+        raise HTTPException(422, "Укажите новый пароль")
+    locked.password_hash = auth.hash_password(new_password)
+    locked.password_change_required = False
+    locked.session_version += 1
+    session.add(AdminSecurityAudit(event_type="authn.password_changed",
+        actor_user_id=locked.id, target_user_id=locked.id, payload={}))
+    await session.flush()
+    token = auth.create_session_token(locked)
+    destination = "/admin" if locked.role == "admin" else "/dashboard"
+    await session.commit()
+    response = RedirectResponse(destination, status_code=303)
+    response.set_cookie("session", token, httponly=True, secure=request.app.state.config.cookie_secure,
+                        samesite="lax", max_age=60 * 60 * 12, path="/")
     return response
