@@ -130,6 +130,77 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
                 EXECUTE FUNCTION public.medarchive_rehearsal_validate_ordinary()
             """))
+        # Keep the historical manifest receipt untouched. Effective receipt
+        # comes from the explicit invalidation evidence and a subsequent
+        # independently recorded receipt. This is a rehearsal read boundary,
+        # not a protected command or a permission to move a box.
+        await connection.execute(text("""
+            CREATE FUNCTION public.medarchive_rehearsal_effective_box_receipt(
+                p_shipment uuid, p_box uuid
+            ) RETURNS timestamptz LANGUAGE plpgsql STABLE SECURITY INVOKER
+            SET search_path=pg_catalog,pg_temp AS $body$
+            DECLARE first_receipt timestamptz; effective_time timestamptz;
+                    effective_count bigint;
+            BEGIN
+                SELECT received_at INTO first_receipt FROM public.shipment_boxes
+                WHERE shipment_id=p_shipment AND box_id=p_box;
+                IF first_receipt IS NULL THEN RETURN NULL; END IF;
+                IF NOT EXISTS (
+                    SELECT 1 FROM public.box_receipt_invalidations
+                    WHERE shipment_id=p_shipment AND box_id=p_box
+                ) THEN RETURN first_receipt; END IF;
+                SELECT count(*),max(e.occurred_at) INTO effective_count,effective_time
+                FROM public.domain_events e
+                WHERE e.aggregate_type='shipment' AND e.aggregate_id=p_shipment
+                  AND e.event_type='shipment.box_received'
+                  AND e.payload->>'shipment_id'=p_shipment::text
+                  AND e.payload->>'box_id'=p_box::text
+                  AND e.payload->'version'='1'::jsonb
+                  AND e.correction_of_event_id IS NULL AND e.actor_user_id IS NOT NULL
+                  AND e.occurred_at >= first_receipt
+                  AND NOT EXISTS (
+                      SELECT 1 FROM public.box_receipt_invalidations i
+                      WHERE i.receipt_event_id=e.id
+                  )
+                  AND NOT EXISTS (
+                      SELECT 1 FROM public.box_receipt_invalidations i
+                      WHERE i.shipment_id=p_shipment AND i.box_id=p_box
+                        AND e.occurred_at < i.invalidated_at
+                  );
+                IF effective_count > 1 THEN
+                    RAISE EXCEPTION 'Multiple effective box receipts' USING ERRCODE='23514';
+                END IF;
+                RETURN effective_time;
+            END
+            $body$
+        """))
+        await connection.execute(text("""
+            REVOKE ALL ON FUNCTION public.medarchive_rehearsal_effective_box_receipt(uuid,uuid) FROM PUBLIC
+        """))
+        await connection.execute(text("""
+            CREATE FUNCTION public.medarchive_rehearsal_effective_closure()
+            RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path=pg_catalog,pg_temp AS $body$
+            BEGIN
+                IF NEW.status='received' AND EXISTS (
+                    SELECT 1 FROM public.shipment_boxes sb
+                    WHERE sb.shipment_id=NEW.id AND
+                        public.medarchive_rehearsal_effective_box_receipt(sb.shipment_id,sb.box_id) IS NULL
+                ) THEN
+                    RAISE EXCEPTION 'Shipment requires effective box receipts' USING ERRCODE='23514';
+                END IF;
+                RETURN NEW;
+            END
+            $body$
+        """))
+        await connection.execute(text("""
+            CREATE TRIGGER trg_rehearsal_effective_closure
+            BEFORE UPDATE ON public.shipments
+            FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_effective_closure()
+        """))
+        await connection.execute(text("""
+            REVOKE ALL ON FUNCTION public.medarchive_rehearsal_effective_closure() FROM PUBLIC
+        """))
         # A later receipt resolves a missing-box fact without rewriting it.
         # Extra-box resolution remains outside this rehearsal.
         await connection.execute(text("""
@@ -192,7 +263,7 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
                             SELECT 1 FROM public.shipment_boxes sb
                             WHERE sb.shipment_id=d.shipment_id
                               AND sb.box_id=d.expected_box_id
-                              AND sb.received_at >= d.recorded_at
+                              AND public.medarchive_rehearsal_effective_box_receipt(sb.shipment_id,sb.box_id) >= d.recorded_at
                               AND sb.received_by IS NOT NULL
                         )
                     )

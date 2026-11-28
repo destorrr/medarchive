@@ -97,7 +97,7 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
                 assert error.value.orig.sqlstate == "23514"
                 assert "unresolved discrepancies" in str(error.value.orig)
                 assert await c.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),p)=="in_transit"
-            else:
+            elif discrepancy != "correction":
                 await c.execute(close,p)
         await c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
         assert await c.scalar(text("SELECT count(*) FROM public.boxes WHERE current_shipment_id=:sid"), p) == 1-index
@@ -176,6 +176,40 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
             SELECT * FROM public.shipment_boxes WHERE shipment_id=:sid ORDER BY box_id
         """),q)).all()
         assert box_before == (await c.execute(text("SELECT * FROM public.boxes WHERE id=:box"),q)).one()
+        effective_sql = text("SELECT public.medarchive_rehearsal_effective_box_receipt(:sid,:box)")
+        assert await c.scalar(effective_sql,q) is None
+        with pytest.raises(DBAPIError) as error:
+            async with c.begin_nested():
+                await c.execute(text("""
+                    UPDATE public.shipments SET status='received',
+                        received_at=clock_timestamp(),received_by=:actor WHERE id=:sid
+                """),q)
+        assert error.value.orig.sqlstate == "23514"
+        assert "effective box receipts" in str(error.value.orig)
+        # Synthetic repeat evidence: the box is already at the archive in
+        # this fixture. No movement or placement is authorized by the event.
+        repeat = DomainEvent(
+            event_type="shipment.box_received",aggregate_type="shipment",
+            aggregate_id=shipment.id,actor_user_id=archivist.id,
+            occurred_at=await c.scalar(text("SELECT clock_timestamp()")),
+            payload=dict(original.payload),
+        )
+        pg_session.add(repeat)
+        await pg_session.flush()
+        assert await c.scalar(effective_sql,q)==repeat.occurred_at
+        assert project_effective_box_receipt(
+            shipment.id,boxes[0].id,[original,repeat],[correction],
+            explicitly_invalidated_receipt_ids=ids,
+        ).receipt_event_id==repeat.id
+        await c.execute(text("""
+            UPDATE public.shipments SET status='received',
+                received_at=clock_timestamp(),received_by=:actor WHERE id=:sid
+        """),q)
+        await c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+        assert before == (await c.execute(text("""
+            SELECT * FROM public.shipment_boxes WHERE shipment_id=:sid ORDER BY box_id
+        """),q)).all()
+
     assert history == (await c.execute(history_query,p)).all()
     assert await c.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),p) == (
         "in_transit" if discrepancy == "extra_box" else "received"
