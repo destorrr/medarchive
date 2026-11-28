@@ -6,14 +6,14 @@ from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from sqlalchemy import func, select
+from sqlalchemy import func, select, literal, union_all
 from sqlalchemy.orm import aliased
 from sqlalchemy.exc import IntegrityError
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
-    Box, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox, ShipmentCard, User,
+    AdminSecurityAudit, Box, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox, ShipmentCard, User,
 )
 from medarchive.dependencies import get_auth, get_pg_session, require_pg_role
 from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
@@ -476,7 +476,21 @@ async def admin_audit_page(
     page = max(1, page)
     # This page is specifically the administrative audit surface. Keep clinical
     # workflow events (which may carry patient-related context) in their own views.
-    filters = [DomainEvent.event_type.like("admin.%")]
+    # Transitional read model: preserve legacy administrative history and
+    # include the new authoritative security events without duplicating writes.
+    journal = union_all(
+        select(DomainEvent.id, DomainEvent.event_type, DomainEvent.aggregate_type,
+               DomainEvent.aggregate_id, DomainEvent.actor_user_id,
+               DomainEvent.occurred_at, DomainEvent.payload,
+               literal("legacy").label("source"))
+        .where(DomainEvent.event_type.like("admin.%")),
+        select(AdminSecurityAudit.id, AdminSecurityAudit.event_type,
+               literal("user").label("aggregate_type"),
+               AdminSecurityAudit.target_user_id.label("aggregate_id"),
+               AdminSecurityAudit.actor_user_id, AdminSecurityAudit.occurred_at,
+               AdminSecurityAudit.payload, literal("security").label("source")),
+    ).subquery()
+    filters = []
     parsed_from = None
     parsed_to = None
     try:
@@ -489,45 +503,45 @@ async def admin_audit_page(
     if parsed_from and parsed_to and parsed_to < parsed_from:
         raise HTTPException(status_code=422, detail="Начальная дата не может быть позже конечной")
     if event_type:
-        filters.append(DomainEvent.event_type == event_type)
+        filters.append(journal.c.event_type == event_type)
     if aggregate_type:
-        filters.append(DomainEvent.aggregate_type == aggregate_type)
+        filters.append(journal.c.aggregate_type == aggregate_type)
     if actor_id:
-        filters.append(DomainEvent.actor_user_id == actor_id)
+        filters.append(journal.c.actor_user_id == actor_id)
     if parsed_from:
-        filters.append(DomainEvent.occurred_at >= datetime.combine(parsed_from, time.min, tzinfo=timezone.utc))
+        filters.append(journal.c.occurred_at >= datetime.combine(parsed_from, time.min, tzinfo=timezone.utc))
     if parsed_to:
-        filters.append(DomainEvent.occurred_at < datetime.combine(parsed_to + timedelta(days=1), time.min, tzinfo=timezone.utc))
+        filters.append(journal.c.occurred_at < datetime.combine(parsed_to + timedelta(days=1), time.min, tzinfo=timezone.utc))
 
     total = await session.scalar(
-        select(func.count()).select_from(DomainEvent).where(*filters)
+        select(func.count()).select_from(journal).where(*filters)
     ) or 0
     page_size = 50
     rows = (await session.execute(
-        select(DomainEvent, User.full_name, User.username)
-        .outerjoin(User, User.id == DomainEvent.actor_user_id)
+        select(journal, User.full_name.label('actor_name'), User.username.label('actor_username'))
+        .outerjoin(User, User.id == journal.c.actor_user_id)
         .where(*filters)
-        .order_by(DomainEvent.id.desc())
+        .order_by(journal.c.occurred_at.desc(), journal.c.source, journal.c.id.desc())
         .limit(page_size)
         .offset((page - 1) * page_size)
     )).all()
     events = [
         {
-            "event": event,
-            "actor_name": actor_name or "Не указан",
-            "actor_username": actor_username or "",
+            "event": row,
+            "actor_name": row.actor_name or "Не указан",
+            "actor_username": row.actor_username or "",
         }
-        for event, actor_name, actor_username in rows
+        for row in rows
     ]
     event_types = list((await session.scalars(
-        select(DomainEvent.event_type).where(DomainEvent.event_type.like("admin.%")).distinct().order_by(DomainEvent.event_type)
+        select(journal.c.event_type).distinct().order_by(journal.c.event_type)
     )).all())
     aggregate_types = list((await session.scalars(
-        select(DomainEvent.aggregate_type).where(DomainEvent.event_type.like("admin.%")).distinct().order_by(DomainEvent.aggregate_type)
+        select(journal.c.aggregate_type).distinct().order_by(journal.c.aggregate_type)
     )).all())
     actors = list((await session.scalars(
-        select(User).join(DomainEvent, DomainEvent.actor_user_id == User.id)
-        .where(DomainEvent.event_type.like("admin.%")).distinct().order_by(User.full_name, User.username)
+        select(User).join(journal, journal.c.actor_user_id == User.id)
+        .distinct().order_by(User.full_name, User.username)
     )).all())
     query = {
         "event_type": event_type,

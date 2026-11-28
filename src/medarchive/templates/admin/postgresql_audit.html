@@ -77,7 +77,12 @@
                     <td>
                         <details class="audit-payload-details">
                             <summary>Показать данные</summary>
-                            <pre>{{ item.event.payload | tojson(indent=2) }}</pre>
+                            {% if item.event.source == 'security' %}
+                            {% if item.event.event_type in ['admin.permission_granted', 'admin.permission_revoked'] %}<p>Полномочие: {{ item.event.payload.get('permission_code', '—') }}</p>
+                            {% elif item.event.event_type == 'admin.credential_reset' %}<p>Сгенерирован временный пароль</p>
+                            {% elif item.event.event_type == 'authn.password_changed' %}<p>Пароль изменён</p>
+                            {% else %}<p>Событие безопасности</p>{% endif %}
+                            {% else %}<pre>{{ item.event.payload | tojson(indent=2) }}</pre>{% endif %}
                         </details>
                     </td>
                 </tr>
