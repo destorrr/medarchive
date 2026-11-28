@@ -2183,6 +2183,24 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
             assert last_admin.status_code == 409
             assert "последнего активного администратора" in last_admin.json()["detail"]
 
+            missing_confirmation = await client.put(
+                f"/api/admin/users/{standby_admin.id}",
+                json={"full_name": standby_admin.full_name, "role": "admin",
+                      "branch_id": None, "is_active": True},
+            )
+            assert missing_confirmation.status_code == 409
+            async with database.session_factory() as session:
+                actor.password_hash = get_auth().hash_password("admin-password")
+                session.add(actor)
+                await session.commit()
+                actor_token = get_auth().create_session_token(actor)
+            client.cookies.set("session", actor_token)
+            wrong_confirmation = await client.put(
+                f"/api/admin/users/{standby_admin.id}",
+                json={"full_name": standby_admin.full_name, "role": "admin",
+                      "branch_id": None, "is_active": True, "admin_password": "wrong-password"},
+            )
+            assert wrong_confirmation.status_code == 403
             activate_admin = await client.put(
                 f"/api/admin/users/{standby_admin.id}",
                 json={
@@ -2190,11 +2208,22 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
                     "role": "admin",
                     "branch_id": None,
                     "is_active": True,
+                    "admin_password": "admin-password",
                 },
             )
             assert activate_admin.status_code == 200, activate_admin.text
             assert activate_admin.json()["is_active"] is True
 
+            promotion = {"full_name": employee.full_name, "role": "admin", "branch_id": None}
+            denied = await client.put(f"/api/admin/users/{employee.id}", json=promotion)
+            assert denied.status_code == 409
+            promoted = await client.put(f"/api/admin/users/{employee.id}",
+                                        json={**promotion, "admin_password": "admin-password"})
+            assert promoted.status_code == 200, promoted.text
+            assert promoted.json()["role"] == "admin"
+            demoted = await client.put(f"/api/admin/users/{employee.id}",
+                                       json={**promotion, "role": "archive"})
+            assert demoted.status_code == 200, demoted.text
             demote = await client.put(
                 f"/api/admin/users/{target_admin.id}",
                 json={
@@ -2245,7 +2274,12 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
             assert persisted[standby_admin.id].role == "admin"
             assert persisted[standby_admin.id].is_active is True
             assert persisted[employee.id].is_active is True
-            assert persisted[employee.id].session_version == 2
+            assert persisted[employee.id].session_version == 4
+            role_events = (await session.scalars(select(AdminSecurityAudit).where(
+                AdminSecurityAudit.aggregate_id == employee.id,
+                AdminSecurityAudit.event_type == "admin.user_role_changed",
+            ).order_by(AdminSecurityAudit.id))).all()
+            assert [e.payload["after"]["role"] for e in role_events] == ["admin", "archive"]
             assert persisted[target_admin.id].session_version == 1
 
             from fastapi import HTTPException
@@ -2266,10 +2300,10 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
             )).id == employee.id
     finally:
         async with database.session_factory() as session:
-            for user_id in (target_admin.id, standby_admin.id, employee.id):
+            for user_id in (actor.id, target_admin.id, standby_admin.id, employee.id):
                 user = await session.get(User, user_id)
                 if user is not None:
-                    await session.delete(user)
+                    user.is_active = False
             await session.commit()
         app.dependency_overrides.clear()
         await database.close()

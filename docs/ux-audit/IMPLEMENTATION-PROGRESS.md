@@ -426,3 +426,5 @@ I03: CI at a17824e both green (Foundation 46160622036, Dedicated 46160622034). A
 I03: CI at 43d3fc4: Dedicated 46161042499 success; Foundation 46161042478: 733 passed, 53 skipped, one Chromium fixture teardown error due to immutable login audit FK. Use unique synthetic login names and deactivate test accounts/branch instead of deleting audited identities. No changes to production audit constraints. CI pending.
 
 I03: both CI at 6d14dc4 green. Added shared administrator password reauthentication for admin role assignment and activation, new admin accounts start inactive, explicit role-change audit. Existing four roles retained. CI pending.
+
+I03: CI at a4f00c4: Dedicated 46162097350 succeeded; Foundation 46162097326: 732 passed, 1 failed, 53 skipped. Updated last-admin/API regression to exercise required password confirmation, incorrect password denial, successful activation and promotion, role-change audit and session invalidation. Preserve audited synthetic identities by deactivation. CI pending; package acceptance not yet recorded.
