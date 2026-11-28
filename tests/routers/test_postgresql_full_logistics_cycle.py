@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
@@ -250,6 +250,15 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             assert branch_shipment.status == "in_transit"
             pending_box = await session.get(Box, extra_box_id)
             assert pending_box.current_shipment_id == branch_shipment.id
+            missing = await client.post("/receive/discrepancy", data={
+                "shipment_id": str(branch_shipment.id), "box_id": str(extra_box_id),
+                "kind": "missing_box",
+            })
+            assert missing.status_code == 303
+            assert (await session.execute(text(
+                "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'missing_box'"
+            ), {"sid": branch_shipment.id})).scalar_one() == 1
+            assert (await client.get("/receive")).status_code == 200
             assert (await client.post("/receive/box", data={"shipment_id": str(branch_shipment.id), "box_id": str(extra_box_id)})).status_code == 303
             await session.refresh(branch_shipment)
             assert branch_shipment.status == "received"

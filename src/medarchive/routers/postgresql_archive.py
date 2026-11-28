@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -148,7 +148,15 @@ async def receive_page(
                 {"card_number": card.card_number, "full_name": card.full_name}
                 for row, card in manifest_rows if row.box_id is None
             ]
+            discrepancies = (await session.execute(text("""
+                SELECT d.kind, b.box_number, d.recorded_at, u.full_name
+                FROM shipment_discrepancies d
+                LEFT JOIN boxes b ON b.id = coalesce(d.expected_box_id, d.observed_box_id)
+                JOIN users u ON u.id = d.recorded_by
+                WHERE d.shipment_id = :sid ORDER BY d.recorded_at
+            """), {"sid": shipment.id})).mappings().all()
             incoming.append({
+                "discrepancies": discrepancies,
                 "id": shipment.id,
                 "number": shipment.shipment_number,
                 "source": source.name,
@@ -163,6 +171,33 @@ async def receive_page(
         request, user, session, "postgresql_receive.html",
         incoming=incoming, incidents=incidents, error=error, success=message,
     )
+
+
+@router.post("/receive/discrepancy")
+async def record_discrepancy(
+    request: Request,
+    shipment_id: uuid.UUID = Form(...),
+    kind: str = Form(...),
+    box_id: uuid.UUID | None = Form(None),
+    box_number: str = Form(""),
+    user: User = Depends(archive_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        if kind == "extra_box":
+            box_id = await session.scalar(select(Box.id).where(Box.box_number == box_number.strip()))
+        if box_id is None:
+            raise ValueError("Коробка не найдена")
+        await PostgreSQLShipmentWorkflow(session).record_box_discrepancy(
+            shipment_id=shipment_id, box_id=box_id, kind=kind, actor_id=user.id
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
+                                  else "Не удалось сохранить расхождение.", user=user, session=session)
+    return RedirectResponse(url="/receive?message=" + quote("Расхождение зафиксировано.", safe=""), status_code=303)
 
 
 @router.post("/receive/box")

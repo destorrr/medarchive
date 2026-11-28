@@ -57,8 +57,27 @@
                         <input type="hidden" name="box_id" value="{{ box.id }}">
                         <button class="btn btn-primary" type="submit">Принять {{ box.box_number }}</button>
                     </form>
+                    <form method="post" action="/receive/discrepancy">
+                        <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+                        <input type="hidden" name="box_id" value="{{ box.id }}">
+                        <input type="hidden" name="kind" value="missing_box">
+                        <button class="btn btn-secondary" type="submit">Не поступила {{ box.box_number }}</button>
+                    </form>
                     {% endif %}
                     {% endfor %}
+                    <details>
+                        <summary>Расхождения</summary>
+                        {% for d in shipment.discrepancies %}
+                        <p>{{ "Недостающая" if d.kind == "missing_box" else "Лишняя" }} коробка {{ d.box_number }} · {{ d.recorded_at }} · {{ d.full_name }}</p>
+                        {% endfor %}
+                        <form method="post" action="/receive/discrepancy">
+                            <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+                            <input type="hidden" name="kind" value="extra_box">
+                            <label for="extra-{{ shipment.id }}">Номер лишней коробки</label>
+                            <input id="extra-{{ shipment.id }}" name="box_number" required>
+                            <button class="btn btn-secondary" type="submit">Зафиксировать лишнюю коробку</button>
+                        </form>
+                    </details>
                     {% if shipment.standalone_cards %}
                     <form method="post" action="/receive/confirm" class="receipt-confirm-form">
                         <input type="hidden" name="shipment_id" value="{{ shipment.id }}">

@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
@@ -649,6 +649,36 @@ class PostgreSQLShipmentWorkflow:
             "note": normalized_note,
         })
         return shipment
+
+    async def record_box_discrepancy(self, *, shipment_id: uuid.UUID,
+                                     box_id: uuid.UUID, kind: str, actor_id: uuid.UUID) -> None:
+        actor = await self._active_user(actor_id)
+        shipment = await self.session.scalar(select(Shipment).where(
+            Shipment.id == shipment_id
+        ).with_for_update())
+        if shipment is None or shipment.status != "in_transit":
+            raise ShipmentWorkflowError("Отправление недоступно для фиксации расхождения")
+        source, target = await self._locations(shipment.from_location_id, shipment.to_location_id)
+        await self._authorize_location(actor, target)
+        if target.kind != "archive" or source.kind not in ("branch", "central_office"):
+            raise ShipmentWorkflowError("Недопустимый маршрут")
+        manifest = await self.session.get(ShipmentBox, (shipment.id, box_id))
+        if kind == "missing_box":
+            if manifest is None or manifest.received_at is not None:
+                raise ShipmentWorkflowError("Коробка не ожидается в этом отправлении")
+            expected, observed = box_id, None
+        elif kind == "extra_box":
+            if manifest is not None or await self.session.get(Box, box_id) is None:
+                raise ShipmentWorkflowError("Укажите существующую коробку вне состава отправления")
+            expected, observed = None, box_id
+        else:
+            raise ShipmentWorkflowError("Неизвестный тип расхождения")
+        await self.session.execute(text("""
+            INSERT INTO shipment_discrepancies
+                (shipment_id, kind, expected_box_id, observed_box_id, recorded_by)
+            VALUES (:shipment_id, :kind, :expected, :observed, :actor)
+        """), {"shipment_id": shipment.id, "kind": kind, "expected": expected,
+               "observed": observed, "actor": actor.id})
 
     async def receive_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
                           actor_id: uuid.UUID) -> Shipment:
