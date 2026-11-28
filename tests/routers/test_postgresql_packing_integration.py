@@ -220,6 +220,40 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             ))
             assert event is not None
 
+            registration = await client.get("/cards/register")
+            assert registration.status_code == 200
+            standalone_qr = {**qr, "card_number": f"SO-{uuid.uuid4().hex[:12]}"}
+            qr_form = {"qr_payload": json.dumps(standalone_qr, ensure_ascii=False)}
+            for _ in range(2):
+                response = await client.post("/cards/register/qr", data=qr_form)
+                assert response.status_code == 303
+            standalone = await session.scalar(select(Card).where(
+                Card.card_number == standalone_qr["card_number"]
+            ))
+            assert standalone is not None
+            assert await session.scalar(select(BoxCardMembership.id).where(
+                BoxCardMembership.card_id == standalone.id
+            )) is None
+            standalone_manual = {"card_number": f"SM-{uuid.uuid4().hex[:12]}",
+                                 "full_name": qr["full_name"], "birth_date": "1985-04-23"}
+            review = await client.post("/cards/register/manual", data=standalone_manual)
+            assert review.status_code == 200
+            assert standalone_qr["card_number"] in review.text
+            accepted = await client.post("/cards/register/manual", data={
+                **standalone_manual, "confirmed": "true"
+            })
+            assert accepted.status_code == 303
+            separate = await session.scalar(select(Card).where(
+                Card.card_number == standalone_manual["card_number"]
+            ))
+            assert separate is not None
+            assert await session.scalar(select(BoxCardMembership.id).where(
+                BoxCardMembership.card_id == separate.id
+            )) is None
+            client.cookies.set("session", viewer_token)
+            assert (await client.get("/cards/register")).status_code == 403
+            client.cookies.set("session", token)
+
             manual_box = await client.post("/packing/new-box")
             manual_box_id = parse_qs(urlparse(manual_box.headers["location"]).query)["box_id"][0]
             manual = {"box_id": manual_box_id, "card_number": f"MAN-{uuid.uuid4().hex[:12]}",

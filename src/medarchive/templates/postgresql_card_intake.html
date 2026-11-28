@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header operation-page-header">
+    <div>
+        <p class="eyebrow">Операции филиала</p>
+        <h1>Регистрация медицинских карт</h1>
+        <p class="page-description">Зарегистрируйте карту по QR-коду или вручную без добавления в коробку.</p>
+    </div>
+    <a class="btn btn-secondary" href="/packing">Перейти к упаковке</a>
+</header>
+{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+<section class="card operation-panel">
+        <form method="post" action="/cards/register/qr" class="operation-form">
+            <div class="form-group">
+                <label for="qr_payload">Данные QR-кода (JSON UTF-8)</label>
+                <textarea id="qr_payload" name="qr_payload" rows="5" required class="code-input"
+                    placeholder='{"version":1,"card_number":"...","full_name":"...","birth_date":"ГГГГ-ММ-ДД","phone":"..."}'></textarea>
+                <p class="form-help">Новая карта регистрируется автоматически, если данные не конфликтуют.</p>
+            </div>
+            <button class="btn btn-primary" type="submit">Зарегистрировать по QR</button>
+        </form>
+        <details {% if manual %}open{% endif %}>
+            <summary>Создать карту вручную</summary>
+            <form method="post" action="/cards/register/manual" class="operation-form">
+                    <label for="manual-number">Номер карты</label>
+                <input id="manual-number" name="card_number" required value="{{ manual.card_number if manual else '' }}">
+                <label for="manual-name">ФИО пациента</label>
+                <input id="manual-name" name="full_name" required value="{{ manual.full_name if manual else '' }}">
+                <label for="manual-birth">Дата рождения</label>
+                <input id="manual-birth" name="birth_date" type="date" required value="{{ manual.birth_date if manual else '' }}">
+                <label for="manual-phone">Телефон (необязательно)</label>
+                <input id="manual-phone" name="phone" type="tel" value="{{ manual.phone if manual else '' }}">
+                {% if matches %}
+                <p>Найдены карты с таким ФИО. Проверьте совпадения:</p>
+                <ul>{% for match in matches %}<li>{{ match.full_name }} — {{ match.card_number }} — {{ match.date_of_birth }} — {{ match.phone or '—' }}</li>{% endfor %}</ul>
+                <label><input type="checkbox" name="confirmed" value="true" required> Создаю отдельную медицинскую карту</label>
+                {% endif %}
+                <button class="btn btn-primary" type="submit">Создать карту</button>
+            </form>
+        </details>
+
+</section>
+{% endblock %}

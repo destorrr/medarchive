@@ -101,6 +101,7 @@ async def _packing_context(
             {"url": "/search", "label": "Поиск"},
             {"url": "/history", "label": "Журнал движений"},
             {"url": "/branch/receive", "label": "Приёмка"},
+            {"url": "/cards/register", "label": "Регистрация карт"},
             {"url": "/packing", "label": "Упаковка коробки"},
             {"url": "/transfer", "label": "Передача курьеру"},
         ],
@@ -324,3 +325,77 @@ async def write_off_box(
         return await _render_packing(request, user, session, box_id=box_id, error="Списание заблокировано ограничениями целостности.")
     message = f"Пустая коробка {number} списана."
     return RedirectResponse(url=f"/packing?message={quote(message, safe='')}", status_code=303)
+
+
+async def _render_registration(request, user, session, *, error=None, success=None,
+                               manual=None, matches=None):
+    context = await _packing_context(request, user, session, error=error, success=success)
+    context.update(manual=manual, matches=matches or [])
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="postgresql_card_intake.html", context=context
+    )
+
+
+@router.get("/cards/register")
+async def registration_page(
+    request: Request,
+    message: str | None = None,
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    return await _render_registration(request, user, session, success=message)
+
+
+@router.post("/cards/register/qr")
+async def register_qr(
+    request: Request,
+    qr_payload: str = Form(...),
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        card, created = await PostgreSQLCardIntakeService(session).register_from_qr(
+            payload=qr_payload, actor_id=user.id
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await _render_registration(
+            request, user, session,
+            error=str(exc) if isinstance(exc, ValueError) else "Конфликт данных. Карта не создана.",
+        )
+    message = "Карта зарегистрирована." if created else "Карта уже зарегистрирована."
+    return RedirectResponse(url=f"/cards/register?message={quote(message, safe='')}", status_code=303)
+
+
+@router.post("/cards/register/manual")
+async def register_manual(
+    request: Request,
+    card_number: str = Form(...),
+    full_name: str = Form(...),
+    birth_date: str = Form(...),
+    phone: str = Form(""),
+    confirmed: bool = Form(False),
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    manual = dict(card_number=card_number, full_name=full_name,
+                  birth_date=birth_date, phone=phone)
+    try:
+        card, matches = await PostgreSQLCardIntakeService(session).register_manual(
+            actor_id=user.id, confirmed=confirmed, **manual
+        )
+        if card is None:
+            return await _render_registration(request, user, session, manual=manual, matches=matches)
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await _render_registration(
+            request, user, session, manual=manual,
+            error=str(exc) if isinstance(exc, ValueError) else "Конфликт данных. Карта не создана.",
+        )
+    return RedirectResponse(
+        url=f"/cards/register?message={quote('Карта зарегистрирована.', safe='')}", status_code=303
+    )

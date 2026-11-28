@@ -75,6 +75,7 @@ def _dashboard_context(request: Request, user: User, branch_name: str | None) ->
             {"url": "/search", "label": "Поиск"},
             {"url": "/history", "label": "Журнал движений"},
             {"url": "/branch/receive", "label": "Приёмка"},
+            {"url": "/cards/register", "label": "Регистрация карт"},
             {"url": "/packing", "label": "Упаковка коробки"},
         ])
         menu_items.append({"url": "/transfer", "label": "Передача курьеру"})
