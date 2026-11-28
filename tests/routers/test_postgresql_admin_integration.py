@@ -3500,3 +3500,47 @@ async def test_admin_ui_archive_shelf_create_edit_and_status_on_postgresql():
             await session.commit()
         app.dependency_overrides.clear()
         await database.close()
+
+
+@pytest.mark.asyncio
+async def test_i03_explicit_permissions_and_audit():
+    if not DATABASE_URL:
+        pytest.skip("MEDARCHIVE_DATABASE_URL is not configured")
+    from medarchive.adapters.postgresql.models import AdminSecurityAudit, UserPermission
+    database = await get_pg_database()
+    connection = await database.engine.connect()
+    transaction = await connection.begin()
+    session = AsyncSession(bind=connection, expire_on_commit=False, join_transaction_mode="create_savepoint")
+    try:
+        suffix = uuid.uuid4().hex
+        actor = User(username="grant-admin-" + suffix, full_name="Admin", role="admin", password_hash="test", is_active=True)
+        target = User(username="grant-archive-" + suffix, full_name="Archive", role="archive", password_hash="test", is_active=True)
+        session.add_all([actor, target])
+        await session.flush()
+        service = PostgreSQLAdminService(session)
+        with pytest.raises(ValueError, match="собственные"):
+            await service.set_permission(actor.id, code="card_correct", enabled=True, actor_id=actor.id)
+        for code in ("card_correct", "dashboard_view"):
+            assert await service.set_permission(target.id, code=code, enabled=True, actor_id=actor.id)
+            assert await session.get(UserPermission, (target.id, code)) is not None
+            assert await service.set_permission(target.id, code=code, enabled=True, actor_id=actor.id)
+            assert not await service.set_permission(target.id, code=code, enabled=False, actor_id=actor.id)
+            assert await session.get(UserPermission, (target.id, code)) is None
+        events = (await session.scalars(select(AdminSecurityAudit).where(
+            AdminSecurityAudit.target_user_id == target.id
+        ).order_by(AdminSecurityAudit.id))).all()
+        assert [event.event_type for event in events] == [
+            "admin.permission_granted", "admin.permission_revoked",
+            "admin.permission_granted", "admin.permission_revoked",
+        ]
+        assert all(event.actor_user_id == actor.id for event in events)
+        assert target.session_version == 4
+        target.is_active = False
+        await session.flush()
+        with pytest.raises(ValueError, match="активной"):
+            await service.set_permission(target.id, code="card_correct", enabled=True, actor_id=actor.id)
+    finally:
+        await session.close()
+        await transaction.rollback()
+        await connection.close()
+        await database.close()

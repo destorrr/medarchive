@@ -290,17 +290,17 @@ class CardCorrectInput(BaseModel):
     enabled: bool
 
 
-@router.put("/users/{user_id}/permissions/card_correct")
+@router.put("/users/{user_id}/permissions/{code}")
 async def set_card_correct(
-    user_id: uuid.UUID, data: CardCorrectInput, actor: User = Depends(admin_only),
+    user_id: uuid.UUID, code: str, data: CardCorrectInput, actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        enabled = await PostgreSQLAdminService(session).set_card_correct(
-            user_id, enabled=data.enabled, actor_id=actor.id,
+        enabled = await PostgreSQLAdminService(session).set_permission(
+            user_id, code=code, enabled=data.enabled, actor_id=actor.id,
         )
         await session.commit()
-        return {"permission_code": "card_correct", "enabled": enabled}
+        return {"permission_code": code, "enabled": enabled}
     except LookupError as exc:
         await session.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc

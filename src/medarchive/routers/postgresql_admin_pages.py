@@ -269,16 +269,17 @@ async def users_edit(
     return _redirect("/admin/users")
 
 
-@router.post("/admin/users/{user_id}/permissions/card_correct")
+@router.post("/admin/users/{user_id}/permissions/{code}")
 async def users_card_correct(
     user_id: uuid.UUID,
+    code: str,
     enabled: bool = Form(...),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        await PostgreSQLAdminService(session).set_card_correct(
-            user_id, enabled=enabled, actor_id=actor.id,
+        await PostgreSQLAdminService(session).set_permission(
+            user_id, code=code, enabled=enabled, actor_id=actor.id,
         )
         await session.commit()
     except LookupError as exc:

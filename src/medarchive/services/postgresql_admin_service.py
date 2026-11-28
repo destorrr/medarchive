@@ -358,6 +358,13 @@ class PostgreSQLAdminService:
     async def set_card_correct(
         self, user_id: uuid.UUID, *, enabled: bool, actor_id: uuid.UUID
     ) -> bool:
+        return await self.set_permission(user_id, code="card_correct", enabled=enabled, actor_id=actor_id)
+
+    async def set_permission(
+        self, user_id: uuid.UUID, *, code: str, enabled: bool, actor_id: uuid.UUID
+    ) -> bool:
+        if code not in {"card_correct", "dashboard_view"}:
+            raise ValueError("Неизвестное полномочие")
         if actor_id == user_id:
             raise ValueError("Нельзя изменять собственные полномочия")
         await self.session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
@@ -369,20 +376,22 @@ class PostgreSQLAdminService:
             raise LookupError("Пользователь не найден")
         if not user.is_active or user.role not in VALID_ROLES:
             raise ValueError("Полномочие доступно только активной учётной записи")
-        key = (user_id, "card_correct")
+        if code == "dashboard_view" and user.role not in {"central_office", "archive"}:
+            raise ValueError("Полномочие доступно сотрудникам ЦО и архива")
+        key = (user_id, code)
         grant = await self.session.get(UserPermission, key)
         if enabled == (grant is not None):
             return enabled
         if enabled:
             self.session.add(UserPermission(
-                user_id=user_id, permission_code="card_correct", granted_by=actor_id,
+                user_id=user_id, permission_code=code, granted_by=actor_id,
             ))
         else:
             await self.session.delete(grant)
         self.session.add(AdminSecurityAudit(
             event_type="admin.permission_granted" if enabled else "admin.permission_revoked",
             actor_user_id=actor_id, target_user_id=user_id,
-            payload={"permission_code": "card_correct"},
+            payload={"permission_code": code},
         ))
         user.session_version += 1
         await self.session.flush()

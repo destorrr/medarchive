@@ -55,6 +55,14 @@
                             <span>Исправление данных карты: {{ 'разрешено' if can_correct else 'не разрешено' }}</span>
                             <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_correct else 'Назначить' }}</button>
                         </form>
+                        {% if u.role in ['central_office', 'archive'] %}
+                        {% set can_dashboard = 'dashboard_view' in permissions.get(u.id, []) %}
+                        <form method="post" action="/admin/users/{{ u.id }}/permissions/dashboard_view">
+                            <input type="hidden" name="enabled" value="{{ 'false' if can_dashboard else 'true' }}">
+                            <span>Аналитика: {{ 'разрешена' if can_dashboard else 'не разрешена' }}</span>
+                            <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_dashboard else 'Назначить' }}</button>
+                        </form>
+                        {% endif %}
                         {% endif %}
                     </td>
                 </tr>
