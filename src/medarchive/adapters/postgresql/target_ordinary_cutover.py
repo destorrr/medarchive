@@ -1,0 +1,122 @@
+"""Coupled transport and ordinary manifest rehearsal.
+
+Not a production migration. The caller must roll back the enclosing rehearsal
+transaction. P09 parent conversion and effective correction projection remain
+prerequisites for production activation.
+"""
+from sqlalchemy import text
+
+from medarchive.adapters.postgresql.target_transport_cutover import install_transport_constraints
+
+
+async def rehearse_ordinary_manifest_constraints(connection):
+    if not connection.in_transaction():
+        raise RuntimeError("Rehearsal requires an enclosing transaction")
+    async with connection.begin_nested():
+        await connection.execute(text("""
+            LOCK TABLE public.shipments, public.shipment_boxes,
+                public.shipment_cards, public.cards, public.boxes,
+                public.box_card_memberships, public.box_cycles,
+                public.archive_requests, public.archive_request_items
+            IN ACCESS EXCLUSIVE MODE
+        """))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM public.shipments)")):
+            raise RuntimeError("Ordinary manifest rehearsal requires empty shipment history")
+        await install_transport_constraints(connection)
+        # Replace both legacy whole-shipment validators together.
+        for table in ("shipments", "shipment_boxes", "shipment_cards", "cards", "boxes"):
+            suffix = "shipment_consistency" if table in ("cards", "boxes") else "consistency"
+            await connection.execute(text(f"DROP TRIGGER trg_{table}_{suffix} ON public.{table}"))
+            await connection.execute(text(f"DROP TRIGGER trg_{table}_received_manifest ON public.{table}"))
+        await connection.execute(text("""
+            CREATE FUNCTION public.medarchive_rehearsal_manifest_mutation()
+            RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = pg_catalog, pg_temp AS $body$
+            DECLARE sid uuid; state text;
+            BEGIN
+                sid := CASE WHEN TG_OP = 'DELETE' THEN OLD.shipment_id ELSE NEW.shipment_id END;
+                SELECT status INTO state FROM public.shipments WHERE id=sid FOR UPDATE;
+                IF TG_OP = 'UPDATE' AND OLD.shipment_id IS DISTINCT FROM NEW.shipment_id THEN
+                    RAISE EXCEPTION 'Manifest shipment identity is immutable' USING ERRCODE='23514';
+                END IF;
+                IF state = 'draft' THEN
+                    IF TG_OP <> 'DELETE' AND NEW.received_at IS NOT NULL THEN
+                        RAISE EXCEPTION 'Draft cannot contain receipts' USING ERRCODE='23514';
+                    END IF;
+                ELSIF TG_OP <> 'UPDATE' THEN
+                    RAISE EXCEPTION 'Handed-over manifest is immutable' USING ERRCODE='23514';
+                ELSIF state NOT IN ('in_transit','exception','received','partially_received')
+                    OR OLD.received_at IS NOT NULL
+                    OR NEW.received_at IS NULL
+                    OR (to_jsonb(NEW) - 'received_at' - 'received_by')
+                       IS DISTINCT FROM (to_jsonb(OLD) - 'received_at' - 'received_by') THEN
+                    RAISE EXCEPTION 'Only first individual receipt is allowed' USING ERRCODE='23514';
+                END IF;
+                IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+                RETURN NEW;
+            END
+            $body$
+        """))
+        await connection.execute(text("""
+            CREATE FUNCTION public.medarchive_rehearsal_validate_ordinary()
+            RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path = pg_catalog, pg_temp AS $body$
+            DECLARE sid uuid; s record;
+            BEGIN
+                IF TG_TABLE_NAME = 'shipments' THEN
+                    sid := NEW.id;
+                ELSIF TG_TABLE_NAME IN ('shipment_boxes','shipment_cards') THEN
+                    sid := CASE WHEN TG_OP='DELETE' THEN OLD.shipment_id ELSE NEW.shipment_id END;
+                ELSE
+                    sid := coalesce(NEW.current_shipment_id, OLD.current_shipment_id);
+                END IF;
+                IF sid IS NULL THEN RETURN NULL; END IF;
+                SELECT sh.*, src.kind AS source_kind, dst.kind AS target_kind INTO s
+                FROM public.shipments sh
+                JOIN public.locations src ON src.id=sh.from_location_id
+                JOIN public.locations dst ON dst.id=sh.to_location_id
+                WHERE sh.id=sid FOR UPDATE OF sh;
+                IF NOT FOUND THEN RETURN NULL; END IF;
+                IF s.source_kind NOT IN ('branch','central_office') OR s.target_kind <> 'archive' THEN
+                    RAISE EXCEPTION 'Rehearsal supports ordinary routes only' USING ERRCODE='23514';
+                END IF;
+                PERFORM public.medarchive_validate_target_receipts(sid);
+                IF s.handed_over_at IS NOT NULL THEN
+                    PERFORM public.medarchive_validate_target_manifest(sid);
+                    IF EXISTS (
+                        SELECT 1 FROM public.shipment_boxes sb
+                        JOIN public.boxes b ON b.id=sb.box_id
+                        WHERE sb.shipment_id=sid AND (
+                            (sb.received_at IS NOT NULL AND b.current_shipment_id=sid)
+                            OR (sb.received_at IS NULL AND NOT EXISTS (
+                                SELECT 1 FROM public.box_cycles cy
+                                JOIN public.box_card_memberships m ON m.box_cycle_id=cy.id
+                                WHERE cy.box_id=b.id AND cy.ended_at IS NULL AND m.removed_at IS NULL
+                            ))
+                        )
+                    ) THEN
+                        RAISE EXCEPTION 'Invalid outstanding box or receipt pointer' USING ERRCODE='23514';
+                    END IF;
+                END IF;
+                RETURN NULL;
+            END
+            $body$
+        """))
+        for table in ("shipment_boxes", "shipment_cards"):
+            await connection.execute(text(f"DROP TRIGGER trg_{table}_draft_only ON public.{table}"))
+            await connection.execute(text(f"""
+                CREATE TRIGGER trg_{table}_rehearsal_mutation
+                BEFORE INSERT OR UPDATE OR DELETE ON public.{table}
+                FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_manifest_mutation()
+            """))
+        for table in ("shipments", "shipment_boxes", "shipment_cards", "cards", "boxes"):
+            events = ("INSERT OR UPDATE OR DELETE" if table in ("shipment_boxes", "shipment_cards")
+                      else "INSERT OR UPDATE" if table == "shipments" else "UPDATE")
+            await connection.execute(text(f"""
+                CREATE CONSTRAINT TRIGGER trg_{table}_rehearsal_manifest
+                AFTER {events} ON public.{table}
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                EXECUTE FUNCTION public.medarchive_rehearsal_validate_ordinary()
+            """))
+        for name in ("medarchive_rehearsal_manifest_mutation", "medarchive_rehearsal_validate_ordinary"):
+            await connection.execute(text(f"REVOKE ALL ON FUNCTION public.{name}() FROM PUBLIC"))
