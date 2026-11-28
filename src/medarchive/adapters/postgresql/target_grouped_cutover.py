@@ -66,6 +66,56 @@ async def rehearse_grouped_request_constraints(connection):
             FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_parent_guard()
         """))
         await connection.execute(text("REVOKE ALL ON FUNCTION public.medarchive_rehearsal_parent_guard() FROM PUBLIC"))
+        # A target parent cannot complete issued positions without a real
+        # fulfillment; a handover must cover every extracted position.
+        await connection.execute(text("""
+            CREATE FUNCTION public.medarchive_rehearsal_parent_fulfillment()
+            RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path=pg_catalog,pg_temp AS $body$
+            DECLARE pid uuid; parent_state text; sid uuid; ship_state text;
+            BEGIN
+                IF TG_TABLE_NAME='archive_requests' THEN
+                    pid:=NEW.id;
+                ELSIF TG_TABLE_NAME='archive_request_items' THEN
+                    pid:=NEW.request_id;
+                ELSE
+                    pid:=NEW.request_id;
+                END IF;
+                IF pid IS NULL THEN RETURN NULL; END IF;
+                SELECT status INTO parent_state FROM public.archive_requests
+                    WHERE id=pid FOR UPDATE;
+                SELECT id,status INTO sid,ship_state FROM public.shipments
+                    WHERE request_id=pid;
+                IF EXISTS (
+                    SELECT 1 FROM public.archive_request_items i
+                    WHERE i.request_id=pid
+                    AND i.status IN ('issued_pending_receipt','completed')
+                    AND NOT EXISTS (
+                        SELECT 1 FROM public.shipment_cards sc
+                        JOIN public.shipments s ON s.id=sc.shipment_id
+                        WHERE s.request_id=pid AND sc.request_item_id=i.id
+                          AND sc.card_id=i.card_id AND s.handed_over_at IS NOT NULL
+                    )
+                ) OR (sid IS NOT NULL AND parent_state NOT IN ('processing','completed','cancelled'))
+                OR (ship_state IN ('in_transit','partially_received','received') AND EXISTS (
+                    SELECT 1 FROM public.archive_request_items
+                    WHERE request_id=pid AND status='extracted'
+                )) THEN
+                    RAISE EXCEPTION 'Grouped request fulfillment is incomplete'
+                        USING ERRCODE='23514';
+                END IF;
+                RETURN NULL;
+            END
+            $body$
+        """))
+        for table in ("archive_requests","archive_request_items","shipments"):
+            await connection.execute(text(f"""
+                CREATE CONSTRAINT TRIGGER trg_rehearsal_parent_fulfillment
+                AFTER INSERT OR UPDATE ON public.{table}
+                DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+                EXECUTE FUNCTION public.medarchive_rehearsal_parent_fulfillment()
+            """))
+        await connection.execute(text("REVOKE ALL ON FUNCTION public.medarchive_rehearsal_parent_fulfillment() FROM PUBLIC"))
         # Preserve the legacy route/metadata guards except the status transition
         # predicate, which must accept the target P09 partial receipt state.
         definition = await connection.scalar(text("""
