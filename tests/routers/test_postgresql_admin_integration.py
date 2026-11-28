@@ -3232,8 +3232,10 @@ async def test_admin_audit_page_filters_and_renders_append_only_events_on_postgr
             assert 'class="audit-payload-details"' in listing.text
             assert "Сбросить" in listing.text
             assert "Найдено:" in listing.text
-            assert "visible-audit-marker" in listing.text
-            assert "other-audit-marker" in listing.text
+            assert "admin.audit_test_created" in listing.text
+            assert "visible-audit-marker" not in listing.text
+            assert "admin.audit_test_other" in listing.text
+            assert "other-audit-marker" not in listing.text
             assert "clinical-event-must-not-appear" not in listing.text
             assert "Audit Journal Admin" in listing.text
 
@@ -3248,7 +3250,7 @@ async def test_admin_audit_page_filters_and_renders_append_only_events_on_postgr
                 },
             )
             assert filtered.status_code == 200, filtered.text
-            assert "visible-audit-marker" in filtered.text
+            assert "visible-audit-marker" not in filtered.text
             assert "other-audit-marker" not in filtered.text
 
             invalid_date = await client.get(
@@ -3464,10 +3466,10 @@ async def test_admin_ui_archive_shelf_create_edit_and_status_on_postgresql():
                 assert shelf.section_name == updated_section
                 assert shelf.shelf_name == updated_shelf
                 updated_event = await session.scalar(
-                    select(DomainEvent).where(
-                        DomainEvent.aggregate_type == "archive_shelf",
-                        DomainEvent.aggregate_id == shelf_id,
-                        DomainEvent.event_type == "admin.shelf_updated",
+                    select(AdminSecurityAudit).where(
+                        AdminSecurityAudit.aggregate_type == "archive_shelf",
+                        AdminSecurityAudit.aggregate_id == shelf_id,
+                        AdminSecurityAudit.event_type == "admin.shelf_updated",
                     )
                 )
                 assert updated_event is not None

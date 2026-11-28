@@ -77,7 +77,7 @@
                     <td>
                         <details class="audit-payload-details">
                             <summary>Показать данные</summary>
-                            {% if item.event.source == 'security' %}
+                            {% if item.event.source in ['security', 'legacy'] %}
                             {% if item.event.event_type in ['admin.permission_granted', 'admin.permission_revoked'] %}<p>Полномочие: {{ item.event.payload.get('permission_code', '—') }}</p>
                             {% elif item.event.event_type == 'admin.credential_reset' %}<p>Сгенерирован временный пароль</p>
                             {% elif item.event.event_type == 'authn.password_changed' %}<p>Пароль изменён</p>
@@ -85,7 +85,7 @@
                             {% for key in ['code','name','full_name','username','role','branch_id','is_active','section_name','shelf_name','password_changed'] %}{% if key in item.event.payload %}<p>{{ key }}: {{ item.event.payload[key] }}</p>{% endif %}{% endfor %}
                             {% for state in ['before','after'] %}{% if state in item.event.payload %}<p>{{ 'До' if state == 'before' else 'После' }}</p>{% for key in ['code','name','full_name','role','branch_id','is_active','section_name','shelf_name'] %}{% if key in item.event.payload[state] %}<p>{{ key }}: {{ item.event.payload[state][key] }}</p>{% endif %}{% endfor %}{% endif %}{% endfor %}
                             {% else %}<p>Событие безопасности</p>{% endif %}
-                            {% else %}<pre>{{ item.event.payload | tojson(indent=2) }}</pre>{% endif %}
+                            {% endif %}
                         </details>
                     </td>
                 </tr>
