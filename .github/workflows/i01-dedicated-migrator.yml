@@ -215,8 +215,16 @@ jobs:
           alembic upgrade 0024_receipt_invalidation
           client_bin="$RUNNER_TEMP/postgresql16-client"
           export PATH="$client_bin:$PATH"
-          snapshot="$RUNNER_TEMP/i02-pre-cutover.dump"
+          # The PostgreSQL 16 wrapper mounts MEDARCHIVE_BACKUP_DIR only.
+          # Keep the dump and restore input in that explicitly mounted directory.
+          export MEDARCHIVE_BACKUP_DIR="$(mktemp -d "$RUNNER_TEMP/i02-backup.XXXXXX")"
+          snapshot="$MEDARCHIVE_BACKUP_DIR/i02-pre-cutover.dump"
+          trap 'rm -f "$snapshot"; rmdir "$MEDARCHIVE_BACKUP_DIR"' EXIT
           pg_dump --format=custom --no-owner --no-acl --file="$snapshot" "$target"
+          test -s "$snapshot"
+          pg_restore --list "$snapshot" > "$MEDARCHIVE_BACKUP_DIR/contents.txt"
+          test -s "$MEDARCHIVE_BACKUP_DIR/contents.txt"
+          rm -f "$MEDARCHIVE_BACKUP_DIR/contents.txt"
           # A temporary revision directory exercises the real Alembic graph,
           # revision tracking, transaction and dedicated migration identity.
           tempdir="$(mktemp -d "$RUNNER_TEMP/i02-alembic.XXXXXX")"
