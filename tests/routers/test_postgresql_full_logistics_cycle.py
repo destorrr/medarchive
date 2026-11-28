@@ -157,14 +157,8 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 "/packing/scan-card",
                 data={"box_id": str(branch_box_id), "qr_payload": qr_payload},
             )
-            assert scanned.status_code == 200
-            assert "Full Flow Test Patient" in scanned.text
-            client.cookies.set("session", branch_token)
-            confirmed_card = await client.post(
-                "/packing/confirm-card",
-                data={"box_id": str(branch_box_id), "qr_payload": qr_payload},
-            )
-            assert confirmed_card.status_code == 303
+            assert scanned.status_code == 303
+            assert parse_qs(urlparse(scanned.headers["location"]).query)["box_id"] == [str(branch_box_id)]
             card = await session.scalar(
                 select(Card).where(Card.card_number == card_number)
             )
@@ -176,14 +170,8 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 "/packing/scan-card",
                 data={"box_id": str(branch_box_id), "qr_payload": second_qr_payload},
             )
-            assert second_scanned.status_code == 200
-            assert "Second Full Flow Test Patient" in second_scanned.text
-            client.cookies.set("session", branch_token)
-            second_confirmed = await client.post(
-                "/packing/confirm-card",
-                data={"box_id": str(branch_box_id), "qr_payload": second_qr_payload},
-            )
-            assert second_confirmed.status_code == 303
+            assert second_scanned.status_code == 303
+            assert parse_qs(urlparse(second_scanned.headers["location"]).query)["box_id"] == [str(branch_box_id)]
             second_card = await session.scalar(
                 select(Card).where(Card.card_number == second_card_number)
             )
