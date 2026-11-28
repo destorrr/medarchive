@@ -38,8 +38,6 @@ async def _packing_context(
     box_id: uuid.UUID | None = None,
     error: str | None = None,
     success: str | None = None,
-    pending_qr_payload: str | None = None,
-    pending_card_data: dict | None = None,
 ) -> dict:
     location = await session.scalar(
         select(Location).where(
@@ -111,8 +109,6 @@ async def _packing_context(
         "cards": cards,
         "error": error,
         "success": success,
-        "pending_qr_payload": pending_qr_payload,
-        "pending_card_data": pending_card_data,
     }
 
 
@@ -200,21 +196,20 @@ async def scan_card(
         )
         if box is None:
             raise ValueError("Коробка не найдена или недоступна в вашем филиале")
-        data, existing = await PostgreSQLCardIntakeService(session).inspect_from_qr(
+        card, created = await PostgreSQLCardIntakeService(session).register_from_qr(
             payload=qr_payload, actor_id=user.id
         )
-        if existing is None:
-            return await _render_packing(
-                request,
-                user,
-                session,
-                box_id=box_id,
-                pending_qr_payload=qr_payload,
-                pending_card_data=data,
-            )
-        await PostgreSQLShipmentWorkflow(session).add_card_to_box(
-            box_id=box_id, card_id=existing.id, actor_id=user.id
+        membership_box = await session.scalar(
+            select(BoxCycle.box_id)
+            .join(BoxCardMembership, BoxCardMembership.box_cycle_id == BoxCycle.id)
+            .where(BoxCardMembership.card_id == card.id,
+                   BoxCardMembership.removed_at.is_(None), BoxCycle.ended_at.is_(None))
         )
+        already_packed = membership_box == box_id
+        if not already_packed:
+            await PostgreSQLShipmentWorkflow(session).add_card_to_box(
+                box_id=box_id, card_id=card.id, actor_id=user.id
+            )
         await session.commit()
     except ValueError as exc:
         await session.rollback()
@@ -229,45 +224,16 @@ async def scan_card(
             request, user, session, box_id=box_id,
             error="Карта уже обрабатывается или нарушено ограничение БД.",
         )
-    message = "Карта добавлена в коробку."
+    message = ("Карта уже находится в этой коробке." if already_packed else
+               "Карта зарегистрирована и добавлена в коробку." if created else
+               "Карта добавлена в коробку.")
     return RedirectResponse(
         url=f"/packing?box_id={box_id}&message={quote(message, safe='')}", status_code=303
     )
 
 
-@router.post("/packing/confirm-card")
-async def confirm_card_registration(
-    request: Request,
-    box_id: uuid.UUID = Form(...),
-    qr_payload: str = Form(...),
-    user: User = Depends(branch_only),
-    session: AsyncSession = Depends(get_pg_session),
-):
-    try:
-        card, _created = await PostgreSQLCardIntakeService(session).register_from_qr(
-            payload=qr_payload, actor_id=user.id
-        )
-        await PostgreSQLShipmentWorkflow(session).add_card_to_box(
-            box_id=box_id, card_id=card.id, actor_id=user.id
-        )
-        await session.commit()
-    except ValueError as exc:
-        await session.rollback()
-        await session.refresh(user)
-        return await _render_packing(
-            request, user, session, box_id=box_id, error=str(exc)
-        )
-    except IntegrityError:
-        await session.rollback()
-        await session.refresh(user)
-        return await _render_packing(
-            request, user, session, box_id=box_id,
-            error="Карта уже зарегистрирована или нарушено ограничение БД.",
-        )
-    message = "Карта зарегистрирована в МедАрхиве и добавлена в коробку."
-    return RedirectResponse(
-        url=f"/packing?box_id={box_id}&message={quote(message, safe='')}", status_code=303
-    )
+# Old confirmation submissions use the same atomic operation.
+router.post("/packing/confirm-card")(scan_card)
 
 
 @router.post("/packing/remove-card")

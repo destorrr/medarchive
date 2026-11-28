@@ -14,34 +14,6 @@
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 
-{% if pending_card_data %}
-<section class="card operation-panel review-panel" aria-labelledby="pending-card-title">
-    <div class="panel-heading">
-        <div>
-            <p class="eyebrow">Требуется подтверждение</p>
-            <h2 id="pending-card-title">Новая карта ещё не зарегистрирована</h2>
-            <p class="page-description">Сверьте данные QR-кода. До подтверждения запись в МедАрхиве не создаётся.</p>
-        </div>
-        <span class="badge badge-new">Ожидает проверки</span>
-    </div>
-    <div class="table-wrap">
-        <table class="data operation-data-table">
-            <tbody>
-                <tr><th>Номер карты</th><td>{{ pending_card_data.card_number }}</td></tr>
-                <tr><th>ФИО пациента</th><td>{{ pending_card_data.full_name }}</td></tr>
-                <tr><th>Дата рождения</th><td>{{ pending_card_data.birth_date }}</td></tr>
-                {% if pending_card_data.phone %}<tr><th>Телефон</th><td>{{ pending_card_data.phone }}</td></tr>{% endif %}
-            </tbody>
-        </table>
-    </div>
-    <form method="post" action="/packing/confirm-card" class="operation-actions">
-        <input type="hidden" name="box_id" value="{{ box.id }}">
-        <input type="hidden" name="qr_payload" value="{{ pending_qr_payload }}">
-        <button class="btn btn-primary" type="submit">Подтвердить регистрацию и добавить в коробку</button>
-    </form>
-</section>
-{% endif %}
-
 {% if not box %}
 <section class="card empty-operation">
     <span class="empty-icon" aria-hidden="true">
@@ -82,9 +54,9 @@
                 <label for="qr_payload">Данные QR-кода (JSON UTF-8)</label>
                 <textarea id="qr_payload" name="qr_payload" rows="5" required class="code-input"
                     placeholder='{"version":1,"card_number":"...","full_name":"...","birth_date":"ГГГГ-ММ-ДД","phone":"..."}'></textarea>
-                <p class="form-help">Проверьте корректность номера карты и персональных данных перед отправкой.</p>
+                <p class="form-help">Новая карта регистрируется и добавляется автоматически, если данные не конфликтуют.</p>
             </div>
-            <button class="btn btn-primary" type="submit">Проверить QR-код</button>
+            <button class="btn btn-primary" type="submit">Добавить по QR</button>
         </form>
     </section>
 

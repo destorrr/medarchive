@@ -127,20 +127,7 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
                 "/packing/scan-card",
                 data={"box_id": str(box_id), "qr_payload": json.dumps(qr, ensure_ascii=False)},
             )
-            assert scanned.status_code == 200
-            assert "Новая карта ещё не зарегистрирована" in scanned.text
-            assert 'href="/search"' in scanned.text
-            assert 'href="/history"' in scanned.text
-            assert await session.scalar(
-                select(Card.id).where(Card.card_number == qr["card_number"])
-            ) is None
-
-            client.cookies.set("session", token)
-            confirmed = await client.post(
-                "/packing/confirm-card",
-                data={"box_id": str(box_id), "qr_payload": json.dumps(qr, ensure_ascii=False)},
-            )
-            assert confirmed.status_code == 303
+            assert scanned.status_code == 303, scanned.text
 
             card = await session.scalar(
                 select(Card).where(Card.card_number == qr["card_number"])
@@ -159,14 +146,16 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             )
             assert membership is not None
 
-            # Re-scanning the same card into the same box is rejected, not duplicated.
+            # Re-scanning into the same box is a neutral success, not a new membership.
             client.cookies.set("session", token)
             duplicate = await client.post(
                 "/packing/scan-card",
                 data={"box_id": str(box_id), "qr_payload": json.dumps(qr, ensure_ascii=False)},
             )
-            assert duplicate.status_code == 200
-            assert "Карта уже находится в активной коробке" in duplicate.text
+            assert duplicate.status_code == 303
+            assert len((await session.scalars(select(BoxCardMembership).where(
+                BoxCardMembership.card_id == card_id
+            ))).all()) == 1
 
             client.cookies.set("session", token)
             removed = await client.post(
