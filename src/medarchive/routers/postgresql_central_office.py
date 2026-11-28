@@ -367,7 +367,7 @@ async def central_transfer_page(
     session: AsyncSession = Depends(get_pg_session),
 ):
     location = await _central_location(session)
-    ready_boxes, destinations, couriers = [], [], []
+    ready_boxes, destinations, couriers, drafts = [], [], [], []
     if location is not None:
         active_shipment_box = (
             select(ShipmentBox.box_id)
@@ -396,39 +396,10 @@ async def central_transfer_page(
             {"id": box.id, "box_number": box.box_number, "card_count": int(count)}
             for box, count in rows.all()
         ]
-        active_membership = (
-            select(BoxCardMembership.id)
-            .where(
-                BoxCardMembership.card_id == Card.id,
-                BoxCardMembership.removed_at.is_(None),
-            )
-            .exists()
-        )
-        active_manifest_card = (
-            select(ShipmentCard.card_id)
-            .join(Shipment, Shipment.id == ShipmentCard.shipment_id)
-            .where(
-                ShipmentCard.card_id == Card.id,
-                Shipment.status.in_(("draft", "in_transit")),
-            )
-            .exists()
-        )
-        cards = list((
-            await session.scalars(
-                select(Card).where(
-                    Card.current_location_id == location.id,
-                    Card.current_shipment_id.is_(None),
-                    Card.status == "active",
-                    Card.custody_status == "available",
-                    ~active_membership,
-                    ~active_manifest_card,
-                ).order_by(Card.card_number)
-            )
-        ).all())
         destinations = list((
             await session.scalars(
                 select(Location).where(
-                    Location.kind.in_(("branch", "archive")),
+                    Location.kind == "archive",
                     Location.is_active.is_(True),
                 ).order_by(Location.kind, Location.name)
             )
@@ -439,20 +410,29 @@ async def central_transfer_page(
                 .order_by(Courier.full_name)
             )
         ).all())
-    else:
-        cards = []
+        rows = await session.execute(select(Shipment, Courier).join(Courier, Courier.id == Shipment.courier_id).where(
+            Shipment.from_location_id == location.id, Shipment.issued_by == user.id,
+            Shipment.status == "draft",
+        ).order_by(Shipment.created_at.desc()))
+        for shipment, courier in rows.all():
+            boxes = list((await session.scalars(select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id).where(
+                ShipmentBox.shipment_id == shipment.id
+            ).order_by(Box.box_number))).all())
+            drafts.append({"id": shipment.id, "number": shipment.shipment_number,
+                           "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes})
     return await _render(
         request, user, session, "postgresql_central_transfer.html",
-        ready_boxes=ready_boxes, cards=cards,
+        ready_boxes=ready_boxes, drafts=drafts,
         destinations=destinations, couriers=couriers,
         error=error, success=message,
     )
 
 
+@router.post("/central/transfer/draft")
 @router.post("/central/transfer/confirm")
 async def central_transfer_confirm(
     request: Request,
-    box_id: str = Form(""),
+    box_id: list[uuid.UUID] = Form(default=[]),
     card_ids: list[uuid.UUID] = Form(default=[]),
     to_location_id: uuid.UUID = Form(...),
     courier_id: uuid.UUID = Form(...),
@@ -463,9 +443,11 @@ async def central_transfer_confirm(
         source = await _central_location(session)
         if source is None:
             raise ValueError("Локация центрального офиса не настроена")
-        selected_box_id = uuid.UUID(box_id) if box_id.strip() else None
-        if selected_box_id is None and not card_ids:
-            raise ValueError("Выберите коробку или хотя бы одну отдельную карту")
+        target = await session.get(Location, to_location_id)
+        if target is None or target.kind != "archive":
+            raise ValueError("Из ЦО отправления направляются только в архив")
+        if not box_id or card_ids:
+            raise ValueError("Выберите непустые коробки; отдельные карты сначала упакуйте")
         workflow = PostgreSQLShipmentWorkflow(session)
         shipment = await workflow.create_draft(
             from_location_id=source.id,
@@ -473,15 +455,13 @@ async def central_transfer_confirm(
             courier_id=courier_id,
             issued_by=user.id,
         )
-        if selected_box_id is not None:
+        for selected_box_id in sorted(set(box_id)):
             await workflow.add_box(
                 shipment_id=shipment.id, box_id=selected_box_id, actor_id=user.id
             )
-        for card_id in card_ids:
-            await workflow.add_standalone_card(
-                shipment_id=shipment.id, card_id=card_id, actor_id=user.id
-            )
-        await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id)
+        is_draft = request.url.path.endswith("/draft")
+        if not is_draft:
+            await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id)
         number = shipment.shipment_number
         await session.commit()
     except ValueError as exc:
@@ -495,10 +475,45 @@ async def central_transfer_confirm(
             request, error="Отправка заблокирована ограничениями целостности.",
             user=user, session=session,
         )
-    message = f"Отправление № {number} передано курьеру."
+    message = f"Черновик № {number} сохранён." if is_draft else f"Отправление № {number} передано курьеру."
     return RedirectResponse(
         url=f"/central/transfer?message={quote(message, safe='')}", status_code=303
     )
+
+
+@router.post("/central/transfer/draft/{shipment_id}/edit")
+@router.post("/central/transfer/draft/{shipment_id}/cancel")
+@router.post("/central/transfer/draft/{shipment_id}/handover")
+async def central_draft_action(
+    request: Request,
+    shipment_id: uuid.UUID,
+    box_id: list[uuid.UUID] = Form(default=[]),
+    courier_id: uuid.UUID | None = Form(None),
+    user: User = Depends(central_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        workflow = PostgreSQLShipmentWorkflow(session)
+        action = request.url.path.rsplit("/", 1)[-1]
+        if action == "edit":
+            if courier_id is None:
+                raise ValueError("Выберите курьера")
+            await workflow.edit_box_draft(shipment_id=shipment_id, actor_id=user.id,
+                                          box_ids=box_id, courier_id=courier_id)
+            message = "Черновик обновлён."
+        elif action == "cancel":
+            await workflow.cancel_draft(shipment_id=shipment_id, actor_id=user.id)
+            message = "Черновик отменён."
+        else:
+            await workflow.hand_over(shipment_id=shipment_id, actor_id=user.id)
+            message = "Отправление передано курьеру."
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await central_transfer_page(request, error=str(exc) if isinstance(exc, ValueError)
+                                           else "Конфликт данных.", user=user, session=session)
+    return RedirectResponse(url=f"/central/transfer?message={quote(message, safe='')}", status_code=303)
 
 
 @router.get("/central/custody")

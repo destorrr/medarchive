@@ -444,3 +444,5 @@ I04 core checkpoint: 981e6da both CI green (Foundation 46166335112, Dedicated 46
 I05: 0602b9f Dedicated 46166827981 green, Foundation 46166828032 failed (732 passed, 1 failed, 53 skipped), expired fixture objects after rejected route rollback. Refresh fixture objects. Implement branch draft creation, list own drafts, cancel and separate handover using existing workflow; enforce author on draft mutations. Legacy direct confirm remains transitional. Draft edit and CO integration next. CI pending.
 
 I05: b935b43 both CI green (Foundation 46167346956, Dedicated 46167347336). Add author-scoped atomic box draft editing and courier replacement, retain existing inactive assignment, record final courier snapshot at handover, update branch draft UI and integration regression. CO draft integration and receipt remain next. CI pending.
+
+I05: 94a6954 both CI green (Foundation 46167820141, Dedicated 46167820172). Apply existing box draft workflow to CO→archive, restrict ordinary CO HTTP dispatch to packed boxes and archive target, reuse branch template controls, extend full logistics regression. Legacy direct confirm remains transitional. Receipt next; CI pending.

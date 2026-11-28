@@ -392,7 +392,7 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
 
             client.cookies.set("session", central_token)
             central_dispatch = await client.post(
-                "/central/transfer/confirm",
+                "/central/transfer/draft",
                 data={
                     "box_id": str(central_box_id),
                     "to_location_id": str(archive_location.id),
@@ -405,10 +405,12 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 select(Shipment).where(
                     Shipment.from_location_id == central_location.id,
                     Shipment.to_location_id == archive_location.id,
-                    Shipment.status == "in_transit",
+                    Shipment.status == "draft",
                 )
             )
             assert central_to_archive is not None
+            assert (await client.post(f"/central/transfer/draft/{central_to_archive.id}/edit", data={"box_id": str(central_box_id), "courier_id": str(courier.id)})).status_code == 303
+            assert (await client.post(f"/central/transfer/draft/{central_to_archive.id}/handover")).status_code == 303
             assert await session.scalar(
                 select(ShipmentBox.box_id).where(
                     ShipmentBox.shipment_id == central_to_archive.id
