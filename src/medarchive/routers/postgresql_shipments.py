@@ -194,7 +194,7 @@ async def shipment_detail(
     detail = {
         "id": shipment.id, "number": shipment.shipment_number,
         "source": origin.name, "destination": target.name,
-        "courier": courier.full_name, "courier_phone": courier.phone,
+        "courier": courier.full_name,
         "status": shipment.status, "status_label": STATUS_LABELS[shipment.status],
         "created_at": shipment.created_at, "handed_over_at": shipment.handed_over_at,
         "received_at": shipment.received_at, "exception_at": shipment.exception_at,

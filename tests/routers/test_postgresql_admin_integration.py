@@ -109,7 +109,7 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
                 )
                 assert courier is not None
                 courier_id = courier.id
-                assert courier.phone == "+7 900 000-00-00"
+                assert courier.phone is None
                 assert courier.is_active is True
             couriers_page = await client.get("/admin/couriers")
             assert couriers_page.status_code == 200, couriers_page.text
@@ -831,10 +831,10 @@ async def test_admin_html_courier_shelf_forms_and_validation_on_postgresql():
                 )
                 assert courier is not None
                 courier_id = courier.id
-                assert courier.phone == "+7 900 000-00-00"
+                assert courier.phone is None
                 assert courier.is_active is True
 
-            # Whitespace-only optional phone values are normalized to NULL.
+            # Obsolete submitted phone fields are ignored, never persisted.
             response = await client.post(
                 "/admin/couriers",
                 data={"full_name": f"{courier_name} optional phone", "phone": "   "},
@@ -853,7 +853,8 @@ async def test_admin_html_courier_shelf_forms_and_validation_on_postgresql():
             response = await client.get("/admin/couriers")
             assert response.status_code == 200
             assert courier_name in response.text
-            assert "+7 900 000-00-00" in response.text
+            assert "+7 900 000-00-00" not in response.text
+            assert 'name="phone"' not in response.text
             assert f"{courier_name} optional phone" in response.text
 
             missing_courier = await client.post(

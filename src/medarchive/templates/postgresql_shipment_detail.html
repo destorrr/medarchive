@@ -12,7 +12,7 @@
     <dl class="shipment-facts">
       <div><dt>Откуда</dt><dd>{{ shipment.source }}</dd></div>
       <div><dt>Куда</dt><dd>{{ shipment.destination }}</dd></div>
-      <div><dt>Курьер</dt><dd>{{ shipment.courier }}{% if shipment.courier_phone %}<span class="shipment-muted">{{ shipment.courier_phone }}</span>{% endif %}</dd></div>
+      <div><dt>Курьер</dt><dd>{{ shipment.courier }}</dd></div>
       <div><dt>Создано</dt><dd>{{ shipment.created_at.strftime("%d.%m.%Y %H:%M") if shipment.created_at else "—" }}</dd></div>
       <div><dt>Передано курьеру</dt><dd>{{ shipment.handed_over_at.strftime("%d.%m.%Y %H:%M") if shipment.handed_over_at else "—" }}</dd></div>
       <div><dt>Принято</dt><dd>{{ shipment.received_at.strftime("%d.%m.%Y %H:%M") if shipment.received_at else "—" }}</dd></div>

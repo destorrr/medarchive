@@ -286,13 +286,12 @@ async def couriers_page(
 @router.post("/admin/couriers")
 async def couriers_create(
     full_name: str = Form(...),
-    phone: str = Form(""),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).create_courier(
-            full_name=full_name, phone=phone, actor_id=actor.id
+            full_name=full_name, actor_id=actor.id
         )
         await session.commit()
     except ValueError as exc:

@@ -142,21 +142,20 @@ class PostgreSQLAdminService:
 
     async def list_couriers(self) -> list[Courier]:
         result = await self.session.execute(
-            select(Courier).order_by(Courier.full_name, Courier.phone)
+            select(Courier).order_by(Courier.full_name, Courier.id)
         )
         return list(result.scalars().all())
 
     async def create_courier(
-        self, *, full_name: str, phone: str | None = None, actor_id: uuid.UUID | None = None
+        self, *, full_name: str, actor_id: uuid.UUID | None = None
     ) -> Courier:
         full_name = full_name.strip()
-        phone = (phone or "").strip() or None
         if not full_name:
             raise ValueError("ФИО курьера обязательно")
-        courier = Courier(full_name=full_name, phone=phone, is_active=True)
+        courier = Courier(full_name=full_name, is_active=True)
         self.session.add(courier)
         await self.session.flush()
-        await self._audit_admin_change("admin.courier_created", "courier", courier.id, actor_id, {"full_name": courier.full_name, "phone": courier.phone})
+        await self._audit_admin_change("admin.courier_created", "courier", courier.id, actor_id, {"full_name": courier.full_name})
         return courier
 
     async def set_courier_active(
