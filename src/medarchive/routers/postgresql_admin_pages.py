@@ -25,7 +25,6 @@ ROLE_LABELS = {
     "central_office": "Центральный офис",
     "archive": "Архив",
     "admin": "Администратор",
-    "viewer": "Просмотр",
 }
 ROLE_OPTIONS = [
     {"value": key, "label": value} for key, value in ROLE_LABELS.items()

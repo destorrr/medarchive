@@ -40,7 +40,7 @@ async def test_non_admin_roles_cannot_open_postgresql_admin_pages_or_api():
                     name="Admin ACL test branch",
                 )
                 branch_id = branch.id
-                for role in ("branch", "central_office", "archive", "viewer"):
+                for role in ("branch", "central_office", "archive"):
                     user = await service.create_user(
                         username=f"admin-acl-{role}-{uuid.uuid4().hex[:8]}",
                         full_name=f"Admin ACL {role}",
@@ -83,10 +83,10 @@ async def test_non_admin_roles_cannot_open_postgresql_admin_pages_or_api():
                     ("/admin/users", {
                         "username": f"denied-{uuid.uuid4().hex[:10]}",
                         "full_name": "Forbidden User", "password": "abcd",
-                        "role": "viewer", "branch_id": "",
+                        "role": "archive", "branch_id": "",
                     }),
                     (f"/admin/users/{uuid.uuid4()}/edit", {
-                        "full_name": "Forbidden User", "role": "viewer",
+                        "full_name": "Forbidden User", "role": "archive",
                         "branch_id": "", "password": "", "is_active": "true",
                     }),
                     (f"/admin/couriers/{uuid.uuid4()}/status", {"is_active": "false"}),
@@ -112,10 +112,10 @@ async def test_non_admin_roles_cannot_open_postgresql_admin_pages_or_api():
                     ("POST", "/api/admin/users", {
                         "username": f"denied-{uuid.uuid4().hex[:10]}",
                         "full_name": "Forbidden User", "password": "abcd",
-                        "role": "viewer", "branch_id": None,
+                        "role": "archive", "branch_id": None,
                     }),
                     ("PUT", f"/api/admin/users/{uuid.uuid4()}", {
-                        "full_name": "Forbidden User", "role": "viewer",
+                        "full_name": "Forbidden User", "role": "archive",
                         "branch_id": None, "is_active": True,
                     }),
                 )

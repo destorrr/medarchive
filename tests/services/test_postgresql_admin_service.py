@@ -29,7 +29,7 @@ def test_user_input_requires_long_password():
         ("admin", None, True),
         ("archive", None, True),
         ("central_office", None, True),
-        ("viewer", None, True),
+        ("viewer", None, False),
         ("unknown", None, False),
         ("admin", "b3b6d9c0-9d2e-4a2b-8f87-8d20a5f94a33", False),
     ],

@@ -395,7 +395,7 @@ async def test_admin_service_preserves_password_hash_and_requires_another_admin(
                 await PostgreSQLAdminService(session).update_user(
                     admin_id,
                     full_name="Only Admin Updated",
-                    role="viewer",
+                    role="archive",
                     branch_id=None,
                 )
             await session.rollback()
@@ -441,7 +441,7 @@ async def test_concurrent_admin_demotion_keeps_one_active_admin():
                         await PostgreSQLAdminService(session).update_user(
                             admin_id,
                             full_name="Demoted Admin",
-                            role="viewer",
+                            role="archive",
                             branch_id=None,
                         )
                     return "updated"
@@ -1568,7 +1568,7 @@ async def test_admin_html_role_change_preserves_account_and_blocks_self_demotion
                     "username": f"short-password-{uuid.uuid4().hex[:8]}",
                     "full_name": "Short Password User",
                     "password": "abc",
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": "",
                 },
             )
@@ -1590,7 +1590,7 @@ async def test_admin_html_role_change_preserves_account_and_blocks_self_demotion
                 f"/admin/users/{user_id}/edit",
                 data={
                     "full_name": "Role Transition Employee Updated",
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": "",
                     "is_active": "true",
                 },
@@ -1600,7 +1600,7 @@ async def test_admin_html_role_change_preserves_account_and_blocks_self_demotion
             async with database.session_factory() as session:
                 employee = await session.get(User, user_id)
                 assert employee is not None
-                assert employee.role == "viewer"
+                assert employee.role == "archive"
                 assert employee.branch_id is None
                 assert employee.is_active is True
                 assert employee.full_name == "Role Transition Employee Updated"
@@ -1612,7 +1612,7 @@ async def test_admin_html_role_change_preserves_account_and_blocks_self_demotion
                 f"/admin/users/{actor.id}/edit",
                 data={
                     "full_name": actor.full_name,
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": "",
                     "is_active": "true",
                 },
@@ -1983,7 +1983,7 @@ async def test_admin_user_api_create_update_and_self_protection_on_postgresql():
                     "username": f"short-{uuid.uuid4().hex[:8]}",
                     "full_name": "Short Password",
                     "password": "abc",
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": None,
                 },
             )
@@ -2017,12 +2017,12 @@ async def test_admin_user_api_create_update_and_self_protection_on_postgresql():
                 f"/api/admin/users/{user_id}",
                 json={
                     "full_name": "API Employee Updated",
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": None,
                 },
             )
             assert changed.status_code == 200, changed.text
-            assert changed.json()["role"] == "viewer"
+            assert changed.json()["role"] == "archive"
             assert changed.json()["branch_id"] is None
             assert changed.json()["is_active"] is True
 
@@ -2030,7 +2030,7 @@ async def test_admin_user_api_create_update_and_self_protection_on_postgresql():
                 employee = await session.get(User, user_id)
                 assert employee is not None
                 assert employee.full_name == "API Employee Updated"
-                assert employee.role == "viewer"
+                assert employee.role == "archive"
                 assert employee.branch_id is None
                 assert employee.is_active is True
                 assert employee.password_hash == original_hash
@@ -2039,7 +2039,7 @@ async def test_admin_user_api_create_update_and_self_protection_on_postgresql():
                 f"/api/admin/users/{actor.id}",
                 json={
                     "full_name": actor.full_name,
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": None,
                 },
             )
@@ -2120,7 +2120,7 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
         username=f"state-employee-{uuid.uuid4().hex[:8]}",
         password_hash="test-hash",
         full_name="State Employee",
-        role="viewer",
+        role="archive",
         is_active=True,
     )
 
@@ -2144,7 +2144,7 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
                 f"/api/admin/users/{target_admin.id}",
                 json={
                     "full_name": target_admin.full_name,
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": None,
                 },
             )
@@ -2167,18 +2167,18 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
                 f"/api/admin/users/{target_admin.id}",
                 json={
                     "full_name": target_admin.full_name,
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": None,
                 },
             )
             assert demote.status_code == 200, demote.text
-            assert demote.json()["role"] == "viewer"
+            assert demote.json()["role"] == "archive"
 
             deactivate = await client.put(
                 f"/api/admin/users/{employee.id}",
                 json={
                     "full_name": employee.full_name,
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": None,
                     "is_active": False,
                 },
@@ -2190,7 +2190,7 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
                 f"/api/admin/users/{employee.id}",
                 json={
                     "full_name": employee.full_name,
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": None,
                     "is_active": True,
                 },
@@ -2209,7 +2209,7 @@ async def test_admin_user_api_activation_and_last_admin_guard_on_postgresql():
                     )
                 ).scalars().all()
             }
-            assert persisted[target_admin.id].role == "viewer"
+            assert persisted[target_admin.id].role == "archive"
             assert persisted[standby_admin.id].role == "admin"
             assert persisted[standby_admin.id].is_active is True
             assert persisted[employee.id].is_active is True
@@ -2314,7 +2314,7 @@ async def test_admin_html_user_creation_validates_branch_and_normalizes_login():
                     "username": username,
                     "full_name": "Duplicate Employee",
                     "password": "abcd",
-                    "role": "viewer",
+                    "role": "archive",
                     "branch_id": "",
                 },
             )
@@ -2402,7 +2402,7 @@ async def test_admin_user_api_rejects_assignment_to_inactive_branch_then_allows_
                     username=f"inactive-api-employee-{uuid.uuid4().hex[:8]}",
                     full_name="Unassigned API Employee",
                     password_hash="test-only-hash",
-                    role="viewer",
+                    role="archive",
                     branch_id=None,
                 )
                 user_id = employee.id
@@ -2423,7 +2423,7 @@ async def test_admin_user_api_rejects_assignment_to_inactive_branch_then_allows_
             async with database.session_factory() as session:
                 unchanged = await session.get(User, user_id)
                 assert unchanged is not None
-                assert unchanged.role == "viewer"
+                assert unchanged.role == "archive"
                 assert unchanged.branch_id is None
                 inactive_branch = await session.get(Branch, branch_id)
                 assert inactive_branch is not None
@@ -2521,7 +2521,7 @@ async def test_admin_user_api_keeps_role_and_branch_assignment_consistent():
                     username=f"role-branch-employee-{uuid.uuid4().hex[:8]}",
                     full_name="Role Branch Employee",
                     password_hash="test-only-hash",
-                    role="viewer",
+                    role="archive",
                     branch_id=None,
                 )
                 user_id = employee.id
@@ -2551,7 +2551,7 @@ async def test_admin_user_api_keeps_role_and_branch_assignment_consistent():
             async with database.session_factory() as session:
                 unchanged = await session.get(User, user_id)
                 assert unchanged is not None
-                assert unchanged.role == "viewer"
+                assert unchanged.role == "archive"
                 assert unchanged.branch_id is None
 
             assigned = await client.put(
@@ -3276,14 +3276,14 @@ async def test_admin_service_audits_all_administrative_mutations_with_actor_and_
                 username=f"audit-user-{suffix}",
                 full_name="Audit Managed User",
                 password_hash="initial-secret-hash",
-                role="viewer",
+                role="archive",
                 branch_id=None,
                 actor_id=actor.id,
             )
             await service.update_user(
                 managed_user.id,
                 full_name="Audit Managed User Updated",
-                role="viewer",
+                role="archive",
                 branch_id=None,
                 password_hash="replacement-secret-hash",
                 actor_id=actor.id,

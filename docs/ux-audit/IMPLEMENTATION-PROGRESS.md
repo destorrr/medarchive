@@ -8,8 +8,9 @@
 |---|---|
 | I00 | Clean CI accepted; external inventory open |
 | I01 | Accepted for isolated implementation; workstation check deferred to I11 |
-| I02 | In progress: I02.1, I02.2 and I02.5 historical storage accepted; I02.3/I02.4 downgrade gates open; E3/E4 pending |
-| I03–I11 | Planned |
+| I02 | Isolated E4 candidate verified; E3 retained-data clearance, coordinated activation and I02.3/I02.4 downgrade gates remain open |
+| I03 | Started: target administration role boundary (isolated implementation) |
+| I04–I11 | Planned |
 
 ## I00 — исходный baseline
 
@@ -391,3 +392,6 @@ Verified 638a74082bc8bfaf176fb13a7757f016f97ee737: Foundation #1798 (46151629564
 
 
 CI at 53e95119b291de6ea5c1017ed024f8843350f50a: Foundation #1799 (46152241620, job 141001192773), 729 passed, 53 skipped, 36 warnings and backup/restore successful. Dedicated #185 (46152241605, job 141001192495): mandatory 19+25+35 passed, new E4 committed upgrade/restore step failed before 0025 at pg_dump output path because the containerized PG16 client only mounts MEDARCHIVE_BACKUP_DIR. Fixed new CI step to create/export a dedicated mounted temporary directory, verify nonempty dump and pg_restore catalog, retain actual upgrade and restore checks. No weakening of assertions, no changes to runtime or active revision. E4.4/E4.5 remain pending final evidence; retained-data and I02.3/4 gates unchanged. CI pending.
+
+
+E4 isolated implementation closure evidence: 3ecb6cc45ba7046170642ea78af977cc9c2c4e82, Foundation #1800 (46152721574, job 141002624482), 729 passed, 53 skipped, 36 warnings; Dedicated #186 (46152721541, job 141002624432), 19+25+35, both manifests and all 38 steps successful, including actual committed candidate 0024→0025 and pre-upgrade snapshot restore. E4.4/E4.5 isolated candidate verified; no production or retained-history acceptance, candidate remains outside active graph, I02.3/4 downgrade and retained-data clearance remain open. No new E4 tasks. Proceed with independent I03 administration implementation only, not full I02 acceptance or deployment authorization. First I03 slice restricts new/updated PostgreSQL user roles to four approved roles, removes viewer from admin role options, adjusts existing functional tests to exercise supported roles and rejects viewer in validation. Existing stored viewer identities are not silently remapped or deleted; schema/auth retirement and retained-data reconciliation remain separate. CI pending.

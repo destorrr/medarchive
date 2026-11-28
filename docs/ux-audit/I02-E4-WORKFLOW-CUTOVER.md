@@ -37,8 +37,8 @@ Verified 2a900d73d20cd79ed09d7ed25cca1e61a6131ed1: Foundation #1773 (46121705204
 | E4.1 | Транспортная ответственность | CI verified |
 | E4.2 | Доменная модель манифестов и приёмки | CI verified |
 | E4.3 | Серверные ограничения манифестов | Installed validators verified at 0016; activation belongs to E4.4/E4.5 |
-| E4.4 | Связи, резервирование и приёмка на уровне БД | In progress |
-| E4.5 | Согласованная миграция и итоговые тесты | Pending |
+| E4.4 | Связи, резервирование и приёмка на уровне БД | Verified in isolated coupled candidate |
+| E4.5 | Согласованная миграция и итоговые тесты | Committed candidate upgrade and pre-upgrade restore verified in isolated CI |
 
 Three of five components verified; not an effort estimate or E4 acceptance. Migrations and commits are evidence, not new checklist items. E4.5 must integrate E3 data gate and prove coupled activation, including rollback/restore. No additional E4 tasks.
 
@@ -118,3 +118,6 @@ Verified 638a74082bc8bfaf176fb13a7757f016f97ee737: Foundation #1798 (46151629564
 
 
 CI at 53e95119b291de6ea5c1017ed024f8843350f50a: Foundation #1799 (46152241620, job 141001192773), 729 passed, 53 skipped, 36 warnings and backup/restore successful. Dedicated #185 (46152241605, job 141001192495): mandatory 19+25+35 passed, new E4 committed upgrade/restore step failed before 0025 at pg_dump output path because the containerized PG16 client only mounts MEDARCHIVE_BACKUP_DIR. Fixed new CI step to create/export a dedicated mounted temporary directory, verify nonempty dump and pg_restore catalog, retain actual upgrade and restore checks. No weakening of assertions, no changes to runtime or active revision. E4.4/E4.5 remain pending final evidence; retained-data and I02.3/4 gates unchanged. CI pending.
+
+
+E4 isolated implementation closure evidence: 3ecb6cc45ba7046170642ea78af977cc9c2c4e82, Foundation #1800 (46152721574, job 141002624482), 729 passed, 53 skipped, 36 warnings; Dedicated #186 (46152721541, job 141002624432), 19+25+35, both manifests and all 38 steps successful, including actual committed candidate 0024→0025 and pre-upgrade snapshot restore. E4.4/E4.5 isolated candidate verified; no production or retained-history acceptance, candidate remains outside active graph, I02.3/4 downgrade and retained-data clearance remain open. No new E4 tasks. Proceed with independent I03 administration implementation only, not full I02 acceptance or deployment authorization. First I03 slice restricts new/updated PostgreSQL user roles to four approved roles, removes viewer from admin role options, adjusts existing functional tests to exercise supported roles and rejects viewer in validation. Existing stored viewer identities are not silently remapped or deleted; schema/auth retirement and retained-data reconciliation remain separate. CI pending.

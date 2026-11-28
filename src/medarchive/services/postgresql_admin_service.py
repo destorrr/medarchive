@@ -16,7 +16,7 @@ from medarchive.adapters.postgresql.models import (
 from medarchive.adapters.postgresql.repositories import UserRepository
 
 
-VALID_ROLES = {"branch", "central_office", "archive", "admin", "viewer"}
+VALID_ROLES = {"branch", "central_office", "archive", "admin"}
 
 
 class PostgreSQLAdminService:
