@@ -50,7 +50,7 @@ async def test_postgresql_dashboard_uses_postgresql_session_and_authentication()
             search_response = await client.get("/search")
 
         assert search_response.status_code == 200
-        assert "Поиск карт и коробок" in search_response.text
+        assert "Поиск медицинских карт" in search_response.text
         assert response.status_code == 200
         assert "Панель управления" in response.text
         assert "Карт всего" in response.text

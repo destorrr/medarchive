@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import uuid
+from markupsafe import Markup, escape
+import re
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -336,14 +338,31 @@ def _card_status(card: Card, location_kind: str | None) -> tuple[str, str]:
     return card.status, "badge-in_branch"
 
 
+def _highlight_patient_name(name: str, parts: list[str]) -> Markup:
+    chunks = re.split(r"(\s+)", name)
+    index = 0
+    output = []
+    for chunk in chunks:
+        if not chunk or chunk.isspace():
+            output.append(escape(chunk))
+            continue
+        if index < len(parts):
+            length = len(parts[index])
+            output.append(Markup("<mark>") + escape(chunk[:length]) + Markup("</mark>") + escape(chunk[length:]))
+        else:
+            output.append(escape(chunk))
+        index += 1
+    return Markup("").join(output)
+
+
 async def _search_context(
     session: AsyncSession, user: User, query: str | None
 ) -> dict:
-    query = (query or "").strip()
+    query = " ".join((query or "").split())
     cards_out: list[dict] = []
     boxes_out: list[dict] = []
     if not query:
-        return {"query": query, "cards": cards_out, "boxes": boxes_out}
+        return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True}
 
     location_id = None
     if user.role == "branch":
@@ -367,11 +386,15 @@ async def _search_context(
             )
         )
     if user.role in {"branch", "archive", "central_office"} and location_id is None:
-        return {"query": query, "cards": cards_out, "boxes": boxes_out}
+        return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True}
 
-    card_statement = select(Card).where(
-        Card.card_number.ilike(f"%{query}%") | Card.full_name.ilike(f"%{query}%")
-    )
+    parts = query.lower().replace("ё", "е").split()
+    normalized_name = func.replace(func.lower(Card.full_name), "ё", "е")
+    normalized_name = func.trim(func.regexp_replace(normalized_name, "[[:space:]]+", " ", "g"))
+    card_statement = select(Card).where(*[
+        func.split_part(normalized_name, " ", index).startswith(part, autoescape=True)
+        for index, part in enumerate(parts, 1)
+    ])
     if location_id is not None:
         visible_shipments = select(Shipment.id).where(
             Shipment.status == "in_transit",
@@ -387,7 +410,7 @@ async def _search_context(
             )
         )
     matched_cards = list((await session.scalars(
-        card_statement.order_by(Card.card_number).limit(50)
+        card_statement.order_by(normalized_name, Card.card_number)
     )).all())
     card_ids = [card.id for card in matched_cards]
     locations_by_id = {
@@ -445,7 +468,10 @@ async def _search_context(
         membership = memberships_by_card.get(card.id, {})
         cards_out.append({
             "id": str(card.id),
-            "full_name": card.full_name,
+            "full_name": _highlight_patient_name(card.full_name, parts),
+            "card_number": card.card_number,
+            "birth_date": card.date_of_birth,
+            "phone": card.phone,
             "status_label": status_label,
             "status_badge": status_badge,
             "box_number": membership.get("box_number"),
@@ -454,53 +480,7 @@ async def _search_context(
             "stale": [],
         })
 
-    box_statement = (
-        select(Box, func.count(BoxCardMembership.id), BoxPlacement, ArchiveShelf)
-        .outerjoin(BoxCycle, (BoxCycle.box_id == Box.id) & BoxCycle.ended_at.is_(None))
-        .outerjoin(
-            BoxCardMembership,
-            (BoxCardMembership.box_cycle_id == BoxCycle.id)
-            & BoxCardMembership.removed_at.is_(None),
-        )
-        .outerjoin(
-            BoxPlacement,
-            (BoxPlacement.box_id == Box.id) & BoxPlacement.removed_at.is_(None),
-        )
-        .outerjoin(ArchiveShelf, ArchiveShelf.id == BoxPlacement.shelf_id)
-        .where(Box.box_number.ilike(f"%{query}%"))
-        .group_by(Box.id, BoxPlacement.id, ArchiveShelf.id)
-        .order_by(Box.box_number)
-        .limit(50)
-    )
-    if location_id is not None:
-        visible_box_shipments = select(Shipment.id).where(
-            Shipment.status == "in_transit",
-            or_(
-                Shipment.from_location_id == location_id,
-                Shipment.to_location_id == location_id,
-            ),
-        )
-        box_statement = box_statement.where(
-            or_(
-                Box.current_location_id == location_id,
-                Box.current_shipment_id.in_(visible_box_shipments),
-            )
-        )
-    for box, card_count, placement, shelf in (await session.execute(box_statement)).all():
-        location = locations_by_id.get(box.current_location_id)
-        boxes_out.append({
-            "id": str(box.id),
-            "box_number": box.box_number,
-            "status_label": "Активна" if box.status == "active" else box.status,
-            "status_badge": "badge-ready" if box.status == "active" else "badge-lost",
-            "card_count": int(card_count or 0),
-            "place": (
-                f"{shelf.section_name} / {shelf.shelf_name}" if shelf
-                else location.name if location
-                else ("В пути" if box.current_shipment_id else None)
-            ),
-        })
-    return {"query": query, "cards": cards_out, "boxes": boxes_out}
+    return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True}
 
 
 @router.get("/search")

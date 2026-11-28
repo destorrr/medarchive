@@ -1,22 +1,22 @@
 {% extends "base.html" %}
-{% block title %}Поиск карт и коробок — МедАрхив{% endblock %}
+{% block title %}{% if patient_only %}Поиск медицинских карт{% else %}Поиск карт и коробок{% endif %} — МедАрхив{% endblock %}
 {% block content %}
 <header class="page-header search-page-heading">
     <div>
         <p class="eyebrow">Архив и учёт</p>
-        <h1>Поиск карт и коробок</h1>
-        <p class="page-description">Найдите медицинскую карту по ФИО или коробку по номеру и проверьте текущее местонахождение.</p>
+        <h1>{% if patient_only %}Поиск медицинских карт{% else %}Поиск карт и коробок{% endif %}</h1>
+        <p class="page-description">{% if patient_only %}Найдите медицинскую карту по ФИО пациента.{% else %}Найдите медицинскую карту по ФИО или коробку по номеру и проверьте текущее местонахождение.{% endif %}</p>
     </div>
 </header>
 <section class="card search-card" aria-label="Поиск">
     <form class="search-box" method="get" action="/search" role="search">
-        <label class="search-field-label" for="search-q">ФИО пациента или номер коробки</label>
+        <label class="search-field-label" for="search-q">{% if patient_only %}ФИО пациента{% else %}ФИО пациента или номер коробки{% endif %}</label>
         <div class="search-input-row">
             <span class="search-field-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg>
             </span>
             <input type="search" id="search-q" name="query" value="{{ query }}"
-                   placeholder="Например, Иванов или B-0010" autocomplete="off" autofocus
+                   placeholder="{% if patient_only %}Например, Иванов Ив{% else %}Например, Иванов или B-0010{% endif %}" autocomplete="off" autofocus
                    hx-get="/search/results"
                    hx-trigger="input changed delay:350ms, search"
                    hx-target="#search-results" hx-swap="innerHTML">
@@ -53,6 +53,7 @@
         htmx.ajax('GET', url, { target: '#search-results', swap: 'innerHTML' });
     }
     function clearSearch() {
+        {% if patient_only %}generation++;{% endif %}
         q.value = '';
         clearBtn.hidden = true;
         refreshResults();
@@ -66,6 +67,27 @@
         q.focus();
     });
 
+    {% if patient_only %}
+    var generation = 0;
+    q.addEventListener('input', function () { generation++; });
+    document.body.addEventListener('htmx:configRequest', function (e) {
+        if (!e.detail.target || e.detail.target.id !== 'search-results') return;
+        e.detail.parameters.query = q.value.trim();
+    });
+    var requests = new WeakMap();
+    document.body.addEventListener('htmx:beforeRequest', function (e) {
+        if (e.detail.target && e.detail.target.id === 'search-results') {
+            requests.set(e.detail.xhr, {query: q.value.trim(), generation: generation});
+        }
+    });
+    document.body.addEventListener('htmx:beforeSwap', function (e) {
+        if (!e.detail.target || e.detail.target.id !== 'search-results') return;
+        var sent = requests.get(e.detail.xhr);
+        if (!sent || sent.query !== q.value.trim() || sent.generation !== generation) {
+            e.detail.shouldSwap = false;
+        }
+    });
+    {% else %}
     // Защита от устаревших ответов живого поиска.
     // htmx сам откладывает debounce-запрос на 350 мс; Esc/«✕» в этом окне не
     // отменяют его, поэтому:
@@ -94,6 +116,7 @@
             lastRequestedQuery = null;
         }
     });
+    {% endif %}
 })();
 </script>
 {% endblock %}

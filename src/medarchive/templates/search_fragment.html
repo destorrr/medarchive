@@ -8,8 +8,8 @@
 <div class="card" id="state-empty">
     <div class="empty-state">
         <span class="empty-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></span>
-        <p>Введите ФИО пациента или номер коробки, чтобы найти карту и её место хранения.</p>
-        <p class="hint">Например: <b>Иванов</b> или <b>B-0010</b></p>
+        <p>{% if patient_only %}Введите ФИО пациента, чтобы найти медицинскую карту.{% else %}Введите ФИО пациента или номер коробки, чтобы найти карту и её место хранения.{% endif %}</p>
+        <p class="hint">Например: <b>Иванов</b>{% if not patient_only %} или <b>B-0010</b>{% endif %}</p>
     </div>
 </div>
 {% elif not cards and not boxes %}
@@ -17,7 +17,7 @@
     <div class="empty-state">
         <span class="empty-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 14.5s1.2-1.5 3.5-1.5 3.5 1.5 3.5 1.5M9 9h.01M15 9h.01"></path></svg></span>
         <p>По запросу «{{ query }}» ничего не найдено.</p>
-        <p class="hint">Проверьте написание или попробуйте часть ФИО / номера.</p>
+        <p class="hint">Проверьте написание или попробуйте часть ФИО{% if not patient_only %} / номера{% endif %}.</p>
     </div>
 </div>
 {% else %}
@@ -27,6 +27,7 @@
     {% for c in cards %}
     <div class="ci">
         <div class="ci-top"><span class="ci-fio">{{ c.full_name }}</span><span class="badge {{ c.status_badge }}">{{ c.status_label }}</span></div>
+        {% if patient_only %}<div class="ci-detail">№ {{ c.card_number }} · {{ c.birth_date }} · {{ c.phone or "—" }}</div>{% endif %}
         {% if c.box_number %}
         <div class="ci-detail">{% if c.place %}<span class="ci-place">{{ c.place }}</span>{% endif %}<span class="ci-ctx">в коробке {{ c.box_number }}</span></div>
         {% else %}

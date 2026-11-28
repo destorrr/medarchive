@@ -70,12 +70,12 @@ async def test_postgresql_branch_search_and_history_are_limited_to_own_location(
     )
     own_card = Card(
         id=uuid.uuid4(), card_number=f"BS-CARD-{uuid.uuid4().hex[:8]}",
-        full_name="Scoped Patient", date_of_birth=date(1980, 1, 2),
+        full_name="Семёнов Иван", date_of_birth=date(1980, 1, 2), phone="+70000000001",
         origin_branch_id=branch_id, current_location_id=branch_location.id,
     )
     other_card = Card(
         id=uuid.uuid4(), card_number=f"BO-CARD-{uuid.uuid4().hex[:8]}",
-        full_name="Hidden Patient", date_of_birth=date(1981, 2, 3),
+        full_name="Семёнов Скрытый", date_of_birth=date(1981, 2, 3),
         origin_branch_id=other_branch_id, current_location_id=other_location.id,
     )
     archived_own_card = Card(
@@ -89,7 +89,7 @@ async def test_postgresql_branch_search_and_history_are_limited_to_own_location(
         Card(
             id=uuid.uuid4(),
             card_number=f"AA-{index:03d}-{uuid.uuid4().hex[:6]}",
-            full_name=f"Patient Other {index}",
+            full_name=f"Семёнов Другой {index}",
             date_of_birth=date(1982, 3, 4),
             origin_branch_id=other_branch_id,
             current_location_id=other_location.id,
@@ -137,7 +137,11 @@ async def test_postgresql_branch_search_and_history_are_limited_to_own_location(
             client.cookies.set("session", token)
             search_page = await client.get("/search")
             client.cookies.set("session", token)
-            search_results = await client.get("/search/results", params={"query": "Patient"})
+            search_results = await client.get("/search/results", params={"query": "  СЕМЕНОВ   Ив "})
+            for invalid in ("менов", "Иван", own_card.card_number, "+70000000001"):
+                response = await client.get("/search/results", params={"query": invalid})
+                assert own_card.card_number not in response.text or invalid == own_card.card_number
+                assert 'id="card-sec"' not in response.text
             client.cookies.set("session", token)
             history = await client.get("/history")
             client.cookies.set("session", token)
@@ -146,8 +150,10 @@ async def test_postgresql_branch_search_and_history_are_limited_to_own_location(
         assert search_page.status_code == 200
         assert "Поиск" in search_page.text
         assert search_results.status_code == 200
-        assert "Scoped Patient" in search_results.text
-        assert "Hidden Patient" not in search_results.text
+        assert own_card.card_number in search_results.text
+        assert "1980-01-02" in search_results.text
+        assert "+70000000001" in search_results.text
+        assert other_card.card_number not in search_results.text
         assert history.status_code == 200
         assert own_card.card_number in history.text
         assert other_card.card_number not in history.text
