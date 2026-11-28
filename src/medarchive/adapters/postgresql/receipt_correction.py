@@ -1,5 +1,6 @@
 """Build an unpersisted correction event for the future protected command."""
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
@@ -200,3 +201,77 @@ def read_ordinary_box_receipt_correction(
         payload=original.payload, expected_payload_version=BOX_RECEIPT_PAYLOAD_VERSION,
     )
     return fact
+
+
+@dataclass(frozen=True, slots=True)
+class EffectiveBoxReceipt:
+    """Read projection; correction facts alone never invalidate a receipt."""
+
+    receipt_event_id: int
+    received_at: datetime
+    received_by: UUID
+
+
+def project_effective_box_receipt(
+    shipment_id: UUID,
+    box_id: UUID,
+    receipts: Iterable[DomainEvent],
+    corrections: Iterable[DomainEvent],
+    *,
+    explicitly_invalidated_receipt_ids: frozenset[int],
+) -> EffectiveBoxReceipt | None:
+    """Project validated historical facts and separately authorized invalidations.
+
+    This pure projection does not authorize invalidation, invent a compensation
+    outcome, or write custody/location/placement. The invalidation set must be
+    supplied by the eventual protected compensation contract, not inferred
+    from correction events. Reject inconsistent history rather than choosing
+    an arbitrary latest receipt.
+    """
+    by_id = {}
+    for event in receipts:
+        if type(event.id) is not int or event.id <= 0 or event.id in by_id:
+            raise ValueError("Receipt identifiers must be unique persisted identifiers")
+        if event.correction_of_event_id is not None:
+            raise ValueError("Receipt cannot be a correction")
+        if event.actor_user_id is None or event.occurred_at is None:
+            raise ValueError("Receipt must retain actor and time")
+        fact = ReceiptCorrectionPayload(shipment_id, box_id, event.id, "validation")
+        fact.validate_original_receipt(
+            event_id=event.id, event_type=event.event_type,
+            expected_receipt_type=BOX_RECEIVED_EVENT,
+            aggregate_type=event.aggregate_type, aggregate_id=event.aggregate_id,
+            payload=event.payload, expected_payload_version=BOX_RECEIPT_PAYLOAD_VERSION,
+        )
+        by_id[event.id] = event
+    corrected_ids = set()
+    correction_ids = set()
+    correction_events = tuple(corrections)
+    for correction in correction_events:
+        original = by_id.get(correction.correction_of_event_id)
+        if original is None:
+            raise ValueError("Correction has no receipt in this manifest history")
+        read_ordinary_box_receipt_correction(correction, original)
+        if correction.id in correction_ids or correction.id in by_id:
+            raise ValueError("Historical event identifier is duplicated")
+        if correction.occurred_at < original.occurred_at:
+            raise ValueError("Correction predates receipt")
+        correction_ids.add(correction.id)
+        corrected_ids.add(original.id)
+    if not explicitly_invalidated_receipt_ids <= corrected_ids:
+        raise ValueError("Invalidation requires a matching correction fact")
+    ordered = sorted(by_id.values(), key=lambda event: (event.occurred_at, event.id))
+    for earlier, later in zip(ordered, ordered[1:]):
+        if earlier.id not in explicitly_invalidated_receipt_ids:
+            raise ValueError("Repeated receipt requires explicit prior invalidation")
+        if not any(
+            correction.correction_of_event_id == earlier.id
+            and correction.occurred_at <= later.occurred_at
+            for correction in correction_events
+        ):
+            raise ValueError("Repeated receipt predates its correction")
+    effective = [event for event in ordered if event.id not in explicitly_invalidated_receipt_ids]
+    if not effective:
+        return None
+    event = effective[0]
+    return EffectiveBoxReceipt(event.id, event.occurred_at, event.actor_user_id)

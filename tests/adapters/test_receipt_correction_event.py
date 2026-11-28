@@ -199,3 +199,45 @@ def test_read_stored_correction_rejects_invalid_original(field, value):
     setattr(original, field, value)
     with pytest.raises(ValueError):
         read_ordinary_box_receipt_correction(correction, original)
+
+
+@pytest.mark.parametrize("invalidated,expected", [(frozenset(), 42), (frozenset({42}), None)])
+def test_effective_receipt_requires_explicit_invalidation(invalidated, expected):
+    from medarchive.adapters.postgresql.receipt_correction import project_effective_box_receipt
+    correction, original = stored_correction_pair()
+    result = project_effective_box_receipt(
+        SHIPMENT, BOX, [original], [correction],
+        explicitly_invalidated_receipt_ids=invalidated,
+    )
+    assert (result.receipt_event_id if result else None) == expected
+    assert original.id == 42 and correction.correction_of_event_id == 42
+
+
+def test_effective_receipt_rejects_unbacked_invalidation():
+    from medarchive.adapters.postgresql.receipt_correction import project_effective_box_receipt
+    _, original = stored_correction_pair()
+    with pytest.raises(ValueError, match="matching correction"):
+        project_effective_box_receipt(
+            SHIPMENT, BOX, [original], [],
+            explicitly_invalidated_receipt_ids=frozenset({42}),
+        )
+
+
+@pytest.mark.parametrize("invalidated,expected", [(frozenset(), None), (frozenset({42}), 44)])
+def test_effective_repeat_receipt(invalidated, expected):
+    from medarchive.adapters.postgresql.receipt_correction import project_effective_box_receipt
+    correction, original = stored_correction_pair()
+    repeat = original_receipt()
+    repeat.id = 44
+    repeat.event_type = "shipment.box_received"
+    repeat.occurred_at = datetime(2026, 1, 3, tzinfo=timezone.utc)
+    repeat.actor_user_id = CORRECTOR
+    kwargs = dict(explicitly_invalidated_receipt_ids=invalidated)
+    if expected is None:
+        with pytest.raises(ValueError, match="explicit prior invalidation"):
+            project_effective_box_receipt(SHIPMENT, BOX, [original, repeat], [correction], **kwargs)
+    else:
+        result = project_effective_box_receipt(SHIPMENT, BOX, [repeat, original], [correction], **kwargs)
+        assert result.receipt_event_id == expected
+        assert result.received_by == CORRECTOR
+        assert result.received_at == repeat.occurred_at
