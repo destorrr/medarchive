@@ -3,6 +3,7 @@
 Rollback-only; not a production migration or permission to convert retained data.
 """
 from sqlalchemy import text
+from medarchive.adapters.postgresql.reconciliation import inspect_cutover_review
 from medarchive.adapters.postgresql.target_ordinary_cutover import rehearse_ordinary_manifest_constraints
 
 
@@ -14,6 +15,20 @@ async def rehearse_grouped_request_constraints(connection):
             LOCK TABLE public.archive_requests, public.archive_request_items,
                 public.shipments IN ACCESS EXCLUSIVE MODE
         """))
+        # Lock inventory inputs before the E3 review. No repairs, no
+        # implicit disposition, and no DDL if any conflict remains.
+        await connection.execute(text("""
+            LOCK TABLE public.archive_requests, public.archive_request_items,
+                public.shipments, public.shipment_cards, public.shipment_boxes,
+                public.cards, public.boxes, public.box_cycles, public.box_card_memberships,
+                public.card_placements, public.box_placements, public.archive_shelves,
+                public.users, public.couriers, public.locations
+            IN ACCESS EXCLUSIVE MODE
+        """))
+        review = await inspect_cutover_review(connection)
+        if not review.clear:
+            details = ", ".join(f"{name}={count}" for name, count in review.blockers)
+            raise RuntimeError("E3 reconciliation blocks target cutover: " + details)
         if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM public.archive_requests)")):
             raise RuntimeError("Grouped rehearsal requires empty request history")
         await rehearse_ordinary_manifest_constraints(connection, include_p09=True)

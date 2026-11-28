@@ -146,3 +146,55 @@ async def test_grouped_p09_without_fulfillment(pg_session, outcome):
         SELECT count(*) FROM public.archive_request_items WHERE request_id=:parent AND reservation_active
     """),p)==0
     assert await c.scalar(text("SELECT count(*) FROM public.shipments WHERE request_id=:parent"),p)==0
+
+
+@pytest.mark.asyncio
+async def test_grouped_cutover_rejects_e3_conflict_without_ddl(pg_session, monkeypatch):
+    from medarchive.adapters.postgresql import target_grouped_cutover as cutover
+    from medarchive.adapters.postgresql.reconciliation import CutoverReview
+
+    c = await pg_session.connection()
+    async def conflict(connection):
+        assert connection is c
+        return CutoverReview((("unresolved_request_mappings", 1),))
+    monkeypatch.setattr(cutover, "inspect_cutover_review", conflict)
+    with pytest.raises(RuntimeError, match="unresolved_request_mappings=1"):
+        await cutover.rehearse_grouped_request_constraints(c)
+    assert await c.scalar(text("""
+        SELECT count(*) FROM pg_constraint
+        WHERE conrelid='public.cards'::regclass
+          AND conname='fk_card_shipment_manifest'
+    """)) == 1
+    assert await c.scalar(text("""
+        SELECT count(*) FROM pg_trigger
+        WHERE tgname='trg_rehearsal_parent_guard' AND NOT tgisinternal
+    """)) == 0
+
+
+@pytest.mark.asyncio
+async def test_grouped_cutover_catalog_rollback(pg_session):
+    c = await pg_session.connection()
+    async with c.begin_nested() as rehearsal:
+        await rehearse_grouped_request_constraints(c)
+        assert await c.scalar(text("""
+            SELECT count(*) FROM pg_trigger
+            WHERE tgname IN ('trg_rehearsal_parent_guard','trg_rehearsal_effective_closure',
+                             'trg_rehearsal_discrepancy_closure')
+              AND NOT tgisinternal AND tgenabled='O'
+        """)) == 3
+        assert await c.scalar(text("""
+            SELECT count(*) FROM pg_constraint
+            WHERE conrelid='public.cards'::regclass
+              AND conname='fk_card_shipment_manifest'
+        """)) == 0
+        await rehearsal.rollback()
+    assert await c.scalar(text("""
+        SELECT count(*) FROM pg_constraint
+        WHERE conrelid='public.cards'::regclass
+          AND conname='fk_card_shipment_manifest'
+    """)) == 1
+    assert await c.scalar(text("""
+        SELECT count(*) FROM pg_trigger
+        WHERE tgname IN ('trg_rehearsal_parent_guard','trg_rehearsal_effective_closure',
+                         'trg_rehearsal_discrepancy_closure') AND NOT tgisinternal
+    """)) == 0
