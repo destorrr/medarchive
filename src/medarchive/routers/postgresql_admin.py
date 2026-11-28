@@ -283,3 +283,27 @@ async def set_courier_status(
     except LookupError as exc:
         await session.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+class CardCorrectInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
+@router.put("/users/{user_id}/permissions/card_correct")
+async def set_card_correct(
+    user_id: uuid.UUID, data: CardCorrectInput, actor: User = Depends(admin_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        enabled = await PostgreSQLAdminService(session).set_card_correct(
+            user_id, enabled=data.enabled, actor_id=actor.id,
+        )
+        await session.commit()
+        return {"permission_code": "card_correct", "enabled": enabled}
+    except LookupError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc

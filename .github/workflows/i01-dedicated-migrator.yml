@@ -212,7 +212,7 @@ jobs:
           target=postgresql://postgres:ci-admin-only@localhost:5432/medarchive_i02_cutover
           psql "$target" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE, CREATE ON SCHEMA public TO medarchive_owner'
           export MEDARCHIVE_MIGRATION_DATABASE_URL=postgresql+asyncpg://medarchive_migrator:ci-migrator-only@localhost:5432/medarchive_i02_cutover
-          alembic upgrade 0024a_admin_sessions
+          alembic upgrade 0024b_admin_permissions
           client_bin="$RUNNER_TEMP/postgresql16-client"
           export PATH="$client_bin:$PATH"
           # The PostgreSQL 16 wrapper mounts MEDARCHIVE_BACKUP_DIR only.
@@ -259,7 +259,7 @@ jobs:
           psql "$restored" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $restored$
           BEGIN
-            IF (SELECT version_num FROM public.alembic_version) <> '0024a_admin_sessions'
+            IF (SELECT version_num FROM public.alembic_version) <> '0024b_admin_permissions'
               OR to_regclass('public.uq_card_one_active_archive_request') IS NULL
               OR NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.cards'::regclass
                   AND conname='fk_card_shipment_manifest')

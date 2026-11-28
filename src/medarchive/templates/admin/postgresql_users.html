@@ -48,6 +48,14 @@
                                 <button type="submit" class="btn btn-secondary btn-sm">Сохранить</button>
                             </div>
                         </form>
+                        {% if u.id != user.id and u.is_active and u.role in ['branch', 'central_office', 'archive', 'admin'] %}
+                        {% set can_correct = 'card_correct' in permissions.get(u.id, []) %}
+                        <form method="post" action="/admin/users/{{ u.id }}/permissions/card_correct">
+                            <input type="hidden" name="enabled" value="{{ 'false' if can_correct else 'true' }}">
+                            <span>Исправление данных карты: {{ 'разрешено' if can_correct else 'не разрешено' }}</span>
+                            <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_correct else 'Назначить' }}</button>
+                        </form>
+                        {% endif %}
                     </td>
                 </tr>
             {% else %}

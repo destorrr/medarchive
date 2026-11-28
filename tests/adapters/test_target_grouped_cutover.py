@@ -288,7 +288,7 @@ async def test_coupled_migration_uses_alembic_connection_and_rolls_back(pg_sessi
     spec = spec_from_file_location("candidate_workflow_cutover", candidate_path)
     candidate = module_from_spec(spec)
     spec.loader.exec_module(candidate)
-    assert candidate.down_revision == "0024a_admin_sessions"
+    assert candidate.down_revision == "0024b_admin_permissions"
     c = await pg_session.connection()
 
     def migrate(connection):

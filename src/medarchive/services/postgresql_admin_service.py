@@ -11,7 +11,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
-    ArchiveShelf, Box, BoxPlacement, Branch, Card, CardPlacement, Courier, DomainEvent, Location, Shipment, User,
+    AdminSecurityAudit, ArchiveShelf, Box, BoxPlacement, Branch, Card, CardPlacement, Courier, DomainEvent, Location, Shipment, User, UserPermission,
 )
 from medarchive.adapters.postgresql.repositories import UserRepository
 
@@ -344,6 +344,49 @@ class PostgreSQLAdminService:
         if before != after or password_hash is not None:
             await self._audit_admin_change("admin.user_updated", "user", user.id, actor_id, {"username": user.username, "before": before, "after": after, "password_changed": password_hash is not None})
         return user
+
+    async def list_user_permissions(self) -> dict[uuid.UUID, list[str]]:
+        rows = await self.session.execute(
+            select(UserPermission.user_id, UserPermission.permission_code)
+            .order_by(UserPermission.permission_code)
+        )
+        result = {}
+        for user_id, code in rows:
+            result.setdefault(user_id, []).append(code)
+        return result
+
+    async def set_card_correct(
+        self, user_id: uuid.UUID, *, enabled: bool, actor_id: uuid.UUID
+    ) -> bool:
+        if actor_id == user_id:
+            raise ValueError("Нельзя изменять собственные полномочия")
+        await self.session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
+        actor = await self.session.get(User, actor_id, with_for_update=True)
+        if actor is None or not actor.is_active or actor.role != "admin":
+            raise ValueError("Требуется действующий администратор")
+        user = await self.session.get(User, user_id, with_for_update=True)
+        if user is None:
+            raise LookupError("Пользователь не найден")
+        if not user.is_active or user.role not in VALID_ROLES:
+            raise ValueError("Полномочие доступно только активной учётной записи")
+        key = (user_id, "card_correct")
+        grant = await self.session.get(UserPermission, key)
+        if enabled == (grant is not None):
+            return enabled
+        if enabled:
+            self.session.add(UserPermission(
+                user_id=user_id, permission_code="card_correct", granted_by=actor_id,
+            ))
+        else:
+            await self.session.delete(grant)
+        self.session.add(AdminSecurityAudit(
+            event_type="admin.permission_granted" if enabled else "admin.permission_revoked",
+            actor_user_id=actor_id, target_user_id=user_id,
+            payload={"permission_code": "card_correct"},
+        ))
+        user.session_version += 1
+        await self.session.flush()
+        return enabled
 
     async def _ensure_another_active_admin(self, excluded_id: uuid.UUID) -> None:
         admins = await self.session.execute(

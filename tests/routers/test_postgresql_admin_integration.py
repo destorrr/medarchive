@@ -237,7 +237,10 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
                 employee = await session.get(User, user_id)
                 assert employee is not None and employee.is_active is True
 
-            # Restoring the account makes the same valid session usable again.
+            # Restoring the account requires a fresh login; old sessions stay revoked.
+            response = await client.get("/dashboard")
+            assert response.status_code == 401
+            client.cookies.set("session", get_auth().create_session_token(employee))
             response = await client.get("/dashboard")
             assert response.status_code == 200
 
