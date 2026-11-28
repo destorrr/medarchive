@@ -281,16 +281,22 @@ async def test_grouped_cutover_retires_legacy_parent_reservation(pg_session):
 async def test_coupled_migration_uses_alembic_connection_and_rolls_back(pg_session):
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
-    from medarchive.adapters.postgresql.target_grouped_cutover import (
-        install_grouped_request_constraints_sync,
-    )
+    from importlib.util import spec_from_file_location, module_from_spec
+    from pathlib import Path
 
+    candidate_path = Path(__file__).resolve().parents[2] / "migrations/candidates/0025_workflow_cutover.py"
+    spec = spec_from_file_location("candidate_workflow_cutover", candidate_path)
+    candidate = module_from_spec(spec)
+    spec.loader.exec_module(candidate)
+    assert candidate.down_revision == "0024_receipt_invalidation"
     c = await pg_session.connection()
 
     def migrate(connection):
         context = MigrationContext.configure(connection)
-        operations = Operations(context)
-        install_grouped_request_constraints_sync(operations.get_bind())
+        with Operations.context(context):
+            candidate.upgrade()
+            with pytest.raises(RuntimeError, match="pre-upgrade restore"):
+                candidate.downgrade()
 
     async with c.begin_nested() as rehearsal:
         await c.run_sync(migrate)
