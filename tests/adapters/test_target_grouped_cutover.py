@@ -198,3 +198,25 @@ async def test_grouped_cutover_catalog_rollback(pg_session):
         WHERE tgname IN ('trg_rehearsal_parent_guard','trg_rehearsal_effective_closure',
                          'trg_rehearsal_discrepancy_closure') AND NOT tgisinternal
     """)) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("route", ["branch_to_central", "central_to_branch", "unlinked_p09"])
+async def test_grouped_cutover_rejects_excluded_draft_route(pg_session, route):
+    c = await pg_session.connection()
+    await rehearse_grouped_request_constraints(c)
+    _, branch, archive, central, sender, archivist, requester, courier = await seed_locations(pg_session)
+    source, destination, actor = {
+        "branch_to_central": (branch, central, sender),
+        "central_to_branch": (central, branch, requester),
+        "unlinked_p09": (archive, central, archivist),
+    }[route]
+    with pytest.raises(DBAPIError) as error:
+        async with c.begin_nested():
+            await c.execute(text("""
+                INSERT INTO public.shipments(from_location_id,to_location_id,courier_id,issued_by)
+                VALUES (:source,:destination,:courier,:actor)
+            """), {"source":source.id,"destination":destination.id,
+                   "courier":courier.id,"actor":actor.id})
+    assert error.value.orig.sqlstate == "23514"
+    assert await c.scalar(text("SELECT count(*) FROM public.shipments")) == 0

@@ -147,3 +147,34 @@ async def rehearse_grouped_request_constraints(connection):
         definition = definition.replace(old,
             "(OLD.status = 'partially_received' AND NEW.status NOT IN ('partially_received','received')) OR " + old)
         await connection.execute(text(definition))
+
+        # Final route boundary: reject legacy incident state and excluded
+        # routes even for draft rows, before deferred manifest validation.
+        await connection.execute(text("""
+            CREATE FUNCTION public.medarchive_rehearsal_route_guard()
+            RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path=pg_catalog,pg_temp AS $body$
+            DECLARE source_kind text; destination_kind text;
+            BEGIN
+                SELECT kind INTO source_kind FROM public.locations WHERE id=NEW.from_location_id;
+                SELECT kind INTO destination_kind FROM public.locations WHERE id=NEW.to_location_id;
+                IF NOT coalesce(
+                    (source_kind IN ('branch','central_office') AND destination_kind='archive'
+                        AND NEW.request_id IS NULL)
+                    OR (source_kind='archive' AND destination_kind='central_office'
+                        AND NEW.request_id IS NOT NULL), false
+                ) OR NEW.status='exception' THEN
+                    RAISE EXCEPTION 'Unsupported target shipment route or state' USING ERRCODE='23514';
+                END IF;
+                RETURN NEW;
+            END
+            $body$
+        """))
+        await connection.execute(text("""
+            CREATE TRIGGER trg_rehearsal_route_guard
+            BEFORE INSERT OR UPDATE ON public.shipments
+            FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_route_guard()
+        """))
+        await connection.execute(text("""
+            REVOKE ALL ON FUNCTION public.medarchive_rehearsal_route_guard() FROM PUBLIC
+        """))
