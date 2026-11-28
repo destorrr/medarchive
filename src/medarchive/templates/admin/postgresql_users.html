@@ -52,7 +52,7 @@
                         <details><summary>Сбросить пароль</summary>
                         <form method="post" action="/admin/users/{{ u.id }}/reset-password">
                             <label>Ваш действующий пароль <input type="password" name="admin_password" autocomplete="current-password" required></label>
-                            <button type="submit" class="btn btn-secondary btn-sm">Сгенерировать временный пароль</button>
+                            <button type="submit" class="btn btn-secondary btn-sm" aria-label="Сгенерировать временный пароль для {{ u.username }}">Сгенерировать временный пароль</button>
                         </form></details>
                         {% set can_correct = 'card_correct' in permissions.get(u.id, []) %}
                         <form method="post" action="/admin/users/{{ u.id }}/permissions/card_correct">

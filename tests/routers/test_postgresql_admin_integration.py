@@ -3544,3 +3544,71 @@ async def test_i03_explicit_permissions_and_audit():
         await transaction.rollback()
         await connection.close()
         await database.close()
+
+
+@pytest.mark.asyncio
+async def test_i03_password_reset_and_required_change():
+    if not DATABASE_URL:
+        pytest.skip("MEDARCHIVE_DATABASE_URL is not configured")
+    from medarchive.adapters.postgresql.models import AdminSecurityAudit
+    from medarchive.dependencies import get_auth, get_pg_session
+
+    app = create_app(Config(database_url=DATABASE_URL, postgres_enabled=True,
+                            auth_backend="postgresql", secret_key="credential-test-secret"))
+    database = await get_pg_database()
+    connection = await database.engine.connect()
+    transaction = await connection.begin()
+    session = AsyncSession(bind=connection, expire_on_commit=False, join_transaction_mode="create_savepoint")
+
+    async def override_session():
+        yield session
+
+    app.dependency_overrides[get_pg_session] = override_session
+    try:
+        auth = get_auth()
+        suffix = uuid.uuid4().hex
+        actor = User(username="reset-admin-" + suffix, full_name="Admin", role="admin",
+                     password_hash=auth.hash_password("admin-password"), is_active=True)
+        target = User(username="reset-archive-" + suffix, full_name="Archive", role="archive",
+                      password_hash=auth.hash_password("old-password"), is_active=True)
+        session.add_all([actor, target])
+        await session.commit()
+        old_token = auth.create_session_token(target)
+        actor_token = auth.create_session_token(actor)
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            client.cookies.set("session", actor_token)
+            url = f"/api/admin/users/{target.id}/reset-password"
+            denied = await client.post(url, json={"admin_password": "wrong-password"})
+            assert denied.status_code == 403
+            assert not target.password_change_required
+            result = await client.post(url, json={"admin_password": "admin-password"})
+            assert result.status_code == 200, result.text
+            temporary = result.json()["temporary_password"]
+            assert result.headers["cache-control"] == "no-store"
+            assert auth.verify_password(temporary, target.password_hash)
+            assert target.password_change_required
+            assert target.session_version == 1
+            client.cookies.set("session", old_token)
+            assert (await client.get("/dashboard")).status_code == 401
+            client.cookies.set("session", auth.create_session_token(target))
+            assert (await client.get("/dashboard")).status_code == 403
+            assert (await client.get("/password/change")).status_code == 200
+            result = await client.post("/password/change", data={"new_password": "new-password"})
+            assert result.status_code == 303, result.text
+            assert not target.password_change_required
+            assert target.session_version == 2
+            assert auth.verify_password("new-password", target.password_hash)
+            events = (await session.scalars(select(AdminSecurityAudit).where(
+                AdminSecurityAudit.target_user_id == target.id
+            ).order_by(AdminSecurityAudit.id))).all()
+            assert [event.event_type for event in events] == [
+                "admin.credential_reset", "authn.password_changed",
+            ]
+            assert [event.payload for event in events] == [{"method": "temporary_password"}, {}]
+    finally:
+        app.dependency_overrides.clear()
+        await session.close()
+        await transaction.rollback()
+        await connection.close()
+        await database.close()
