@@ -124,6 +124,19 @@ async def inspect_cutover_review(connection: AsyncConnection) -> CutoverReview:
 
     inventory = await inspect_reconciliation(connection)
     plan = await plan_pending_request_mappings(connection)
+    return _build_cutover_review(inventory, plan)
+
+
+def inspect_cutover_review_sync(connection) -> CutoverReview:
+    """Use the identical E3 gate in a synchronous migration transaction."""
+    from medarchive.adapters.postgresql.request_reconciliation import (
+        plan_pending_request_mappings_sync,
+    )
+    inventory = ReconciliationInventory(**connection.execute(_INVENTORY).mappings().one())
+    return _build_cutover_review(inventory, plan_pending_request_mappings_sync(connection))
+
+
+def _build_cutover_review(inventory, plan) -> CutoverReview:
     blockers = [
         (name, getattr(inventory, name))
         for name in inventory.__dataclass_fields__

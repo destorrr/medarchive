@@ -99,7 +99,15 @@ async def plan_pending_request_mappings(connection: AsyncConnection) -> RequestM
     Existing items are never rewritten. Only exact deterministic pending rows
     with still-eligible parents count as matching. No writes.
     """
-    rows = (await connection.execute(_QUERY)).mappings()
+    return _build_pending_request_mapping_plan((await connection.execute(_QUERY)).mappings())
+
+
+def plan_pending_request_mappings_sync(connection) -> RequestMappingPlan:
+    """Synchronous migration entry point, same read-only plan."""
+    return _build_pending_request_mapping_plan(connection.execute(_QUERY).mappings())
+
+
+def _build_pending_request_mapping_plan(rows) -> RequestMappingPlan:
     candidates = []
     review_by_status: dict[str, int] = {}
     review_count = existing_item_count = matching_item_count = conflicting_item_count = 0

@@ -6,7 +6,7 @@ same maintenance transaction. No production entry point is provided here.
 from sqlalchemy import text
 
 
-async def install_transport_constraints(connection):
+def install_transport_constraints_sync(connection):
     """Replace pointer checks and status constraints in one transaction.
 
     The caller owns the transaction and must complete the parent and
@@ -14,14 +14,14 @@ async def install_transport_constraints(connection):
     """
     if not connection.in_transaction():
         raise RuntimeError("Transport switch requires an enclosing transaction")
-    async with connection.begin_nested():
-        await connection.execute(text("""
+    with connection.begin_nested():
+        connection.execute(text("""
             LOCK TABLE public.archive_requests, public.archive_request_items,
                 public.box_card_memberships, public.box_cycles, public.boxes,
                 public.cards, public.shipment_boxes, public.shipment_cards,
                 public.shipments IN ACCESS EXCLUSIVE MODE
         """))
-        await connection.execute(text("""
+        connection.execute(text("""
             ALTER TABLE public.shipments
                 DROP CONSTRAINT shipments_status_check,
                 DROP CONSTRAINT ck_shipment_handover_time,
@@ -36,15 +36,15 @@ async def install_transport_constraints(connection):
                         AND handed_over_at IS NOT NULL)
                 )
         """))
-        await connection.execute(text("""
+        connection.execute(text("""
             ALTER TABLE public.cards DROP CONSTRAINT fk_card_shipment_manifest
         """))
         for table in ("cards", "boxes"):
             for suffix in ("previous_shipment_pointer", "current_shipment_status"):
-                await connection.execute(text(
+                connection.execute(text(
                     f"DROP TRIGGER trg_{table}_{suffix} ON public.{table}"
                 ))
-            await connection.execute(text(f"""
+            connection.execute(text(f"""
                 CREATE CONSTRAINT TRIGGER trg_{table}_target_transport_pointer
                 AFTER UPDATE ON public.{table}
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
@@ -52,7 +52,7 @@ async def install_transport_constraints(connection):
             """))
         # Existing pointers must satisfy the replacement before leaving
         # the savepoint; no implicit repair or inferred receipt.
-        await connection.execute(text("""
+        connection.execute(text("""
             DO $guard$
             BEGIN
                 IF EXISTS (
@@ -72,3 +72,8 @@ async def install_transport_constraints(connection):
             END
             $guard$
         """))
+
+
+async def install_transport_constraints(connection):
+    """Async entry point sharing the synchronous migration DDL."""
+    await connection.run_sync(install_transport_constraints_sync)

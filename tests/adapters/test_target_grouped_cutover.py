@@ -275,3 +275,34 @@ async def test_grouped_cutover_retires_legacy_parent_reservation(pg_session):
     assert await c.scalar(text("""
         SELECT to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
     """))
+
+
+@pytest.mark.asyncio
+async def test_coupled_migration_uses_alembic_connection_and_rolls_back(pg_session):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from medarchive.adapters.postgresql.target_grouped_cutover import (
+        install_grouped_request_constraints_sync,
+    )
+
+    c = await pg_session.connection()
+
+    def migrate(connection):
+        context = MigrationContext.configure(connection)
+        operations = Operations(context)
+        install_grouped_request_constraints_sync(operations.get_bind())
+
+    async with c.begin_nested() as rehearsal:
+        await c.run_sync(migrate)
+        assert await c.scalar(text("""
+            SELECT count(*) FROM pg_trigger
+            WHERE tgname IN ('trg_rehearsal_parent_guard','trg_rehearsal_effective_closure',
+                             'trg_rehearsal_route_guard') AND NOT tgisinternal
+        """)) == 3
+        assert await c.scalar(text("""
+            SELECT to_regclass('public.uq_card_one_active_archive_request') IS NULL
+        """))
+        await rehearsal.rollback()
+    assert await c.scalar(text("""
+        SELECT to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
+    """))

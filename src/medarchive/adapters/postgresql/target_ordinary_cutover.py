@@ -6,29 +6,29 @@ prerequisites for production activation.
 """
 from sqlalchemy import text
 
-from medarchive.adapters.postgresql.target_transport_cutover import install_transport_constraints
+from medarchive.adapters.postgresql.target_transport_cutover import install_transport_constraints_sync
 
 
-async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=False):
+def install_ordinary_manifest_constraints_sync(connection, *, include_p09=False):
     if not connection.in_transaction():
         raise RuntimeError("Rehearsal requires an enclosing transaction")
-    async with connection.begin_nested():
-        await connection.execute(text("""
+    with connection.begin_nested():
+        connection.execute(text("""
             LOCK TABLE public.shipments, public.shipment_boxes,
                 public.shipment_cards, public.shipment_discrepancies, public.cards, public.boxes,
                 public.box_card_memberships, public.box_cycles,
                 public.archive_requests, public.archive_request_items
             IN ACCESS EXCLUSIVE MODE
         """))
-        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM public.shipments)")):
+        if connection.scalar(text("SELECT EXISTS (SELECT 1 FROM public.shipments)")):
             raise RuntimeError("Ordinary manifest rehearsal requires empty shipment history")
-        await install_transport_constraints(connection)
+        install_transport_constraints_sync(connection)
         # Replace both legacy whole-shipment validators together.
         for table in ("shipments", "shipment_boxes", "shipment_cards", "cards", "boxes"):
             suffix = "shipment_consistency" if table in ("cards", "boxes") else "consistency"
-            await connection.execute(text(f"DROP TRIGGER trg_{table}_{suffix} ON public.{table}"))
-            await connection.execute(text(f"DROP TRIGGER trg_{table}_received_manifest ON public.{table}"))
-        await connection.execute(text("""
+            connection.execute(text(f"DROP TRIGGER trg_{table}_{suffix} ON public.{table}"))
+            connection.execute(text(f"DROP TRIGGER trg_{table}_received_manifest ON public.{table}"))
+        connection.execute(text("""
             CREATE FUNCTION public.medarchive_rehearsal_manifest_mutation()
             RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path = pg_catalog, pg_temp AS $body$
@@ -58,7 +58,7 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
             $body$
         """))
         p09_enabled = "true" if include_p09 else "false"
-        await connection.execute(text(f"""
+        connection.execute(text(f"""
             CREATE FUNCTION public.medarchive_rehearsal_validate_ordinary()
             RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path = pg_catalog, pg_temp AS $body$
@@ -115,8 +115,8 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
             $body$
         """))
         for table in ("shipment_boxes", "shipment_cards"):
-            await connection.execute(text(f"DROP TRIGGER trg_{table}_draft_only ON public.{table}"))
-            await connection.execute(text(f"""
+            connection.execute(text(f"DROP TRIGGER trg_{table}_draft_only ON public.{table}"))
+            connection.execute(text(f"""
                 CREATE TRIGGER trg_{table}_rehearsal_mutation
                 BEFORE INSERT OR UPDATE OR DELETE ON public.{table}
                 FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_manifest_mutation()
@@ -124,7 +124,7 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
         for table in ("shipments", "shipment_boxes", "shipment_cards", "cards", "boxes"):
             events = ("INSERT OR UPDATE OR DELETE" if table in ("shipment_boxes", "shipment_cards")
                       else "INSERT OR UPDATE" if table == "shipments" else "UPDATE")
-            await connection.execute(text(f"""
+            connection.execute(text(f"""
                 CREATE CONSTRAINT TRIGGER trg_{table}_rehearsal_manifest
                 AFTER {events} ON public.{table}
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
@@ -134,7 +134,7 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
         # comes from the explicit invalidation evidence and a subsequent
         # independently recorded receipt. This is a rehearsal read boundary,
         # not a protected command or a permission to move a box.
-        await connection.execute(text("""
+        connection.execute(text("""
             CREATE FUNCTION public.medarchive_rehearsal_effective_box_receipt(
                 p_shipment uuid, p_box uuid
             ) RETURNS timestamptz LANGUAGE plpgsql STABLE SECURITY INVOKER
@@ -174,10 +174,10 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
             END
             $body$
         """))
-        await connection.execute(text("""
+        connection.execute(text("""
             REVOKE ALL ON FUNCTION public.medarchive_rehearsal_effective_box_receipt(uuid,uuid) FROM PUBLIC
         """))
-        await connection.execute(text("""
+        connection.execute(text("""
             CREATE FUNCTION public.medarchive_rehearsal_effective_closure()
             RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path=pg_catalog,pg_temp AS $body$
@@ -193,17 +193,17 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
             END
             $body$
         """))
-        await connection.execute(text("""
+        connection.execute(text("""
             CREATE TRIGGER trg_rehearsal_effective_closure
             BEFORE UPDATE ON public.shipments
             FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_effective_closure()
         """))
-        await connection.execute(text("""
+        connection.execute(text("""
             REVOKE ALL ON FUNCTION public.medarchive_rehearsal_effective_closure() FROM PUBLIC
         """))
         # A later receipt resolves a missing-box fact without rewriting it.
         # Extra-box resolution remains outside this rehearsal.
-        await connection.execute(text("""
+        connection.execute(text("""
             CREATE FUNCTION public.medarchive_rehearsal_discrepancy()
             RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path=pg_catalog,pg_temp AS $body$
@@ -246,12 +246,12 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
             END
             $body$
         """))
-        await connection.execute(text("""
+        connection.execute(text("""
             CREATE TRIGGER trg_rehearsal_discrepancy
             BEFORE INSERT OR UPDATE OR DELETE ON public.shipment_discrepancies
             FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_discrepancy()
         """))
-        await connection.execute(text("""
+        connection.execute(text("""
             CREATE FUNCTION public.medarchive_rehearsal_discrepancy_closure()
             RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path=pg_catalog,pg_temp AS $body$
@@ -274,12 +274,19 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
             END
             $body$
         """))
-        await connection.execute(text("""
+        connection.execute(text("""
             CREATE TRIGGER trg_rehearsal_discrepancy_closure
             BEFORE UPDATE ON public.shipments
             FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_discrepancy_closure()
         """))
         for name in ("medarchive_rehearsal_discrepancy","medarchive_rehearsal_discrepancy_closure"):
-            await connection.execute(text(f"REVOKE ALL ON FUNCTION public.{name}() FROM PUBLIC"))
+            connection.execute(text(f"REVOKE ALL ON FUNCTION public.{name}() FROM PUBLIC"))
         for name in ("medarchive_rehearsal_manifest_mutation", "medarchive_rehearsal_validate_ordinary"):
-            await connection.execute(text(f"REVOKE ALL ON FUNCTION public.{name}() FROM PUBLIC"))
+            connection.execute(text(f"REVOKE ALL ON FUNCTION public.{name}() FROM PUBLIC"))
+
+
+async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=False):
+    """Async rehearsal and migration use the same DDL implementation."""
+    await connection.run_sync(
+        install_ordinary_manifest_constraints_sync, include_p09=include_p09
+    )
