@@ -164,15 +164,7 @@ class PostgreSQLAdminService:
         courier = await self.session.get(Courier, courier_id, with_for_update=True)
         if courier is None:
             raise LookupError("Курьер не найден")
-        if not active:
-            active_shipments = await self.session.scalar(
-                select(func.count()).select_from(Shipment).where(
-                    Shipment.courier_id == courier.id,
-                    Shipment.status.in_(("draft", "in_transit", "exception")),
-                )
-            )
-            if active_shipments:
-                raise ValueError("Нельзя отключить курьера с активными отправлениями")
+        # Existing assignments remain valid; only new assignments require an active courier.
         previous_active = courier.is_active
         courier.is_active = active
         await self.session.flush()

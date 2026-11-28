@@ -360,7 +360,7 @@ def _assert_admin_filters_and_forms(page, path):
     expected = {
         "/admin/users": ("#new-username", "#new-full-name", "#new-password", "#new-role"),
         "/admin/branches": ("#branch-code", "#branch-name"),
-        "/admin/couriers": ("#courier-full-name", "#courier-phone"),
+        "/admin/couriers": ("#courier-full-name",),
         "/admin/sections": ("#shelf-section-name", "#shelf-name"),
         "/admin/audit": ("#event_type", "#aggregate_type", "#actor_id", "#date_from", "#date_to"),
     }
@@ -369,6 +369,8 @@ def _assert_admin_filters_and_forms(page, path):
     for selector in expected[path]:
         assert page.locator(selector).count() == 1, (path, selector)
         assert page.locator(selector).is_visible(), (path, selector)
+    if path == "/admin/couriers":
+        assert page.locator("#courier-phone").count() == 0
     form = page.locator("form").filter(has=page.locator(expected[path][0]))
     assert form.count() == 1, (path, "expected form is missing")
     assert form.locator("button[type=submit]").count() >= 1, path

@@ -467,7 +467,7 @@ async def test_concurrent_admin_demotion_keeps_one_active_admin():
 
 
 @pytest.mark.asyncio
-async def test_courier_with_draft_shipment_cannot_be_deactivated():
+async def test_deactivated_courier_can_finish_existing_shipment():
     if not DATABASE_URL:
         pytest.skip("MEDARCHIVE_DATABASE_URL is not configured")
 
@@ -549,9 +549,15 @@ async def test_courier_with_draft_shipment_cannot_be_deactivated():
             await workflow.add_standalone_card(
                 shipment_id=shipment.id, card_id=card.id, actor_id=actor.id
             )
-            with pytest.raises(ValueError, match="активными отправлениями"):
-                await PostgreSQLAdminService(session).set_courier_active(
-                    courier.id, False
+            await PostgreSQLAdminService(session).set_courier_active(
+                courier.id, False
+            )
+            assert courier.is_active is False
+
+            with pytest.raises(ValueError, match="Курьер не найден или неактивен"):
+                await workflow.create_draft(
+                    from_location_id=source.id, to_location_id=target.id,
+                    courier_id=courier.id, issued_by=actor.id,
                 )
 
             shipment = await session.scalar(
@@ -559,21 +565,21 @@ async def test_courier_with_draft_shipment_cannot_be_deactivated():
             )
             assert shipment is not None
             await workflow.hand_over(shipment_id=shipment.id, actor_id=actor.id)
-            with pytest.raises(ValueError, match="активными отправлениями"):
-                await PostgreSQLAdminService(session).set_courier_active(
-                    courier.id, False
-                )
-            assert courier.is_active is True
+            await PostgreSQLAdminService(session).set_courier_active(
+                courier.id, False
+            )
+            assert courier.is_active is False
+            assert courier.is_active is False
 
             await workflow.register_exception(
                 shipment_id=shipment.id,
                 actor_id=actor.id,
                 note="Тестовый инцидент: отправление ещё не принято",
             )
-            with pytest.raises(ValueError, match="активными отправлениями"):
-                await PostgreSQLAdminService(session).set_courier_active(
-                    courier.id, False
-                )
+            await PostgreSQLAdminService(session).set_courier_active(
+                courier.id, False
+            )
+            assert courier.is_active is False
 
             received = await workflow.resolve_exception(
                 shipment_id=shipment.id,
@@ -2789,7 +2795,7 @@ async def test_admin_html_user_edit_rejects_invalid_role_branch_combinations():
 
 
 @pytest.mark.asyncio
-async def test_admin_html_courier_deactivation_is_blocked_by_draft_shipment():
+async def test_admin_html_courier_deactivation_preserves_draft_shipment():
     if not DATABASE_URL:
         pytest.skip("MEDARCHIVE_DATABASE_URL is not configured")
 
@@ -2886,11 +2892,11 @@ async def test_admin_html_courier_deactivation_is_blocked_by_draft_shipment():
                 data={"is_active": "false"},
                 follow_redirects=False,
             )
-            assert response.status_code == 409, response.text
+            assert response.status_code == 303, response.text
 
         persisted_courier = await session.get(Courier, courier_id)
         persisted_shipment = await session.get(Shipment, shipment_id)
-        assert persisted_courier is not None and persisted_courier.is_active is True
+        assert persisted_courier is not None and persisted_courier.is_active is False
         assert persisted_shipment is not None and persisted_shipment.status == "draft"
     finally:
         app.dependency_overrides.clear()
