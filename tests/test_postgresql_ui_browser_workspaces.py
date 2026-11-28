@@ -15,7 +15,7 @@ import uuid
 
 import pytest
 from playwright.sync_api import sync_playwright
-from sqlalchemy import delete
+from sqlalchemy import update
 
 from medarchive.adapters.postgresql.models import Branch, Location, User
 from medarchive.config import Config
@@ -65,10 +65,11 @@ async def postgres_browser_server():
         ("browser-central", "central_office", None),
         ("browser-viewer", "viewer", None),
     ]
+    suffix = uuid.uuid4().hex[:12]
     users = [
         User(
             id=uuid.uuid4(),
-            username=username,
+            username=f"{username}-{suffix}",
             password_hash=auth.hash_password(PASSWORD),
             full_name=f"Browser {role}",
             role=role,
@@ -117,7 +118,7 @@ async def postgres_browser_server():
                 time.sleep(0.2)
         else:
             raise RuntimeError("PostgreSQL browser app did not start in 30 seconds")
-        yield base_url
+        yield base_url, suffix
     finally:
         process.terminate()
         try:
@@ -126,9 +127,11 @@ async def postgres_browser_server():
             process.kill()
             process.wait(timeout=5)
         async with database.session_factory() as session:
-            await session.execute(delete(User).where(User.id.in_([u.id for u in users])))
-            await session.execute(delete(Location).where(Location.id == branch_location.id))
-            await session.execute(delete(Branch).where(Branch.id == branch_id))
+            # Successful browser logins now have immutable audit references.
+            # Preserve synthetic identities; disable them and their test branch.
+            await session.execute(update(User).where(User.id.in_([u.id for u in users])).values(is_active=False))
+            await session.execute(update(Location).where(Location.id == branch_location.id).values(is_active=False))
+            await session.execute(update(Branch).where(Branch.id == branch_id).values(is_active=False))
             await session.commit()
 
 
@@ -416,6 +419,7 @@ def _assert_status_contrast(page, path):
 def test_postgresql_role_workspaces_render_responsively_in_chromium(
     postgres_browser_server, postgres_chromium
 ):
+    base_url, suffix = postgres_browser_server
     workspaces = {
         "browser-branch": (
             "/dashboard", "/search", "/history", "/shipments",
@@ -441,9 +445,9 @@ def test_postgresql_role_workspaces_render_responsively_in_chromium(
         page = context.new_page()
         page_errors = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
-        _login(page, postgres_browser_server, username)
+        _login(page, base_url, f"{username}-{suffix}")
         for path in paths:
-            _assert_page_responsive_and_labeled(page, postgres_browser_server, path)
+            _assert_page_responsive_and_labeled(page, base_url, path)
             if path.startswith("/admin/"):
                 _assert_mobile_tables_are_scrollable_and_keyboard_reachable(page, path)
                 _assert_admin_filters_and_forms(page, path)
