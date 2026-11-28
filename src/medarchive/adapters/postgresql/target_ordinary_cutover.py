@@ -15,7 +15,7 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
     async with connection.begin_nested():
         await connection.execute(text("""
             LOCK TABLE public.shipments, public.shipment_boxes,
-                public.shipment_cards, public.cards, public.boxes,
+                public.shipment_cards, public.shipment_discrepancies, public.cards, public.boxes,
                 public.box_card_memberships, public.box_cycles,
                 public.archive_requests, public.archive_request_items
             IN ACCESS EXCLUSIVE MODE
@@ -130,5 +130,76 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
                 EXECUTE FUNCTION public.medarchive_rehearsal_validate_ordinary()
             """))
+        # No approved discrepancy resolution projection exists yet. Until
+        # one is installed, every recorded discrepancy is unresolved.
+        await connection.execute(text("""
+            CREATE FUNCTION public.medarchive_rehearsal_discrepancy()
+            RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path=pg_catalog,pg_temp AS $body$
+            DECLARE s record;
+            BEGIN
+                IF TG_OP <> 'INSERT' THEN
+                    RAISE EXCEPTION 'Original discrepancy is immutable' USING ERRCODE='23514';
+                END IF;
+                SELECT sh.*,src.kind AS source_kind,dst.kind AS target_kind INTO s
+                FROM public.shipments sh
+                JOIN public.locations src ON src.id=sh.from_location_id
+                JOIN public.locations dst ON dst.id=sh.to_location_id
+                WHERE sh.id=NEW.shipment_id FOR UPDATE OF sh;
+                IF NOT FOUND OR s.source_kind NOT IN ('branch','central_office')
+                   OR s.target_kind <> 'archive' OR s.status NOT IN ('in_transit','exception')
+                   OR s.handed_over_at IS NULL THEN
+                    RAISE EXCEPTION 'Discrepancy requires an outstanding ordinary shipment'
+                        USING ERRCODE='23514';
+                END IF;
+                IF NEW.kind='missing_box' THEN
+                    IF NEW.expected_box_id IS NULL OR NEW.observed_box_id IS NOT NULL
+                       OR NOT EXISTS (
+                           SELECT 1 FROM public.shipment_boxes
+                           WHERE shipment_id=s.id AND box_id=NEW.expected_box_id
+                             AND received_at IS NULL
+                       ) THEN
+                        RAISE EXCEPTION 'Missing box must be an outstanding manifest box'
+                            USING ERRCODE='23514';
+                    END IF;
+                ELSIF NEW.kind='extra_box' THEN
+                    IF NEW.expected_box_id IS NOT NULL OR EXISTS (
+                        SELECT 1 FROM public.shipment_boxes
+                        WHERE shipment_id=s.id AND box_id=NEW.observed_box_id
+                    ) THEN
+                        RAISE EXCEPTION 'Extra box cannot be an expected manifest box'
+                            USING ERRCODE='23514';
+                    END IF;
+                END IF;
+                RETURN NEW;
+            END
+            $body$
+        """))
+        await connection.execute(text("""
+            CREATE TRIGGER trg_rehearsal_discrepancy
+            BEFORE INSERT OR UPDATE OR DELETE ON public.shipment_discrepancies
+            FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_discrepancy()
+        """))
+        await connection.execute(text("""
+            CREATE FUNCTION public.medarchive_rehearsal_discrepancy_closure()
+            RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+            SET search_path=pg_catalog,pg_temp AS $body$
+            BEGIN
+                IF NEW.status='received' AND EXISTS (
+                    SELECT 1 FROM public.shipment_discrepancies WHERE shipment_id=NEW.id
+                ) THEN
+                    RAISE EXCEPTION 'Shipment has unresolved discrepancies' USING ERRCODE='23514';
+                END IF;
+                RETURN NEW;
+            END
+            $body$
+        """))
+        await connection.execute(text("""
+            CREATE TRIGGER trg_rehearsal_discrepancy_closure
+            BEFORE UPDATE ON public.shipments
+            FOR EACH ROW EXECUTE FUNCTION public.medarchive_rehearsal_discrepancy_closure()
+        """))
+        for name in ("medarchive_rehearsal_discrepancy","medarchive_rehearsal_discrepancy_closure"):
+            await connection.execute(text(f"REVOKE ALL ON FUNCTION public.{name}() FROM PUBLIC"))
         for name in ("medarchive_rehearsal_manifest_mutation", "medarchive_rehearsal_validate_ordinary"):
             await connection.execute(text(f"REVOKE ALL ON FUNCTION public.{name}() FROM PUBLIC"))

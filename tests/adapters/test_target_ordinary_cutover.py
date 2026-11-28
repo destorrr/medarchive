@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from medarchive.adapters.postgresql.models import Card
 from medarchive.adapters.postgresql.target_ordinary_cutover import rehearse_ordinary_manifest_constraints
@@ -12,7 +13,8 @@ from tests.adapters.test_postgresql_shipment_workflow import pg_session, seed_lo
 
 
 @pytest.mark.asyncio
-async def test_ordinary_individual_receipt_rehearsal(pg_session):
+@pytest.mark.parametrize("discrepancy", [None, "missing_box", "extra_box"])
+async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
     c = await pg_session.connection()
     await rehearse_ordinary_manifest_constraints(c)
     branch, origin, archive, _, sender, archivist, _, courier = await seed_locations(pg_session)
@@ -43,6 +45,33 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session):
                             {**p, "id": obj.id})
     await c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
     await c.execute(text("SET CONSTRAINTS ALL DEFERRED"))
+    if discrepancy:
+        before = (await c.execute(text("""
+            SELECT box_id,received_at FROM public.shipment_boxes WHERE shipment_id=:sid ORDER BY box_id
+        """),p)).all()
+        # An expected box cannot be recorded as extra, and a missing box
+        # needs an identity in the outstanding manifest.
+        with pytest.raises(DBAPIError) as error:
+            async with c.begin_nested():
+                await c.execute(text("""
+                    INSERT INTO public.shipment_discrepancies
+                        (shipment_id,kind,recorded_by,observed_box_id)
+                    VALUES (:sid,'extra_box',:actor,:box)
+                """),{**p,"box":boxes[0].id})
+        assert error.value.orig.sqlstate == "23514"
+        await c.execute(text("""
+            INSERT INTO public.shipment_discrepancies
+                (shipment_id,kind,recorded_by,expected_box_id)
+            VALUES (:sid,:kind,:actor,:expected)
+        """),{**p,"kind":discrepancy,"expected":boxes[0].id if discrepancy=="missing_box" else None})
+        assert before == (await c.execute(text("""
+            SELECT box_id,received_at FROM public.shipment_boxes WHERE shipment_id=:sid ORDER BY box_id
+        """),p)).all()
+        assert await c.scalar(text("SELECT count(*) FROM public.boxes WHERE current_shipment_id=:sid"),p)==2
+        with pytest.raises(DBAPIError) as error:
+            async with c.begin_nested():
+                await c.execute(text("DELETE FROM public.shipment_discrepancies WHERE shipment_id=:sid"),p)
+        assert error.value.orig.sqlstate == "23514"
     for index, (box, card) in enumerate(zip(boxes, cards)):
         await c.execute(text("""
             UPDATE public.shipment_boxes SET received_at=now(), received_by=:actor
@@ -52,10 +81,19 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session):
             await c.execute(text(f"UPDATE public.{table} SET current_location_id=:destination, current_shipment_id=NULL WHERE id=:id"),
                             {**p, "id": obj.id})
         if index == 1:
-            await c.execute(text("""
+            close = text("""
                 UPDATE public.shipments SET status='received',received_at=now(),received_by=:actor
                 WHERE id=:sid
-            """), p)
+            """)
+            if discrepancy:
+                with pytest.raises(DBAPIError) as error:
+                    async with c.begin_nested():
+                        await c.execute(close,p)
+                assert error.value.orig.sqlstate == "23514"
+                assert "unresolved discrepancies" in str(error.value.orig)
+                assert await c.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),p)=="in_transit"
+            else:
+                await c.execute(close,p)
         await c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
         assert await c.scalar(text("SELECT count(*) FROM public.boxes WHERE current_shipment_id=:sid"), p) == 1-index
         assert await c.scalar(text("SELECT count(*) FROM public.cards WHERE current_shipment_id=:sid"), p) == 1-index
