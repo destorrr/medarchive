@@ -106,7 +106,7 @@ async def _transfer_context(
             boxes = list((await session.scalars(select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id).where(
                 ShipmentBox.shipment_id == shipment.id
             ).order_by(Box.box_number))).all())
-            drafts.append({"id": shipment.id, "number": shipment.shipment_number, "courier": courier.full_name, "boxes": boxes})
+            drafts.append({"id": shipment.id, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes})
 
     initials = "".join(part[0] for part in (user.full_name or "").split()[:2]).upper()
     if not initials:
@@ -248,3 +248,33 @@ async def finish_draft(
             request=request, name="postgresql_transfer.html", context=context, status_code=422
         )
     return RedirectResponse(url=f"/transfer?message={quote(message, safe='')}", status_code=303)
+
+
+@router.post("/transfer/draft/{shipment_id}/edit")
+async def edit_draft(
+    request: Request,
+    shipment_id: uuid.UUID,
+    box_id: list[uuid.UUID] = Form(...),
+    courier_id: uuid.UUID = Form(...),
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        await PostgreSQLShipmentWorkflow(session).edit_box_draft(
+            shipment_id=shipment_id, actor_id=user.id,
+            box_ids=box_id, courier_id=courier_id,
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        context = await _transfer_context(
+            request, user, session,
+            error=str(exc) if isinstance(exc, ValueError) else "Конфликт данных.",
+        )
+        return request.app.state.templates.TemplateResponse(
+            request=request, name="postgresql_transfer.html", context=context, status_code=422
+        )
+    return RedirectResponse(
+        url=f"/transfer?message={quote('Черновик обновлён.', safe='')}", status_code=303
+    )

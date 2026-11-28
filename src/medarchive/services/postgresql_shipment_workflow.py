@@ -316,6 +316,37 @@ class PostgreSQLShipmentWorkflow:
         })
         return shipment
 
+    async def edit_box_draft(
+        self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID,
+        box_ids: list[uuid.UUID], courier_id: uuid.UUID,
+    ) -> Shipment:
+        shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
+        source, target = await self._locations(shipment.from_location_id, shipment.to_location_id)
+        await self._authorize_location(actor, source)
+        if source.kind not in ("branch", "central_office") or target.kind != "archive":
+            raise ShipmentWorkflowError("Недопустимый маршрут коробочного отправления")
+        selected = set(box_ids)
+        if not selected:
+            raise ShipmentWorkflowError("Выберите хотя бы одну коробку")
+        if courier_id != shipment.courier_id:
+            courier = await self.session.scalar(select(Courier).where(
+                Courier.id == courier_id, Courier.is_active.is_(True)
+            ).with_for_update())
+            if courier is None:
+                raise ShipmentWorkflowError("Курьер не найден или неактивен")
+            shipment.courier_id = courier.id
+        rows = list((await self.session.scalars(select(ShipmentBox).where(
+            ShipmentBox.shipment_id == shipment.id
+        ))).all())
+        existing = {row.box_id for row in rows}
+        for row in rows:
+            if row.box_id not in selected:
+                await self.session.delete(row)
+        await self.session.flush()
+        for box_id in sorted(selected - existing):
+            await self.add_box(shipment_id=shipment.id, box_id=box_id, actor_id=actor.id)
+        return shipment
+
     async def cancel_draft(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
         await self._authorize_location(actor, await self._location(shipment.from_location_id))
@@ -543,7 +574,10 @@ class PostgreSQLShipmentWorkflow:
                     "shipment_id": str(shipment.id),
                 },
             )
+        courier = await self.session.get(Courier, shipment.courier_id)
         await self._event("shipment.handed_over", "shipment", shipment.id, actor.id, {
+            "courier_full_name": courier.full_name,
+            "courier_id": str(shipment.courier_id),
             "boxes": [str(box.id) for box in boxes],
             "boxed_cards": [str(card.id) for card, _ in boxed_cards],
             "standalone_cards": [str(row.card_id) for row in standalone_rows],

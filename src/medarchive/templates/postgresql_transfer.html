@@ -74,6 +74,28 @@
             <p>Курьер: {{ draft.courier }}</p>
             <p>Коробки: {% for box in draft.boxes %}{{ box.box_number }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
         </div>
+        <details>
+            <summary>Редактировать черновик</summary>
+            <form method="post" action="/transfer/draft/{{ draft.id }}/edit" class="operation-form">
+                <fieldset>
+                    <legend>Коробки отправления</legend>
+                    {% for box in draft.boxes %}
+                    <label><input type="checkbox" name="box_id" value="{{ box.id }}" checked> {{ box.box_number }}</label>
+                    {% endfor %}
+                    {% for box in ready_boxes %}
+                    <label><input type="checkbox" name="box_id" value="{{ box.id }}"> {{ box.box_number }}</label>
+                    {% endfor %}
+                </fieldset>
+                <label for="courier-{{ draft.id }}">Курьер</label>
+                <select id="courier-{{ draft.id }}" name="courier_id" required>
+                    <option value="{{ draft.courier_id }}" selected>{{ draft.courier }}</option>
+                    {% for courier in couriers if courier.id != draft.courier_id %}
+                    <option value="{{ courier.id }}">{{ courier.full_name }}</option>
+                    {% endfor %}
+                </select>
+                <button class="btn btn-secondary" type="submit">Сохранить изменения</button>
+            </form>
+        </details>
         <form method="post" action="/transfer/draft/{{ draft.id }}/handover">
             <button type="submit" class="btn btn-primary">Передать курьеру</button>
         </form>

@@ -213,6 +213,11 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             assert branch_shipment is not None
             assert branch_shipment.status == "draft"
             assert (await client.get("/transfer")).status_code == 200
+            edited = await client.post(
+                f"/transfer/draft/{branch_shipment.id}/edit",
+                data={"box_id": str(branch_box_id), "courier_id": str(courier.id)},
+            )
+            assert edited.status_code == 303
             handover = await client.post(f"/transfer/draft/{branch_shipment.id}/handover")
             assert handover.status_code == 303
             await session.refresh(branch_shipment)

@@ -39,7 +39,7 @@ async def _courier_names_at_assignment(session: AsyncSession, shipment_ids):
         select(DomainEvent.aggregate_id, DomainEvent.payload)
         .where(
             DomainEvent.aggregate_type == "shipment",
-            DomainEvent.event_type == "shipment.created",
+            DomainEvent.event_type.in_(("shipment.created", "shipment.handed_over")),
             DomainEvent.aggregate_id.in_(shipment_ids),
         )
         .order_by(DomainEvent.id)
@@ -47,7 +47,7 @@ async def _courier_names_at_assignment(session: AsyncSession, shipment_ids):
     names = {}
     for shipment_id, payload in rows:
         if payload.get("courier_full_name"):
-            names.setdefault(shipment_id, payload["courier_full_name"])
+            names[shipment_id] = payload["courier_full_name"]
     return names
 
 
@@ -162,7 +162,7 @@ async def shipment_list(
         items.append({
             "id": shipment.id, "number": shipment.shipment_number,
             "source": origin.name, "destination": target.name,
-            "courier": courier_names.get(shipment.id, courier.full_name), "status": shipment.status,
+            "courier": (courier.full_name if shipment.status == "draft" else courier_names.get(shipment.id, courier.full_name)), "status": shipment.status,
             "status_label": STATUS_LABELS[shipment.status],
             "created_at": shipment.created_at, "handed_over_at": shipment.handed_over_at,
             "received_at": shipment.received_at, "box_count": box_count or 0,
