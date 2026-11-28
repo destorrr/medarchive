@@ -130,8 +130,8 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
                 EXECUTE FUNCTION public.medarchive_rehearsal_validate_ordinary()
             """))
-        # No approved discrepancy resolution projection exists yet. Until
-        # one is installed, every recorded discrepancy is unresolved.
+        # A later receipt resolves a missing-box fact without rewriting it.
+        # Extra-box resolution remains outside this rehearsal.
         await connection.execute(text("""
             CREATE FUNCTION public.medarchive_rehearsal_discrepancy()
             RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
@@ -186,7 +186,16 @@ async def rehearse_ordinary_manifest_constraints(connection, *, include_p09=Fals
             SET search_path=pg_catalog,pg_temp AS $body$
             BEGIN
                 IF NEW.status='received' AND EXISTS (
-                    SELECT 1 FROM public.shipment_discrepancies WHERE shipment_id=NEW.id
+                    SELECT 1 FROM public.shipment_discrepancies d
+                    WHERE d.shipment_id=NEW.id AND (
+                        d.kind <> 'missing_box' OR NOT EXISTS (
+                            SELECT 1 FROM public.shipment_boxes sb
+                            WHERE sb.shipment_id=d.shipment_id
+                              AND sb.box_id=d.expected_box_id
+                              AND sb.received_at >= d.recorded_at
+                              AND sb.received_by IS NOT NULL
+                        )
+                    )
                 ) THEN
                     RAISE EXCEPTION 'Shipment has unresolved discrepancies' USING ERRCODE='23514';
                 END IF;

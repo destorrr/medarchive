@@ -63,7 +63,7 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
             INSERT INTO public.shipment_discrepancies
                 (shipment_id,kind,recorded_by,expected_box_id)
             VALUES (:sid,:kind,:actor,:expected)
-        """),{**p,"kind":discrepancy,"expected":boxes[0].id if discrepancy=="missing_box" else None})
+        """),{**p,"kind":discrepancy,"expected":boxes[1].id if discrepancy=="missing_box" else None})
         assert before == (await c.execute(text("""
             SELECT box_id,received_at FROM public.shipment_boxes WHERE shipment_id=:sid ORDER BY box_id
         """),p)).all()
@@ -72,9 +72,13 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
             async with c.begin_nested():
                 await c.execute(text("DELETE FROM public.shipment_discrepancies WHERE shipment_id=:sid"),p)
         assert error.value.orig.sqlstate == "23514"
+    history_query = text("""
+        SELECT * FROM public.shipment_discrepancies WHERE shipment_id=:sid ORDER BY id
+    """)
+    history = (await c.execute(history_query,p)).all()
     for index, (box, card) in enumerate(zip(boxes, cards)):
         await c.execute(text("""
-            UPDATE public.shipment_boxes SET received_at=now(), received_by=:actor
+            UPDATE public.shipment_boxes SET received_at=clock_timestamp(), received_by=:actor
             WHERE shipment_id=:sid AND box_id=:id
         """), {**p, "id": box.id})
         for table, obj in (("boxes", box), ("cards", card)):
@@ -85,7 +89,7 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
                 UPDATE public.shipments SET status='received',received_at=now(),received_by=:actor
                 WHERE id=:sid
             """)
-            if discrepancy:
+            if discrepancy == "extra_box":
                 with pytest.raises(DBAPIError) as error:
                     async with c.begin_nested():
                         await c.execute(close,p)
@@ -98,4 +102,17 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
         assert await c.scalar(text("SELECT count(*) FROM public.boxes WHERE current_shipment_id=:sid"), p) == 1-index
         assert await c.scalar(text("SELECT count(*) FROM public.cards WHERE current_shipment_id=:sid"), p) == 1-index
         await c.execute(text("SET CONSTRAINTS ALL DEFERRED"))
+        if index == 0 and discrepancy == "missing_box":
+            with pytest.raises(DBAPIError) as error:
+                async with c.begin_nested():
+                    await c.execute(text("""
+                        UPDATE public.shipments SET status='received',
+                            received_at=clock_timestamp(),received_by=:actor WHERE id=:sid
+                    """),p)
+            assert error.value.orig.sqlstate == "23514"
+            assert "unresolved discrepancies" in str(error.value.orig)
     assert await c.scalar(text("SELECT count(*) FROM public.shipment_cards WHERE shipment_id=:sid"), p) == 0
+    assert history == (await c.execute(history_query,p)).all()
+    assert await c.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),p) == (
+        "in_transit" if discrepancy == "extra_box" else "received"
+    )
