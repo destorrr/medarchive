@@ -308,6 +308,14 @@ class PostgreSQLAdminService:
         user = await self.session.get(User, user_id, with_for_update=True)
         if user is None:
             raise LookupError("Пользователь не найден")
+        if actor_id == user_id and (
+            full_name.strip() != user.full_name
+            or role != user.role
+            or branch_id != user.branch_id
+            or (is_active is not None and is_active != user.is_active)
+            or password_hash is not None
+        ):
+            raise ValueError("Администратор не может изменять собственную учётную запись через администрирование")
         before = {"full_name": user.full_name, "role": user.role, "branch_id": str(user.branch_id) if user.branch_id else None, "is_active": user.is_active}
         full_name = full_name.strip()
         self._validate_user_fields(user.username, full_name, role, branch_id)

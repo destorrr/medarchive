@@ -781,6 +781,8 @@ async def test_admin_html_courier_shelf_forms_and_validation_on_postgresql():
             yield session
 
     from medarchive.dependencies import get_pg_session
+    from medarchive.routers.postgresql_admin import admin_only as api_admin_only
+    app.dependency_overrides[api_admin_only] = admin_override
     app.dependency_overrides[admin_only] = admin_override
     app.dependency_overrides[get_pg_session] = session_override
 
