@@ -256,6 +256,29 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
 
             manual_box = await client.post("/packing/new-box")
             manual_box_id = parse_qs(urlparse(manual_box.headers["location"]).query)["box_id"][0]
+            for term in (standalone_qr["card_number"], "тестовый пациент", "+7 (999) 000-00-00"):
+                lookup = await client.post("/packing/lookup", data={
+                    "box_id": manual_box_id, "query": term,
+                })
+                assert lookup.status_code == 200
+                assert standalone_qr["card_number"] in lookup.text
+            standalone_id = standalone.id
+            added = await client.post("/packing/add-existing", data={
+                "box_id": manual_box_id, "card_id": str(standalone_id),
+            })
+            assert added.status_code == 303
+            assert await session.scalar(select(BoxCardMembership.id).where(
+                BoxCardMembership.card_id == standalone_id,
+                BoxCardMembership.removed_at.is_(None),
+            )) is not None
+            repeated = await client.post("/packing/add-existing", data={
+                "box_id": manual_box_id, "card_id": str(standalone_id),
+            })
+            assert repeated.status_code == 200
+            assert len((await session.scalars(select(BoxCardMembership).where(
+                BoxCardMembership.card_id == standalone_id
+            ))).all()) == 1
+
             manual = {"box_id": manual_box_id, "card_number": f"MAN-{uuid.uuid4().hex[:12]}",
                       "full_name": qr["full_name"], "birth_date": "1985-04-23"}
             review = await client.post("/packing/manual-card", data=manual)

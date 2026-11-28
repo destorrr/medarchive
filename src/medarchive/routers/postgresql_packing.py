@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select
+from sqlalchemy import select, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ from medarchive.adapters.postgresql.models import (
     Location,
     Shipment,
     ShipmentBox,
+    ShipmentCard,
     User,
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
@@ -119,10 +120,41 @@ async def _render_packing(
     session: AsyncSession,
     **kwargs,
 ):
+    query = (kwargs.pop('query', '') or '').strip()
     manual = kwargs.pop('manual', None)
     matches = kwargs.pop('matches', [])
     context = await _packing_context(request, user, session, **kwargs)
-    context.update(manual=manual, matches=matches)
+    lookup = []
+    if query and context["box"] is not None:
+        active_membership = select(BoxCardMembership.card_id).where(
+            BoxCardMembership.card_id == Card.id,
+            BoxCardMembership.removed_at.is_(None),
+        ).exists()
+        active_manifest = select(ShipmentCard.card_id).join(
+            Shipment, Shipment.id == ShipmentCard.shipment_id
+        ).where(
+            ShipmentCard.card_id == Card.id,
+            Shipment.status.in_(("draft", "in_transit")),
+        ).exists()
+        normalized = " ".join(query.lower().replace("ё", "е").split())
+        name = func.replace(func.lower(Card.full_name), "ё", "е")
+        conditions = [
+            name.contains(normalized, autoescape=True),
+            func.lower(Card.card_number).contains(query.lower(), autoescape=True),
+        ]
+        digits = "".join(c for c in query if c.isascii() and c.isdigit())
+        if digits and all(c.isdigit() or c in "+()- " for c in query):
+            conditions.append(func.regexp_replace(Card.phone, "[^0-9]", "", "g").contains(digits, autoescape=True))
+        lookup = list((await session.scalars(select(Card).where(
+            Card.current_location_id == context["location"].id,
+            Card.status == "active",
+            Card.custody_status == "available",
+            Card.current_shipment_id.is_(None),
+            ~active_membership,
+            ~active_manifest,
+            or_(*conditions),
+        ).order_by(Card.full_name, Card.card_number))).all())
+    context.update(manual=manual, matches=matches, lookup=lookup, query=query)
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_packing.html", context=context
     )
@@ -277,6 +309,46 @@ async def manual_card(
         )
     return RedirectResponse(
         url=f"/packing?box_id={box_id}&message={quote('Карта создана и добавлена в коробку.', safe='')}",
+        status_code=303,
+    )
+
+
+@router.post("/packing/lookup")
+async def packing_lookup(
+    request: Request,
+    box_id: uuid.UUID = Form(...),
+    query: str = Form(...),
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    return await _render_packing(request, user, session, box_id=box_id, query=query)
+
+
+@router.post("/packing/add-existing")
+async def add_existing_card(
+    request: Request,
+    box_id: uuid.UUID = Form(...),
+    card_id: uuid.UUID = Form(...),
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        context = await _packing_context(request, user, session, box_id=box_id)
+        if context["box"] is None:
+            raise ValueError("Коробка недоступна")
+        await PostgreSQLShipmentWorkflow(session).add_card_to_box(
+            box_id=box_id, card_id=card_id, actor_id=user.id
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await _render_packing(
+            request, user, session, box_id=box_id,
+            error=str(exc) if isinstance(exc, ValueError) else "Карта недоступна для добавления.",
+        )
+    return RedirectResponse(
+        url=f"/packing?box_id={box_id}&message={quote('Карта добавлена в коробку.', safe='')}",
         status_code=303,
     )
 

@@ -434,3 +434,5 @@ I03 core implementation checkpoint: 521510bd7b821cd201bcdec34618257e4fcd0772, Fo
 I04: c994e13 CI both green (Foundation 46164053741, Dedicated 46164053725). Add manual card registration inside branch packing, visible-name review and confirmation, unique number rejection, optional phone, atomic registration and membership via existing workflow. Integration regression added. Separate registration and search remain next. CI pending.
 
 I04: 5de4ae6 both CI green (Foundation 46164682822, Dedicated 46164682796). Add separate branch registration page and QR/manual submissions using existing intake service; no box membership, same duplicate review, branch access, dashboard and packing links. Extend HTTP integration regression. Next: packing lookup and add existing card; CI pending.
+
+I04: 35adce2 both CI green (Foundation 46165228014, Dedicated 46165227887). Add packing-context lookup by name, card number or phone, only available local unpacked cards, and add-existing action through existing shipment workflow. Extend integration regression for lookup and duplicate membership. General search remains separate and next. CI pending.

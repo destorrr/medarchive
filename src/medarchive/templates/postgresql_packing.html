@@ -59,6 +59,30 @@
             </div>
             <button class="btn btn-primary" type="submit">Добавить по QR</button>
         </form>
+        <form method="post" action="/packing/lookup" class="operation-form">
+            <input type="hidden" name="box_id" value="{{ box.id }}">
+            <label for="packing-query">Найти существующую карту</label>
+            <input id="packing-query" name="query" value="{{ query }}" placeholder="ФИО, номер карты или телефон" required>
+            <button class="btn btn-secondary" type="submit">Найти</button>
+        </form>
+        {% if query %}
+        {% if lookup %}
+        <ul>
+            {% for result in lookup %}
+            <li>
+                <strong>{{ result.full_name }}</strong> — {{ result.card_number }} — {{ result.date_of_birth }} — {{ result.phone or '—' }}
+                <form method="post" action="/packing/add-existing">
+                    <input type="hidden" name="box_id" value="{{ box.id }}">
+                    <input type="hidden" name="card_id" value="{{ result.id }}">
+                    <button class="btn btn-secondary" type="submit">Добавить в коробку</button>
+                </form>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p>Доступные для добавления карты не найдены. Можно зарегистрировать новую карту.</p>
+        {% endif %}
+        {% endif %}
         <details {% if manual %}open{% endif %}>
             <summary>Создать карту вручную</summary>
             <form method="post" action="/packing/manual-card" class="operation-form">
