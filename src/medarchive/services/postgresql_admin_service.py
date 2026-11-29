@@ -37,10 +37,15 @@ class PostgreSQLAdminService:
             "SELECT to_regprocedure('public.medarchive_directory(uuid,text,text,uuid,text,text,boolean)') IS NOT NULL"
         )):
             return None
-        row = (await self.session.execute(text(
-            "SELECT * FROM public.medarchive_directory(:actor,:kind,:action,:id,:first,:second,:active)"
-        ), {"actor": actor_id, "kind": kind, "action": action, "id": object_id,
-            "first": first, "second": second, "active": active})).one()
+        params = {"actor": actor_id, "kind": kind, "action": action, "id": object_id,
+            "first": first, "second": second, "active": active}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_directory_command(uuid,text,text,uuid,text,text,boolean,uuid,uuid)') IS NOT NULL")):
+            from types import SimpleNamespace
+            key = uuid.uuid4()
+            result = await self.session.scalar(text("SELECT public.medarchive_directory_command(:actor,:kind,:action,:id,:first,:second,:active,:key,:key)"), {**params, "key": key})
+            row = SimpleNamespace(result_code="ok" if result["result_code"] == "success" else result["result_code"], object_id=uuid.UUID(result["result_payload"]["object_id"]) if result["result_code"] == "success" else None)
+        else:
+            row = (await self.session.execute(text("SELECT * FROM public.medarchive_directory(:actor,:kind,:action,:id,:first,:second,:active)"), params)).one()
         if row.result_code == "missing":
             raise LookupError("Запись не найдена")
         if row.result_code == "location":
@@ -339,11 +344,16 @@ class PostgreSQLAdminService:
             "SELECT to_regprocedure('public.medarchive_user_admin(uuid,text,uuid,text,text,text,uuid,text,boolean,boolean)') IS NOT NULL"
         )):
             return None
-        row = (await self.session.execute(text(
-            "SELECT * FROM public.medarchive_user_admin(:actor,:action,:target,:username,:name,:role,:branch,:hash,:active,:confirmed)"
-        ), {"actor": actor_id, "action": action, "target": user_id, "username": username,
+        params = {"actor": actor_id, "action": action, "target": user_id, "username": username,
             "name": full_name, "role": role, "branch": branch_id, "hash": password_hash,
-            "active": is_active, "confirmed": admin_confirmed})).one()
+            "active": is_active, "confirmed": admin_confirmed}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_user_admin_command(uuid,text,uuid,text,text,text,uuid,text,boolean,boolean,uuid,uuid)') IS NOT NULL")):
+            from types import SimpleNamespace
+            key = uuid.uuid4()
+            result = await self.session.scalar(text("SELECT public.medarchive_user_admin_command(:actor,:action,:target,:username,:name,:role,:branch,:hash,:active,:confirmed,:key,:key)"), {**params, "key": key})
+            row = SimpleNamespace(result_code="ok" if result["result_code"] == "success" else result["result_code"], user_id=uuid.UUID(result["result_payload"]["user_id"]) if result["result_code"] == "success" else None)
+        else:
+            row = (await self.session.execute(text("SELECT * FROM public.medarchive_user_admin(:actor,:action,:target,:username,:name,:role,:branch,:hash,:active,:confirmed)"), params)).one()
         if row.result_code == "missing":
             raise LookupError("Пользователь не найден")
         if row.result_code != "ok":
@@ -469,9 +479,13 @@ class PostgreSQLAdminService:
         if await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_set_permission(uuid,uuid,text,boolean)') IS NOT NULL"
         )):
-            result = await self.session.scalar(text(
-                "SELECT public.medarchive_set_permission(:actor,:target,:code,:enabled)"
-            ), {"actor": actor_id, "target": user_id, "code": code, "enabled": enabled})
+            params = {"actor": actor_id, "target": user_id, "code": code, "enabled": enabled}
+            if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_set_permission_command(uuid,uuid,text,boolean,uuid,uuid)') IS NOT NULL")):
+                key = uuid.uuid4()
+                envelope = await self.session.scalar(text("SELECT public.medarchive_set_permission_command(:actor,:target,:code,:enabled,:key,:key)"), {**params,"key":key})
+                result = "ok" if envelope["result_code"] == "success" else envelope["result_code"]
+            else:
+                result = await self.session.scalar(text("SELECT public.medarchive_set_permission(:actor,:target,:code,:enabled)"),params)
             if result == "ok":
                 loaded = self.session.identity_map.get(self.session.identity_key(User, user_id))
                 if loaded is not None:

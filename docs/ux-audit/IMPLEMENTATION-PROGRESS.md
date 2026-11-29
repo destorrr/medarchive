@@ -642,3 +642,5 @@ I10 B10-1: 9cac52d both CI successful (Foundation 46270394005, Dedicated 4627039
 I10 B10-1 CI correction: 3c46e1a Dedicated 46271161536 passed; Foundation 46271161576 failed in two tests calling retired SQL entrypoints. Tests now exercise new ledger entrypoints, exact replay and revoked EXECUTE; historical schema checks retained. Repeat CI pending. Fixed remaining scope: (1) card/admin commands including HTTP keys, (2) legacy write retirement, (3) final ACL and CI. No new business requirements.
 
 I10 B10-1: fe16731 both CI successful (Foundation 46271516728, Dedicated 46271516159). Stable form command keys wired to standalone registration, packing registration (derived child key), external custody, writeoff and restoration. Card correction route and admin commands remain in fixed block 1; legacy retirement and ACL are blocks 2–3. CI pending.
+
+I10 B10-1: 3141403 both CI successful (46272327399, 46272327363). Migration 0057 connects administrative directory, user and permission operations to ledger, revokes old runtime entrypoints. CI pending; stable admin form keys and credential operations remain in block 1. Fixed scope unchanged.
