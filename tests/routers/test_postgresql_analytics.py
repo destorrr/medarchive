@@ -174,16 +174,26 @@ async def test_protected_permission_command(pg_session):
     await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
     try:
         assert not await pg_session.scalar(text("SELECT has_table_privilege(current_user,'public.user_permissions','INSERT')"))
-        sql = text("SELECT public.medarchive_set_permission(:a,:u,'dashboard_view',:enabled)")
-        async def invoke(a,u,enabled):
-            return await pg_session.scalar(sql,{"a":a,"u":u,"enabled":enabled})
-        assert await invoke(bid,uid,True) == "forbidden"
+        ledger = await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_set_permission_command(uuid,uuid,text,boolean,uuid,uuid)') IS NOT NULL"))
+        if ledger:
+            assert not await pg_session.scalar(text("SELECT has_function_privilege(current_user,'public.medarchive_set_permission(uuid,uuid,text,boolean)','EXECUTE')"))
+            sql = text("SELECT public.medarchive_set_permission_command(:a,:u,'dashboard_view',:enabled,:command,:correlation)->>'result_code'")
+        else:
+            sql = text("SELECT public.medarchive_set_permission(:a,:u,'dashboard_view',:enabled)")
+        async def invoke(a,u,enabled,command=None):
+            params = {"a":a,"u":u,"enabled":enabled}
+            if ledger:
+                params.update(command=command or uuid4(), correlation=uuid4())
+            return await pg_session.scalar(sql,params)
+        success = "success" if ledger else "ok"
+        assert await invoke(bid,uid,True) == ("scope" if ledger else "forbidden")
         assert await invoke(aid,aid,True) == "self"
         assert await invoke(aid,bid,True) == "dashboard_role"
-        assert await invoke(aid,uid,True) == "ok"
-        assert await invoke(aid,uid,True) == "ok"
+        grant_key = uuid4()
+        assert await invoke(aid,uid,True,grant_key) == success
+        assert await invoke(aid,uid,True,grant_key) == success
         assert await pg_session.scalar(text("SELECT session_version FROM public.users WHERE id=:id"),{"id":uid}) == version+1
-        assert await invoke(aid,uid,False) == "ok"
+        assert await invoke(aid,uid,False) == success
         assert await pg_session.scalar(text("SELECT session_version FROM public.users WHERE id=:id"),{"id":uid}) == version+2
         assert await pg_session.scalar(text("SELECT count(*) FROM public.admin_security_audit WHERE target_user_id=:id AND event_type IN ('admin.permission_granted','admin.permission_revoked')"),{"id":uid}) == 2
     finally:
