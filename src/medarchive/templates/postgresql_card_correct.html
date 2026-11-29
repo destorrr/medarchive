@@ -4,6 +4,7 @@
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 <section class="card operation-panel">
 <form method="post" action="/cards/{{ card.id }}/correct">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
 <p><label>ФИО пациента <input name="full_name" value="{{ card.full_name }}" required></label></p>
 <p><label>Дата рождения <input type="date" name="birth_date" value="{{ card.date_of_birth.isoformat() }}" required></label></p>
 <p>Телефон: {{ card.phone or '—' }}</p>
