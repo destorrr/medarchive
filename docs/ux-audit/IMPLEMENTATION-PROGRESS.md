@@ -598,3 +598,5 @@ I10 protected user administration: b6fe614 both CI green (46259166717/4625916669
 I10 protected authentication writes: 014b721 both CI green (46259498777/46259498793). Migration 0044 protects credential reset/change, authentication audit and throttle writes, preserving application password verification and existing throttle policy. Restricted runtime regression added; CI head assertions updated. CI pending. Remaining writers, ledger and final ACL remain open; application row-lock paths still require reconciliation before ACL cutover.
 
 I10 0044 CI correction: 8193e44 dedicated CI green (46261013930), Foundation failed (46261014134) in three historical unit tests: session mocks did not define the new command-availability probe. Explicitly model pre-cutover schema in these tests; assertions and production logic unchanged. Target-schema regressions were skipped by failed historical suite. CI rerun pending.
+
+I10: 806b134 confirmed green in Foundation 46261987845 and Dedicated 46261987836. Authentication regression corrections verified. B05-1 remains open: effective invalidation and reopening implementation not committed. No scope expansion.
