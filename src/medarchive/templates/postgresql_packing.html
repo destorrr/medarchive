@@ -55,7 +55,7 @@
             <input type="hidden" name="box_id" value="{{ box.id }}">
             <div class="form-group">
                 <label for="qr_payload">Данные QR-кода (JSON UTF-8)</label>
-                <textarea id="qr_payload" name="qr_payload" rows="5" required class="code-input"
+                <textarea id="qr_payload" name="qr_payload" rows="5" required class="code-input" autofocus
                     placeholder='{"version":1,"card_number":"...","full_name":"...","birth_date":"ГГГГ-ММ-ДД","phone":"..."}'></textarea>
                 <p class="form-help">Новая карта регистрируется и добавляется автоматически, если данные не конфликтуют.</p>
             </div>
@@ -154,4 +154,16 @@
     </section>
 </div>
 {% endif %}
+<script>
+(() => {
+    const field = document.getElementById("qr_payload");
+    if (!field) return;
+    field.addEventListener("keydown", event => {
+        if (event.key !== "Enter" || event.shiftKey || event.ctrlKey ||
+            event.altKey || event.metaKey || event.isComposing) return;
+        event.preventDefault();
+        if (field.value.trim()) field.form.requestSubmit();
+    });
+})();
+</script>
 {% endblock %}

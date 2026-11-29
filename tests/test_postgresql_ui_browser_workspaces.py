@@ -5,6 +5,7 @@ through the same browser flow as an employee. It deliberately checks each role
 against its own page set rather than rendering templates in isolation.
 """
 import os
+import json
 import socket
 import subprocess
 import sys
@@ -466,4 +467,44 @@ def test_postgresql_role_workspaces_render_responsively_in_chromium(
                 _assert_admin_filters_and_forms(page, path)
             _assert_status_contrast(page, path)
         assert not page_errors, page_errors
+        context.close()
+
+def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, postgres_chromium):
+    base_url, suffix, target = postgres_browser_server
+    if not target:
+        pytest.skip("Target QR acceptance runs on the active schema")
+    context = postgres_chromium.new_context()
+    try:
+        page = context.new_page()
+        _login(page, base_url, f"browser-branch-{suffix}")
+        number = "QR-" + uuid.uuid4().hex
+        payload = json.dumps(dict(version=1, card_number=number,
+                                  full_name="Synthetic QR patient", birth_date="1980-01-01"))
+        page.goto(f"{base_url}/cards/register")
+        def scan(value):
+            field = page.locator("#qr_payload")
+            assert field.evaluate("(el) => document.activeElement === el")
+            page.keyboard.insert_text(value)
+            page.keyboard.press("Enter")
+            page.wait_for_load_state("domcontentloaded")
+        scan(payload)
+        page.locator(".flash-success").wait_for()
+        assert "Карта зарегистрирована" in page.locator(".flash-success").inner_text()
+        scan(payload)
+        page.locator(".flash-success").wait_for()
+        assert "уже зарегистрирована" in page.locator(".flash-success").inner_text()
+        page.goto(f"{base_url}/packing")
+        page.get_by_role("button", name="Создать коробку").click()
+        page.locator("#qr_payload").wait_for()
+        scan(payload)
+        page.locator(".flash-success").wait_for()
+        assert page.locator(".operation-card-number").count() == 1
+        scan(payload)
+        page.locator(".flash-success").wait_for()
+        assert "уже находится" in page.locator(".flash-success").inner_text()
+        assert page.locator(".operation-card-number").count() == 1
+        scan("invalid QR")
+        page.locator(".flash-error").wait_for()
+        assert page.locator(".operation-card-number").count() == 1
+    finally:
         context.close()
