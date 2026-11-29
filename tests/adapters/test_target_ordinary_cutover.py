@@ -237,8 +237,11 @@ async def test_ordinary_target_service_handover_and_receipt(pg_session):
     await c.execute(text("SET CONSTRAINTS ALL DEFERRED"))
     assert await c.scalar(text("SELECT count(*) FROM shipment_cards WHERE shipment_id=:id"),
                           {"id": shipment.id}) == 0
+    from medarchive.services.postgresql_manifest import manifest_cards
+    assert [(bid, obj.id) for bid, obj in await manifest_cards(pg_session, shipment)] == [(box.id, card.id)]
     await workflow.receive_box(shipment_id=shipment.id, box_id=box.id, actor_id=archivist.id)
     await c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    assert [(bid, obj.id) for bid, obj in await manifest_cards(pg_session, shipment)] == [(box.id, card.id)]
     assert shipment.status == "received"
     assert card.current_location_id == archive.id
     assert card.current_shipment_id is None

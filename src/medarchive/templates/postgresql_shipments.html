@@ -9,7 +9,7 @@
     <label for="shipment-status">Статус</label>
     <select id="shipment-status" name="status">
       <option value="">Все статусы</option>
-      {% for value, label in [("draft","Черновик"),("in_transit","В пути"),("received","Принято"),("exception","Инцидент"),("cancelled","Отменено")] %}
+      {% for value, label in [("draft","Черновик"),("in_transit","В пути"),("partially_received","Частично принято"),("received","Принято"),("exception","Инцидент"),("cancelled","Отменено")] %}
       <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>

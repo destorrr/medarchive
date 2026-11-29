@@ -33,6 +33,7 @@ from medarchive.services.postgresql_archive_workflow import PostgreSQLArchiveWor
 from medarchive.services.postgresql_grouped_requests import PostgreSQLGroupedRequests
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 from medarchive.services.postgresql_receive_queries import exception_shipments
+from medarchive.services.postgresql_manifest import manifest_cards
 
 
 router = APIRouter()
@@ -116,14 +117,7 @@ async def receive_page(
                     )
                 ) or 0
             )
-            manifest_rows = (
-                await session.execute(
-                    select(ShipmentCard, Card)
-                    .join(Card, Card.id == ShipmentCard.card_id)
-                    .where(ShipmentCard.shipment_id == shipment.id)
-                    .order_by(Card.card_number)
-                )
-            ).all()
+            manifest_rows = await manifest_cards(session, shipment)
             card_count = len(manifest_rows)
             boxes = list((
                 await session.scalars(
@@ -137,7 +131,7 @@ async def receive_page(
             for box in boxes:
                 members = [
                     {"card_number": card.card_number, "full_name": card.full_name}
-                    for row, card in manifest_rows if row.box_id == box.id
+                    for box_id, card in manifest_rows if box_id == box.id
                 ]
                 manifest_boxes.append({
                     "id": box.id,
@@ -147,7 +141,7 @@ async def receive_page(
                 })
             standalone_cards = [
                 {"card_number": card.card_number, "full_name": card.full_name}
-                for row, card in manifest_rows if row.box_id is None
+                for box_id, card in manifest_rows if box_id is None
             ]
             discrepancies = (await session.execute(text("""
                 SELECT d.id, d.kind, b.box_number, d.recorded_at, u.full_name,

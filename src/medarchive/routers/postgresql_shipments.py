@@ -17,6 +17,7 @@ from medarchive.adapters.postgresql.models import (
     ShipmentCard, User,
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
+from medarchive.services.postgresql_manifest import manifest_cards
 
 from medarchive.services.postgresql_shipment_workflow import (
     PostgreSQLShipmentWorkflow, RECEIPT_CORRECTION_REASONS,
@@ -39,6 +40,7 @@ EVENT_LABELS = {
 STATUS_LABELS = {
     "draft": "Черновик", "in_transit": "В пути", "received": "Принято",
     "exception": "Инцидент", "cancelled": "Отменено",
+    "partially_received": "Частично принято",
 }
 
 
@@ -119,19 +121,16 @@ async def _manifest(session: AsyncSession, shipment: Shipment):
         select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id)
         .where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number)
     )).all()
-    card_rows = (await session.execute(
-        select(ShipmentCard, Card).join(Card, Card.id == ShipmentCard.card_id)
-        .where(ShipmentCard.shipment_id == shipment.id).order_by(Card.card_number)
-    )).all()
+    card_rows = await manifest_cards(session, shipment)
     boxes = [{
         "box_number": box.box_number,
         "cards": [{
             "card_number": card.card_number, "full_name": card.full_name,
-        } for row, card in card_rows if row.box_id == box.id],
+        } for box_id, card in card_rows if box_id == box.id],
     } for box in box_rows]
     standalone = [{
         "card_number": card.card_number, "full_name": card.full_name,
-    } for row, card in card_rows if row.box_id is None]
+    } for box_id, card in card_rows if box_id is None]
     return boxes, standalone, len(box_rows), len(card_rows)
 
 
@@ -169,6 +168,8 @@ async def shipment_list(
     items = []
     courier_names = await _courier_names_at_assignment(session, [row[0].id for row in rows])
     for shipment, origin, target, courier, box_count, card_count in rows:
+        if box_count and not card_count:
+            card_count = len(await manifest_cards(session, shipment))
         items.append({
             "id": shipment.id, "number": shipment.shipment_number,
             "source": origin.name, "destination": target.name,
