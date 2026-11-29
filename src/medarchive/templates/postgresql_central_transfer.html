@@ -21,6 +21,7 @@
         <span class="badge badge-ready">{{ ready_boxes|length }} готово</span>
     </div>
     <form method="post" action="/central/transfer/draft" class="operation-form transfer-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
         <div class="form-group">
             <label for="box_id">Коробки</label>
             <select id="box_id" name="box_id" class="dd-select" multiple required>
@@ -77,6 +78,7 @@
         <details>
             <summary>Редактировать черновик</summary>
             <form method="post" action="/central/transfer/draft/{{ draft.id }}/edit" class="operation-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                 <fieldset>
                     <legend>Коробки отправления</legend>
                     {% for box in draft.boxes %}
@@ -97,9 +99,11 @@
             </form>
         </details>
         <form method="post" action="/central/transfer/draft/{{ draft.id }}/handover">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
             <button type="submit" class="btn btn-primary">Передать курьеру</button>
         </form>
         <form method="post" action="/central/transfer/draft/{{ draft.id }}/cancel">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
             <button type="submit" class="btn btn-secondary">Отменить черновик</button>
         </form>
     </div>

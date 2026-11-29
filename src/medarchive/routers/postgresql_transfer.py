@@ -113,6 +113,7 @@ async def _transfer_context(
         initials = user.username[:1].upper()
     return {
         "request": request,
+        "command_key": uuid.uuid4,
         "username": user.username,
         "user_login": user.username,
         "user_full_name": user.full_name or user.username,
@@ -160,6 +161,7 @@ async def confirm_transfer(
     box_id: list[uuid.UUID] = Form(...),
     to_location_id: uuid.UUID = Form(...),
     courier_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -179,19 +181,23 @@ async def confirm_transfer(
         if target is None or target.kind != "archive":
             raise ValueError("Из филиала коробки отправляются только в архив")
         workflow = PostgreSQLShipmentWorkflow(session)
+        root_key = command_id or uuid.uuid4()
+        # Stable child keys keep the compound transaction replayable.
+        create_key = uuid.uuid5(root_key, 'create')
         shipment = await workflow.create_draft(
             from_location_id=source.id,
             to_location_id=to_location_id,
             courier_id=courier_id,
-            issued_by=user.id,
+            issued_by=user.id, command_id=create_key,
         )
-        for selected_box_id in sorted(set(box_id)):
-            await workflow.add_box(
-                shipment_id=shipment.id, box_id=selected_box_id, actor_id=user.id
-            )
+        await workflow.edit_box_draft(
+            shipment_id=shipment.id, actor_id=user.id, box_ids=box_id,
+            courier_id=courier_id, command_id=uuid.uuid5(root_key, 'manifest'),
+        )
         is_draft = request.url.path == "/transfer/draft"
         if not is_draft:
-            await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id)
+            await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id,
+                                     command_id=uuid.uuid5(root_key, 'handover'))
         shipment_number = shipment.shipment_number
         await session.commit()
     except ValueError as exc:
@@ -225,16 +231,17 @@ async def confirm_transfer(
 async def finish_draft(
     request: Request,
     shipment_id: uuid.UUID,
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         workflow = PostgreSQLShipmentWorkflow(session)
         if request.url.path.endswith("/cancel"):
-            await workflow.cancel_draft(shipment_id=shipment_id, actor_id=user.id)
+            await workflow.cancel_draft(shipment_id=shipment_id, actor_id=user.id, command_id=command_id)
             message = "Черновик отменён."
         else:
-            await workflow.hand_over(shipment_id=shipment_id, actor_id=user.id)
+            await workflow.hand_over(shipment_id=shipment_id, actor_id=user.id, command_id=command_id)
             message = "Отправление передано курьеру."
         await session.commit()
     except (ValueError, IntegrityError) as exc:
@@ -256,13 +263,14 @@ async def edit_draft(
     shipment_id: uuid.UUID,
     box_id: list[uuid.UUID] = Form(...),
     courier_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLShipmentWorkflow(session).edit_box_draft(
             shipment_id=shipment_id, actor_id=user.id,
-            box_ids=box_id, courier_id=courier_id,
+            box_ids=box_id, courier_id=courier_id, command_id=command_id,
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:

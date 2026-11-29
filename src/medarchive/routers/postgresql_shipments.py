@@ -247,7 +247,7 @@ async def shipment_detail(
         context=_context(
             request, user, location, shipment=detail, boxes=boxes,
             standalone_cards=standalone, timeline=timeline, error=error, success=message,
-            correction_reasons=RECEIPT_CORRECTION_REASONS,
+            correction_reasons=RECEIPT_CORRECTION_REASONS, command_key=uuid.uuid4,
         ),
     )
 
@@ -258,13 +258,14 @@ async def correct_receipt(
     box_id: uuid.UUID = Form(...),
     original_event_id: int = Form(...),
     reason_code: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLShipmentWorkflow(session).correct_box_receipt(
             shipment_id=shipment_id, box_id=box_id, original_event_id=original_event_id,
-            reason_code=reason_code, actor_id=user.id,
+            reason_code=reason_code, actor_id=user.id, command_id=command_id,
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:
@@ -280,12 +281,13 @@ async def correct_receipt(
 async def reconfirm_receipt(
     shipment_id: uuid.UUID,
     box_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLShipmentWorkflow(session).reconfirm_box_receipt(
-            shipment_id=shipment_id, box_id=box_id, actor_id=user.id
+            shipment_id=shipment_id, box_id=box_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:

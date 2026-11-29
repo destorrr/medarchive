@@ -168,7 +168,7 @@ async def receive_page(
             })
     return await _render_page(
         request, user, session, "postgresql_receive.html",
-        incoming=incoming, incidents=incidents, error=error, success=message,
+        incoming=incoming, incidents=incidents, error=error, success=message, command_key=uuid.uuid4,
     )
 
 
@@ -177,12 +177,13 @@ async def resolve_discrepancy(
     request: Request,
     shipment_id: uuid.UUID = Form(...),
     discrepancy_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         shipment = await PostgreSQLShipmentWorkflow(session).resolve_box_discrepancy(
-            shipment_id=shipment_id, discrepancy_id=discrepancy_id, actor_id=user.id
+            shipment_id=shipment_id, discrepancy_id=discrepancy_id, actor_id=user.id, command_id=command_id
         )
         message = "Отправление принято полностью." if shipment.status == "received" else "Расхождение обработано."
         await session.commit()
@@ -201,6 +202,7 @@ async def record_discrepancy(
     kind: str = Form(...),
     box_id: uuid.UUID | None = Form(None),
     box_number: str = Form(""),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -210,7 +212,7 @@ async def record_discrepancy(
         if box_id is None and kind != "extra_box":
             raise ValueError("Коробка не найдена")
         await PostgreSQLShipmentWorkflow(session).record_box_discrepancy(
-            shipment_id=shipment_id, box_id=box_id, kind=kind, actor_id=user.id
+            shipment_id=shipment_id, box_id=box_id, kind=kind, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:
@@ -226,12 +228,13 @@ async def receive_box(
     request: Request,
     shipment_id: uuid.UUID = Form(...),
     box_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         shipment = await PostgreSQLShipmentWorkflow(session).receive_box(
-            shipment_id=shipment_id, box_id=box_id, actor_id=user.id
+            shipment_id=shipment_id, box_id=box_id, actor_id=user.id, command_id=command_id
         )
         message = "Отправление принято полностью." if shipment.status == "received" else "Коробка принята."
         await session.commit()
@@ -251,6 +254,7 @@ async def receive_confirm(
     request: Request,
     shipment_id: uuid.UUID = Form(...),
     confirmed: bool = Form(False),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -261,7 +265,7 @@ async def receive_confirm(
         )
     try:
         shipment = await PostgreSQLShipmentWorkflow(session).receive(
-            shipment_id=shipment_id, actor_id=user.id
+            shipment_id=shipment_id, actor_id=user.id, command_id=command_id
         )
         number = shipment.shipment_number
         await session.commit()

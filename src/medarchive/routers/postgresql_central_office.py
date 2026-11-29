@@ -428,7 +428,7 @@ async def central_transfer_page(
                            "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes})
     return await _render(
         request, user, session, "postgresql_central_transfer.html",
-        ready_boxes=ready_boxes, drafts=drafts,
+        ready_boxes=ready_boxes, drafts=drafts, command_key=uuid.uuid4,
         destinations=destinations, couriers=couriers,
         error=error, success=message,
     )
@@ -442,6 +442,7 @@ async def central_transfer_confirm(
     card_ids: list[uuid.UUID] = Form(default=[]),
     to_location_id: uuid.UUID = Form(...),
     courier_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -462,19 +463,23 @@ async def central_transfer_confirm(
         if not box_id or card_ids:
             raise ValueError("Выберите непустые коробки; отдельные карты сначала упакуйте")
         workflow = PostgreSQLShipmentWorkflow(session)
+        root_key = command_id or uuid.uuid4()
+        # Stable child keys keep the compound transaction replayable.
+        create_key = uuid.uuid5(root_key, 'create')
         shipment = await workflow.create_draft(
             from_location_id=source.id,
             to_location_id=to_location_id,
             courier_id=courier_id,
-            issued_by=user.id,
+            issued_by=user.id, command_id=create_key,
         )
-        for selected_box_id in sorted(set(box_id)):
-            await workflow.add_box(
-                shipment_id=shipment.id, box_id=selected_box_id, actor_id=user.id
-            )
+        await workflow.edit_box_draft(
+            shipment_id=shipment.id, actor_id=user.id, box_ids=box_id,
+            courier_id=courier_id, command_id=uuid.uuid5(root_key, 'manifest'),
+        )
         is_draft = request.url.path.endswith("/draft")
         if not is_draft:
-            await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id)
+            await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id,
+                                     command_id=uuid.uuid5(root_key, 'handover'))
         number = shipment.shipment_number
         await session.commit()
     except ValueError as exc:
@@ -502,6 +507,7 @@ async def central_draft_action(
     shipment_id: uuid.UUID,
     box_id: list[uuid.UUID] = Form(default=[]),
     courier_id: uuid.UUID | None = Form(None),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -512,13 +518,13 @@ async def central_draft_action(
             if courier_id is None:
                 raise ValueError("Выберите курьера")
             await workflow.edit_box_draft(shipment_id=shipment_id, actor_id=user.id,
-                                          box_ids=box_id, courier_id=courier_id)
+                                          box_ids=box_id, courier_id=courier_id, command_id=command_id)
             message = "Черновик обновлён."
         elif action == "cancel":
-            await workflow.cancel_draft(shipment_id=shipment_id, actor_id=user.id)
+            await workflow.cancel_draft(shipment_id=shipment_id, actor_id=user.id, command_id=command_id)
             message = "Черновик отменён."
         else:
-            await workflow.hand_over(shipment_id=shipment_id, actor_id=user.id)
+            await workflow.hand_over(shipment_id=shipment_id, actor_id=user.id, command_id=command_id)
             message = "Отправление передано курьеру."
         await session.commit()
     except (ValueError, IntegrityError) as exc:
