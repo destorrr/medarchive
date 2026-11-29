@@ -1175,3 +1175,106 @@ async def grouped_archive_action(
         return RedirectResponse("/requests/archive/grouped?error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
     return RedirectResponse("/requests/archive/grouped?message=" + quote("Изменения сохранены.", safe=""), status_code=303)
+
+
+writeoff_roles = require_pg_role("central_office", "archive")
+
+
+@router.get("/writeoff")
+async def writeoff_page(
+    request: Request, query: str = "", error: str | None = None,
+    message: str | None = None, user: User = Depends(writeoff_roles),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    if not await _grouped_enabled(session):
+        raise HTTPException(404)
+    rows = (await session.execute(text("""
+        SELECT r.*, c.card_number, c.full_name,
+               COALESCE(e.payload->>'actor_name', u.full_name) AS initiator,
+               result.payload->>'actor_name' AS resolver
+        FROM card_writeoff_requests r JOIN cards c ON c.id=r.card_id
+        JOIN users u ON u.id=r.requested_by
+        LEFT JOIN LATERAL (
+            SELECT payload FROM domain_events WHERE aggregate_type='card_writeoff_request'
+            AND aggregate_id=r.id AND event_type='card_writeoff_request.submitted'
+            ORDER BY id LIMIT 1
+        ) e ON true
+        LEFT JOIN LATERAL (
+            SELECT payload FROM domain_events WHERE aggregate_type='card_writeoff_request'
+            AND aggregate_id=r.id AND event_type IN ('card_writeoff_request.completed',
+                'card_writeoff_request.rejected','card_writeoff_request.cancelled')
+            ORDER BY id DESC LIMIT 1
+        ) result ON true
+        ORDER BY CASE WHEN r.status IN ('submitted','processing') THEN 0 ELSE 1 END,
+                 r.requested_at DESC,r.id
+    """))).mappings().all()
+    cards = []
+    query = query.strip()
+    if user.role == "central_office" and query:
+        cards = (await session.execute(text("""
+            SELECT c.id,c.card_number,c.full_name,c.date_of_birth
+            FROM cards c JOIN locations l ON l.id=c.current_location_id
+            WHERE l.kind IN ('central_office','archive') AND l.is_active
+            AND c.status='active' AND c.custody_status='available'
+            AND c.current_shipment_id IS NULL AND c.full_name ILIKE :query
+            AND NOT EXISTS (SELECT 1 FROM card_writeoff_requests r
+                WHERE r.card_id=c.id AND r.status IN ('submitted','processing'))
+            AND NOT EXISTS (SELECT 1 FROM archive_request_items i
+                WHERE i.card_id=c.id AND i.reservation_active)
+            AND NOT EXISTS (SELECT 1 FROM box_card_memberships m
+                WHERE m.card_id=c.id AND m.removed_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM shipment_cards sc JOIN shipments sh
+                ON sh.id=sc.shipment_id WHERE sc.card_id=c.id AND sc.received_at IS NULL
+                AND sh.status IN ('draft','in_transit','partially_received'))
+            ORDER BY c.full_name,c.card_number
+        """), {"query": "%" + query + "%"})).mappings().all()
+    can_execute = user.role == "archive" and bool(await session.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM user_permissions
+            WHERE user_id=:actor AND permission_code='card_writeoff_execute')
+    """), {"actor": user.id}))
+    context = _central_requests_context if user.role == "central_office" else _archive_context
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="postgresql_writeoff.html",
+        context=context(request, user, rows=rows, cards=cards, query=query,
+                        is_central=user.role == "central_office",
+                        can_execute=can_execute, error=error, success=message),
+    )
+
+
+@router.post("/writeoff/{action}")
+async def writeoff_action(
+    action: str, request_id: uuid.UUID | None = Form(None),
+    card_id: uuid.UUID | None = Form(None), reason_code: str = Form(""),
+    reason: str = Form(""), comment: str = Form(""),
+    user: User = Depends(writeoff_roles),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    from medarchive.services.postgresql_card_writeoff import PostgreSQLCardWriteoffRequests
+
+    if not await _grouped_enabled(session):
+        raise HTTPException(404)
+    workflow = PostgreSQLCardWriteoffRequests(session)
+    try:
+        if action == "submit" and card_id and user.role == "central_office":
+            await workflow.submit(actor_id=user.id, card_id=card_id,
+                                  reason_code=reason_code, comment=comment)
+        elif action == "cancel" and request_id:
+            await workflow.cancel(request_id=request_id, actor_id=user.id,
+                                  role=user.role, reason=reason)
+        elif action == "start" and request_id and user.role == "archive":
+            await workflow.start_processing(request_id=request_id, actor_id=user.id)
+        elif action == "reject" and request_id and user.role == "archive":
+            await workflow.reject(request_id=request_id, actor_id=user.id,
+                                  reason_code=reason_code, comment=comment)
+        elif action == "execute" and request_id and user.role == "archive":
+            await workflow.execute(request_id=request_id, actor_id=user.id)
+        else:
+            raise HTTPException(403)
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        return RedirectResponse("/writeoff?error=" + quote(
+            str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""),
+            status_code=303)
+    return RedirectResponse("/writeoff?message=" + quote("Изменения сохранены.", safe=""),
+                            status_code=303)

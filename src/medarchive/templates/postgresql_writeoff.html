@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header operation-page-header"><div><h1>Запросы на списание</h1><p class="page-description">{% if is_central %}Создайте запрос на списание медицинской карты и проследите результат.{% else %}Обработайте запросы центрального офиса.{% endif %}</p></div></header>
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+{% set states = {'submitted':'Ожидает обработки','processing':'В обработке','completed':'Исполнен','rejected':'Отклонён','cancelled':'Отменён'} %}
+{% set reasons = {'lost':'Потеря карты','damaged':'Порча','other':'Другое','basis_not_confirmed':'Основание не подтверждено','operation_conflict':'Конфликт операций'} %}
+{% if is_central %}
+<section class="card operation-panel"><h2>Новый запрос на списание</h2>
+<form method="get" action="/writeoff"><label>ФИО пациента <input name="query" value="{{ query }}" required></label><button class="btn btn-secondary">Найти</button></form>
+{% if query %}
+{% for card in cards %}
+<form method="post" action="/writeoff/submit">
+<p>{{ card.full_name }} · {{ card.card_number }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
+<input type="hidden" name="card_id" value="{{ card.id }}">
+<label>Причина <select name="reason_code" required><option value="">Выберите причину</option>{% for code in ['lost','damaged','other'] %}<option value="{{ code }}">{{ reasons[code] }}</option>{% endfor %}</select></label>
+<label>Комментарий <input name="comment"></label><button class="btn btn-primary">Отправить запрос</button>
+</form>
+{% else %}<p>Доступных карт не найдено.</p>{% endfor %}
+{% endif %}</section>
+{% endif %}
+{% for row in rows %}
+<section class="card operation-panel"><h2>{{ row.full_name }} · {{ row.card_number }}</h2>
+<p>{{ states[row.status] }} · {{ row.requested_at.strftime('%d.%m.%Y %H:%M') }} · {{ row.initiator }}</p>
+<p>Причина: {{ reasons.get(row.reason_code,row.reason_code) }}{% if row.comment %} · {{ row.comment }}{% endif %}</p>
+{% if row.resolved_at %}<p>Результат: {{ row.resolved_at.strftime('%d.%m.%Y %H:%M') }} · {{ row.resolver or '—' }}{% if row.resolution_reason_code %} · {{ reasons.get(row.resolution_reason_code,row.resolution_reason_code) }}{% endif %}{% if row.resolution_comment %} · {{ row.resolution_comment }}{% endif %}</p>{% endif %}
+{% if not is_central and row.status == 'submitted' %}
+<form method="post" action="/writeoff/start"><input type="hidden" name="request_id" value="{{ row.id }}"><button class="btn btn-primary">Начать обработку</button></form>
+{% endif %}
+{% if not is_central and row.status == 'processing' %}
+{% if can_execute %}<form method="post" action="/writeoff/execute"><input type="hidden" name="request_id" value="{{ row.id }}"><button class="btn btn-primary">Выполнить списание</button></form>{% endif %}
+<form method="post" action="/writeoff/reject"><input type="hidden" name="request_id" value="{{ row.id }}"><label>Причина отказа <select name="reason_code" required><option value="">Выберите причину</option>{% for code in ['basis_not_confirmed','operation_conflict'] %}<option value="{{ code }}">{{ reasons[code] }}</option>{% endfor %}</select></label><label>Комментарий <input name="comment"></label><button class="btn btn-secondary">Отклонить запрос</button></form>
+{% endif %}
+{% if (is_central and row.status == 'submitted') or (not is_central and row.status == 'processing') %}
+<form method="post" action="/writeoff/cancel"><input type="hidden" name="request_id" value="{{ row.id }}"><label>Причина отмены <input name="reason" required></label><button class="btn btn-secondary">Отменить запрос</button></form>
+{% endif %}
+</section>
+{% else %}<p>Запросов на списание пока нет.</p>{% endfor %}
+{% endblock %}

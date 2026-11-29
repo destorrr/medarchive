@@ -50,6 +50,11 @@
                 <span>Отправления</span>
             </a>
             {% endif %}
+            {% if request.app.state.config.postgres_enabled and role_label|default("") in ["Центральный офис", "Архив"] %}
+            <a href="/writeoff" class="{% if request.url.path == '/writeoff' %}active{% endif %}" {% if request.url.path == '/writeoff' %}aria-current="page"{% endif %}>
+                <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18H6zM9 9h6M9 13h6M9 17h6"/></svg><span>Запросы на списание</span>
+            </a>
+            {% endif %}
         </nav>
         {% endif %}
         <div class="spacer"></div>

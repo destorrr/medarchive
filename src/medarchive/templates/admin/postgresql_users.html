@@ -62,6 +62,14 @@
                             <span>Исправление данных карты: {{ 'разрешено' if can_correct else 'не разрешено' }}</span>
                             <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_correct else 'Назначить' }}</button>
                         </form>
+                        {% if u.role == 'archive' or 'card_writeoff_execute' in permissions.get(u.id, []) %}
+                        {% set can_writeoff = 'card_writeoff_execute' in permissions.get(u.id, []) %}
+                        <form method="post" action="/admin/users/{{ u.id }}/permissions/card_writeoff_execute">
+                            <input type="hidden" name="enabled" value="{{ 'false' if can_writeoff else 'true' }}">
+                            <span>Исполнение списания карт: {{ 'разрешено' if can_writeoff else 'не разрешено' }}</span>
+                            <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_writeoff else 'Назначить' }}</button>
+                        </form>
+                        {% endif %}
                         {% if u.role in ['central_office', 'archive'] %}
                         {% set can_dashboard = 'dashboard_view' in permissions.get(u.id, []) %}
                         <form method="post" action="/admin/users/{{ u.id }}/permissions/dashboard_view">
