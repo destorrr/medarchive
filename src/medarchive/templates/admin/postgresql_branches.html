@@ -18,6 +18,7 @@
         <span class="badge badge-info">Новая запись</span>
     </div>
     <form method="post" action="/admin/branches" class="branch-create-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
         <div class="form-group">
             <label for="branch-code">Код филиала</label>
             <input id="branch-code" name="code" maxlength="64" autocomplete="off" placeholder="Например, MSK-01" required>
@@ -49,7 +50,8 @@
             {% for b in branches %}
             <tr>
                 <td>
-                    <form id="branch-{{ b.id }}" method="post" action="/admin/branches/{{ b.id }}/edit"></form>
+                    <form id="branch-{{ b.id }}" method="post" action="/admin/branches/{{ b.id }}/edit">
+<input type="hidden" name="command_id" value="{{ command_key() }}"></form>
                     <input class="branch-code-input" aria-label="Код филиала {{ b.name }}" type="text" name="code" value="{{ b.code }}" maxlength="64" form="branch-{{ b.id }}" required>
                 </td>
                 <td><input class="branch-name-input" aria-label="Название филиала {{ b.code }}" type="text" name="name" value="{{ b.name }}" maxlength="255" form="branch-{{ b.id }}" required></td>
@@ -61,6 +63,7 @@
                     <div class="branch-row-actions">
                         <button type="submit" form="branch-{{ b.id }}" class="btn btn-secondary btn-sm">Сохранить</button>
                         <form method="post" action="/admin/branches/{{ b.id }}/status">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                             <input type="hidden" name="is_active" value="{{ 'false' if b.is_active else 'true' }}">
                             <button type="submit" class="btn btn-quiet btn-sm">{{ "Отключить" if b.is_active else "Восстановить" }}</button>
                         </form>
