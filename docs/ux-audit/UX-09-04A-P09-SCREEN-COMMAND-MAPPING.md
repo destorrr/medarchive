@@ -8,7 +8,7 @@
 | C02 отправить | request_submit | автор ЦО | непустой draft, повторная проверка; submitted | archive_request.submitted; нет физического перемещения |
 | A08 начать | request_start_processing | архив, scope заявки | submitted; атомарное извлечение всех карт, extracted, processing; закрытие membership и цикла/placement последней карты по P09 | processing_started/item_extracted; rollback всего состава |
 | A09 исключить | request_remove_item | активный архив, scope | processing до shipment draft; возврат в коробку, removed_by_archive, резерв сохраняется | item_removed_by_archive; комментарий при первой фиксации |
-| A09 не найдена | request_mark_not_found | активный архив, scope | extracted до draft; not_found, reason code, необязательный комментарий; не создавать placement | item_marked_not_found; резерв сохраняется |
+| A09 не найдена | request_mark_not_found | активный архив, scope | extracted до draft; not_found, необязательный комментарий, без справочника причин; не создавать placement | item_marked_not_found; резерв сохраняется |
 | A09 исправить | request_restore_item_to_extracted | активный архив, scope | исключение до draft, фактическое membership; извлечение | item_result_corrected; история неизменна |
 | A09 все исключены | автоматический переход в команде результата | архив | нет extracted, все исключены; completed без shipment | archive_request.completed; не отдельная кнопка |
 | A10 подготовить | request_create_fulfillment_draft | активный архив, scope | все позиции обработаны, >=1 extracted, активный курьер; единственный draft со всеми extracted | shipment.draft_created; запрет частичного/второго manifest |

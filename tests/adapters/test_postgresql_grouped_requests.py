@@ -269,3 +269,52 @@ async def test_grouped_partial_and_bulk_receipt(pg_session):
             SELECT card_id FROM shipment_cards WHERE shipment_id=:shipment
         ) AND current_shipment_id IS NULL
     """), {"central": central_id, "shipment": shipment}) == 3
+
+
+@pytest.mark.asyncio
+async def test_grouped_not_found_without_reason(pg_session):
+    connection = await pg_session.connection()
+    await rehearse_grouped_request_constraints(connection)
+    branch, _, archive, _, _, archivist, requester, _ = await seed_locations(pg_session)
+    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                  date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                  current_location_id=archive.id, status="active") for _ in range(2)]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    ids = [card.id for card in cards]
+    actor_id, requester_id, archive_id = archivist.id, requester.id, archive.id
+    workflow = PostgreSQLGroupedRequests(pg_session)
+    parent = await workflow.create_draft(actor_id=requester_id, card_ids=ids)
+    await workflow.submit(request_id=parent, actor_id=requester_id)
+    await workflow.start_processing(request_id=parent, actor_id=actor_id)
+    items = list((await pg_session.scalars(text("""
+        SELECT id FROM archive_request_items WHERE request_id=:id ORDER BY card_id
+    """), {"id": parent})).all())
+    args = {"request_id": parent, "actor_id": actor_id}
+    await workflow.mark_not_found(**args, item_id=items[0])
+    assert await pg_session.scalar(text("""
+        SELECT reservation_active FROM archive_request_items WHERE id=:item
+    """), {"item": items[0]})
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "processing"
+    await workflow.mark_not_found(**args, item_id=items[1], comment="  Тест  ")
+    await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "completed"
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM archive_request_items WHERE request_id=:id
+        AND status='not_found' AND NOT reservation_active
+    """), {"id": parent}) == 2
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM cards c JOIN archive_request_items i ON i.card_id=c.id
+        WHERE i.request_id=:id AND c.status='active' AND c.current_location_id=:archive
+        AND c.current_shipment_id IS NULL
+    """), {"id": parent, "archive": archive_id}) == 2
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM domain_events WHERE aggregate_id=:id
+        AND event_type='archive_request.item_marked_not_found' AND NOT (payload ? 'reason_code')
+    """), {"id": parent}) == 2
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM domain_events WHERE aggregate_id=:id
+        AND event_type='archive_request.item_marked_not_found' AND payload->>'comment'='Тест'
+    """), {"id": parent}) == 1

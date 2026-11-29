@@ -535,3 +535,19 @@ class PostgreSQLGroupedRequests:
                     VALUES ('shipment.received','shipment',:shipment,:actor,CAST(:payload AS jsonb))
                 """), {**params, "payload": json.dumps({"request_id": str(parent)})})
                 await self._event(parent, actor_id, "archive_request.completed")
+
+    async def mark_not_found(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
+                             comment: str = ""):
+        """Record a missing card without requiring a reason catalog or changing storage."""
+        async with self.session.begin_nested():
+            item = await self._processing_item(request_id, item_id, actor_id, ("extracted",))
+            await self.session.execute(text("""
+                UPDATE archive_request_items SET status='not_found',
+                    resolved_at=clock_timestamp(),resolved_by=:actor,updated_at=clock_timestamp()
+                WHERE id=:item
+            """), {"item": item_id, "actor": actor_id})
+            payload = {"item_id": str(item_id), "card_id": str(item.card_id)}
+            if comment.strip():
+                payload["comment"] = comment.strip()
+            await self._event(request_id, actor_id, "archive_request.item_marked_not_found", payload)
+            await self._finish_if_no_extracted(request_id, actor_id)
