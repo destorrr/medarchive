@@ -555,6 +555,13 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
         await session.refresh(card)
         await session.refresh(second_card)
         await session.refresh(central_box)
+        await session.refresh(cycle)
+        await session.refresh(central_to_archive)
+        await session.refresh(branch_box)
+        await session.refresh(branch_shipment)
+        await session.refresh(archive_to_central)
+        await session.refresh(archive_location)
+        await session.refresh(central_actor)
         assert card.current_location_id == archive_location.id
         assert card.current_shipment_id is None
         assert second_card.current_location_id == archive_location.id
