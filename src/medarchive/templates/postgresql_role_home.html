@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header dashboard-header"><div><p class="eyebrow">{{ role_label }}</p><h1>Панель управления</h1><p>Текущая работа</p></div><a class="btn btn-primary" href="/search">Найти карту</a></header>
+<h2>Требует внимания</h2>
+<section class="dashboard-stats">{% for label, count, url in tiles %}<a class="stat-card" href="{{ url }}"><div class="stat-label">{{ label }}</div><div class="stat-value">{{ count }}</div></a>{% else %}<p>Нет доступной рабочей области.</p>{% endfor %}</section>
+<h2>Быстрые действия</h2>
+<section class="card operation-panel">
+{% if role_label == 'Филиал' %}<a class="btn btn-primary" href="/cards/register">Создать карту</a> <a class="btn btn-secondary" href="/packing">Упаковать коробку</a> <a class="btn btn-secondary" href="/transfer">Создать отправление</a>
+{% elif role_label == 'Центральный офис' %}<a class="btn btn-primary" href="/requests/grouped">Создать заявку</a> <a class="btn btn-secondary" href="/central/packing">Упаковка</a> <a class="btn btn-secondary" href="/central/transfer">Отправка</a>
+{% else %}<a class="btn btn-primary" href="/requests/archive/grouped">Заявки ЦО</a> <a class="btn btn-secondary" href="/receive">Приёмка</a> <a class="btn btn-secondary" href="/placement">Хранение</a>{% endif %}
+{% if analytics_allowed %}<a class="btn btn-secondary" href="/analytics">Аналитика</a>{% endif %}
+</section>
+{% endblock %}

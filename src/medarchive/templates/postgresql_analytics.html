@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header dashboard-header"><div><h1>Аналитика движения</h1><p>Текущие рабочие очереди организации. Коробки, карты и заявки учитываются отдельно.</p></div></header>
+<h2>Требуют действия</h2>
+<section class="dashboard-stats">{% for label,count in tiles %}<article class="stat-card"><div class="stat-label">{{ label }}</div><div class="stat-value">{{ count }}</div></article>{% endfor %}</section>
+{% endblock %}

@@ -133,6 +133,8 @@ async def postgresql_dashboard(
     ),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
+        return await target_role_home(request, user, session)
     branch_name = None
     if user.branch_id is not None:
         branch_name = await session.scalar(
@@ -760,3 +762,76 @@ async def card_correct_action(
         return RedirectResponse(path + "?" + urlencode({"error": str(exc) if isinstance(exc, ValueError)
             else "Операция не выполнена."}), status_code=303)
     return RedirectResponse(path + "?" + urlencode({"message": "Данные карты исправлены."}), status_code=303)
+
+
+async def target_role_home(request, user, session):
+    from medarchive.services.postgresql_dashboard_read import analytics_allowed, queue_summary
+    if user.role == "admin":
+        return RedirectResponse("/admin", status_code=303)
+    if user.role not in ("branch", "central_office", "archive"):
+        raise HTTPException(403)
+    location = (await session.execute(text("""
+        SELECT id,name FROM locations WHERE kind=:role AND is_active
+        AND (:role <> 'branch' OR branch_id=CAST(:branch AS uuid))
+    """), {"role": user.role, "branch": user.branch_id})).first()
+    tiles = []
+    if location:
+        if user.role == "branch":
+            row = (await session.execute(text("""
+                SELECT
+                  (SELECT count(*) FROM boxes WHERE current_location_id=:loc AND status='active') AS boxes,
+                  (SELECT count(*) FROM box_card_memberships m JOIN box_cycles bc ON bc.id=m.box_cycle_id
+                    JOIN boxes b ON b.id=bc.box_id JOIN cards c ON c.id=m.card_id
+                    WHERE b.current_location_id=:loc AND b.status='active' AND bc.ended_at IS NULL
+                    AND m.removed_at IS NULL AND c.status='active') AS cards,
+                  (SELECT count(*) FROM shipments WHERE from_location_id=:loc
+                    AND status IN ('in_transit','partially_received')) AS outgoing
+            """), {"loc": location.id})).one()
+            tiles = [("Коробки в работе", row.boxes, "/packing"),
+                     ("Карты в коробках", row.cards, "/packing"),
+                     ("Исходящие отправления", row.outgoing, "/shipments")]
+        elif user.role == "central_office":
+            row = (await session.execute(text("""
+                SELECT
+                  (SELECT count(*) FROM archive_requests WHERE requested_by=:actor
+                    AND status IN ('submitted','processing')) AS requests,
+                  (SELECT count(*) FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
+                    WHERE s.to_location_id=:loc AND s.status IN ('in_transit','partially_received')
+                    AND sc.received_at IS NULL) AS incoming,
+                  (SELECT count(*) FROM cards WHERE current_location_id=:loc AND status='active'
+                    AND custody_status<>'available') AS external
+            """), {"actor": user.id, "loc": location.id})).one()
+            tiles = [("Заявки в архив", row.requests, "/requests/grouped"),
+                     ("Карты ожидают приёмки", row.incoming, "/central/receive"),
+                     ("Внешнее хранение", row.external, "/central/custody")]
+        else:
+            q = await queue_summary(session)
+            tiles = [("Заявки ЦО в работе", q["requests"], "/requests/archive/grouped"),
+                     ("Коробки ожидают приёмки", q["incoming"], "/receive"),
+                     ("Коробки без размещения", q["unplaced"], "/placement")]
+    ctx = _dashboard_context(request, user, location.name if location else None)
+    ctx.update(tiles=tiles, analytics_allowed=await analytics_allowed(session, user))
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="postgresql_role_home.html", context=ctx)
+
+
+@router.get("/analytics")
+async def analytics_page(
+    request: Request,
+    user: User = Depends(require_pg_role("branch", "central_office", "archive", "admin")),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    from medarchive.services.postgresql_dashboard_read import analytics_allowed, queue_summary
+    if not await analytics_allowed(session, user):
+        raise HTTPException(403)
+    if not await session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
+        raise HTTPException(404)
+    # Aggregate access is separate from operational object access.
+    q = await queue_summary(session)
+    ctx = _dashboard_context(request, user, None)
+    ctx.update(tiles=[("Коробки ожидают приёмки архивом", q["incoming"]),
+                      ("Коробки без размещения", q["unplaced"]),
+                      ("Заявки ЦО в работе", q["requests"]),
+                      ("Карты ожидают приёмки ЦО", q["awaiting_co"])])
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="postgresql_analytics.html", context=ctx)
