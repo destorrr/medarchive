@@ -173,3 +173,45 @@ async def test_grouped_fulfillment_draft_covers_all_extracted_items(pg_session):
             SELECT card_id FROM shipment_cards WHERE shipment_id=:shipment
         ) AND current_location_id=:archive AND current_shipment_id IS NULL
     """), {"shipment": shipment, "archive": archive.id}) == 2
+
+
+@pytest.mark.asyncio
+async def test_grouped_handover_all_cards_after_courier_change(pg_session):
+    connection = await pg_session.connection()
+    await rehearse_grouped_request_constraints(connection)
+    branch, _, archive, _, _, archivist, requester, courier = await seed_locations(pg_session)
+    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                  date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                  current_location_id=archive.id, status="active") for _ in range(2)]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    ids = [card.id for card in cards]
+    actor_id, requester_id = archivist.id, requester.id
+    workflow = PostgreSQLGroupedRequests(pg_session)
+    parent = await workflow.create_draft(actor_id=requester_id, card_ids=ids)
+    await workflow.submit(request_id=parent, actor_id=requester_id)
+    await workflow.start_processing(request_id=parent, actor_id=actor_id)
+    shipment = await workflow.create_fulfillment_draft(
+        request_id=parent, actor_id=actor_id, courier_id=courier.id)
+    new_courier = await pg_session.scalar(text("""
+        INSERT INTO couriers(full_name,is_active) VALUES ('Synthetic replacement',true) RETURNING id
+    """))
+    await workflow.change_fulfillment_courier(
+        shipment_id=shipment, actor_id=actor_id, courier_id=new_courier)
+    await pg_session.execute(text("UPDATE couriers SET is_active=false WHERE id=:id"), {"id": new_courier})
+    await workflow.handover(shipment_id=shipment, actor_id=actor_id)
+    with pytest.raises(GroupedRequestError):
+        await workflow.handover(shipment_id=shipment, actor_id=actor_id)
+    await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM cards WHERE current_shipment_id=:shipment
+    """), {"shipment": shipment}) == 2
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM archive_request_items WHERE request_id=:id
+        AND status='issued_pending_receipt' AND reservation_active
+    """), {"id": parent}) == 2
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "processing"
+    assert await pg_session.scalar(text("""
+        SELECT courier_name FROM grouped_fulfillment_courier_snapshot WHERE shipment_id=:shipment
+    """), {"shipment": shipment}) == "Synthetic replacement"

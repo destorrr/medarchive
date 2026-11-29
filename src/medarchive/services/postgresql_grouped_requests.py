@@ -328,6 +328,10 @@ class PostgreSQLGroupedRequests:
                 INSERT INTO shipments(from_location_id,to_location_id,courier_id,issued_by,request_id)
                 VALUES (:archive,:central,:courier,:actor,:id) RETURNING id
             """), {**params, "archive": archive, "central": central})
+            await self.session.execute(text("""
+                INSERT INTO grouped_fulfillment_courier_snapshot(shipment_id,courier_name)
+                VALUES (:shipment,:name)
+            """), {"shipment": shipment_id, "name": courier_name})
             for item in extracted:
                 await self.session.execute(text("""
                     INSERT INTO shipment_cards(shipment_id,card_id,request_item_id)
@@ -342,3 +346,99 @@ class PostgreSQLGroupedRequests:
                 "items": [{"item_id": str(i.id), "card_id": str(i.card_id)} for i in extracted],
             })})
         return shipment_id
+
+    async def _fulfillment_draft(self, shipment_id, actor_id):
+        await self._actor(actor_id, "archive")
+        params = {"shipment": shipment_id}
+        parent = await self.session.scalar(text("""
+            SELECT request_id FROM shipments WHERE id=:shipment
+        """), params)
+        if parent is None or await self.session.scalar(text("""
+            SELECT status FROM archive_requests WHERE id=:id FOR UPDATE
+        """), {"id": parent}) != "processing":
+            raise GroupedRequestError("Отправление недоступно")
+        shipment = (await self.session.execute(text("""
+            SELECT id,request_id,status,issued_by,courier_id,from_location_id
+            FROM shipments WHERE id=:shipment FOR UPDATE
+        """), params)).one_or_none()
+        if shipment is None or shipment.status != "draft" or shipment.issued_by != actor_id:
+            raise GroupedRequestError("Черновик доступен только его автору")
+        return shipment
+
+    async def change_fulfillment_courier(self, *, shipment_id: UUID,
+                                         actor_id: UUID, courier_id: UUID):
+        async with self.session.begin_nested():
+            await self._fulfillment_draft(shipment_id, actor_id)
+            name = await self.session.scalar(text("""
+                SELECT full_name FROM couriers WHERE id=:courier AND is_active FOR UPDATE
+            """), {"courier": courier_id})
+            if name is None:
+                raise GroupedRequestError("Выберите активного курьера")
+            await self.session.execute(text("""
+                UPDATE shipments SET courier_id=:courier WHERE id=:shipment
+            """), {"shipment": shipment_id, "courier": courier_id})
+            # Current assignment snapshot is stored separately from the immutable
+            # draft manifest event; no separate reassignment history is written.
+            await self.session.execute(text("""
+                INSERT INTO grouped_fulfillment_courier_snapshot(shipment_id,courier_name)
+                VALUES (:shipment,:name)
+                ON CONFLICT (shipment_id) DO UPDATE SET courier_name=EXCLUDED.courier_name
+            """), {"shipment": shipment_id, "name": name})
+
+    async def handover(self, *, shipment_id: UUID, actor_id: UUID):
+        async with self.session.begin_nested():
+            shipment = await self._fulfillment_draft(shipment_id, actor_id)
+            params = {"shipment": shipment_id, "id": shipment.request_id, "actor": actor_id}
+            items = (await self.session.execute(text("""
+                SELECT id,card_id,status FROM archive_request_items
+                WHERE request_id=:id AND status<>'removed_by_central_office'
+                ORDER BY card_id FOR UPDATE
+            """), params)).all()
+            if any(i.status not in ("extracted","not_found","removed_by_archive") for i in items):
+                raise GroupedRequestError("Обработка не завершена")
+            extracted = [i for i in items if i.status == "extracted"]
+            manifest = (await self.session.execute(text("""
+                SELECT request_item_id,card_id FROM shipment_cards WHERE shipment_id=:shipment
+            """), params)).all()
+            if not extracted or {(i.id,i.card_id) for i in extracted} != {
+                (m.request_item_id,m.card_id) for m in manifest
+            }:
+                raise GroupedRequestError("Состав отправления не совпадает с заявкой")
+            for item in extracted:
+                card = (await self.session.execute(text("""
+                    SELECT status,custody_status,current_location_id,current_shipment_id
+                    FROM cards WHERE id=:card FOR UPDATE
+                """), {"card": item.card_id})).one_or_none()
+                if (card is None or card.status != "active" or card.custody_status != "available"
+                        or card.current_location_id != shipment.from_location_id
+                        or card.current_shipment_id is not None
+                        or await self.session.scalar(text("""
+                            SELECT EXISTS (SELECT 1 FROM box_card_memberships WHERE card_id=:card AND removed_at IS NULL)
+                            OR EXISTS (SELECT 1 FROM card_placements WHERE card_id=:card AND removed_at IS NULL)
+                        """), {"card": item.card_id})):
+                    raise GroupedRequestError("Карта не готова к передаче")
+            name = await self.session.scalar(text("""
+                SELECT courier_name FROM grouped_fulfillment_courier_snapshot WHERE shipment_id=:shipment
+            """), params)
+            if name is None:
+                raise GroupedRequestError("Отсутствует снимок назначения курьера")
+            await self.session.execute(text("""
+                UPDATE shipments SET status='in_transit',handed_over_at=clock_timestamp()
+                WHERE id=:shipment
+            """), params)
+            await self.session.execute(text("""
+                UPDATE archive_request_items SET status='issued_pending_receipt',updated_at=clock_timestamp()
+                WHERE request_id=:id AND status='extracted'
+            """), params)
+            await self.session.execute(text("""
+                UPDATE cards SET current_location_id=NULL,current_shipment_id=:shipment,
+                    updated_at=clock_timestamp()
+                WHERE id IN (SELECT card_id FROM shipment_cards WHERE shipment_id=:shipment)
+            """), params)
+            await self.session.execute(text("""
+                INSERT INTO domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,payload)
+                VALUES ('shipment.handed_over','shipment',:shipment,:actor,CAST(:payload AS jsonb))
+            """), {**params, "payload": json.dumps({
+                "request_id": str(shipment.request_id), "courier_id": str(shipment.courier_id),
+                "courier_name": name, "card_ids": [str(i.card_id) for i in extracted],
+            })})

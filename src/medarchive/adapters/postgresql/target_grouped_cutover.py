@@ -30,6 +30,14 @@ def _install_grouped_constraints(connection):
     if connection.scalar(text("SELECT EXISTS (SELECT 1 FROM public.archive_requests)")):
         raise RuntimeError("Grouped rehearsal requires empty request history")
     install_ordinary_manifest_constraints_sync(connection, include_p09=True)
+    connection.execute(text("""
+        CREATE TABLE public.grouped_fulfillment_courier_snapshot (
+            shipment_id uuid PRIMARY KEY REFERENCES public.shipments(id) ON DELETE RESTRICT,
+            courier_name text NOT NULL CHECK (btrim(courier_name) <> '')
+        )
+    """))
+    connection.execute(text("REVOKE ALL ON public.grouped_fulfillment_courier_snapshot FROM PUBLIC"))
+
     # The retired single-card parent reservation must not coexist with
     # the target item reservation model. Rehearsal has already proved
     # the parent table empty; retain columns for coordinated ORM cutover.
