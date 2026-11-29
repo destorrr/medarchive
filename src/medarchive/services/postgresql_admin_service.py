@@ -32,7 +32,7 @@ class PostgreSQLAdminService:
         ))
         await self.session.flush()
 
-    async def _protected_directory(self, *, actor_id, kind, action, object_id=None, first=None, second=None, active=None):
+    async def _protected_directory(self, *, actor_id, kind, action, object_id=None, first=None, second=None, active=None, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_directory(uuid,text,text,uuid,text,text,boolean)') IS NOT NULL"
         )):
@@ -41,7 +41,7 @@ class PostgreSQLAdminService:
             "first": first, "second": second, "active": active}
         if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_directory_command(uuid,text,text,uuid,text,text,boolean,uuid,uuid)') IS NOT NULL")):
             from types import SimpleNamespace
-            key = uuid.uuid4()
+            key = command_id or uuid.uuid4()
             result = await self.session.scalar(text("SELECT public.medarchive_directory_command(:actor,:kind,:action,:id,:first,:second,:active,:key,:key)"), {**params, "key": key})
             row = SimpleNamespace(result_code="ok" if result["result_code"] == "success" else result["result_code"], object_id=uuid.UUID(result["result_payload"]["object_id"]) if result["result_code"] == "success" else None)
         else:
@@ -69,8 +69,8 @@ class PostgreSQLAdminService:
         )
         return list(result.scalars().all())
 
-    async def create_branch(self, *, code: str, name: str, actor_id: uuid.UUID | None = None) -> Branch:
-        protected = await self._protected_directory(actor_id=actor_id, kind="branch", action="create", first=code, second=name)
+    async def create_branch(self, *, code: str, name: str, actor_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> Branch:
+        protected = await self._protected_directory(actor_id=actor_id, command_id=command_id, kind="branch", action="create", first=code, second=name)
         if protected is not None:
             return protected
         code, name = code.strip(), name.strip()
@@ -87,9 +87,8 @@ class PostgreSQLAdminService:
         return branch
 
     async def update_branch(
-        self, branch_id: uuid.UUID, *, code: str, name: str, actor_id: uuid.UUID | None = None
-    ) -> Branch:
-        protected = await self._protected_directory(actor_id=actor_id, kind="branch", action="update", object_id=branch_id, first=code, second=name)
+        self, branch_id: uuid.UUID, *, code: str, name: str, actor_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> Branch:
+        protected = await self._protected_directory(actor_id=actor_id, command_id=command_id, kind="branch", action="update", object_id=branch_id, first=code, second=name)
         if protected is not None:
             return protected
         branch = await self.session.get(Branch, branch_id, with_for_update=True)
@@ -113,8 +112,8 @@ class PostgreSQLAdminService:
         await self._audit_admin_change("admin.branch_updated", "branch", branch.id, actor_id, {"before": before, "after": {"code": branch.code, "name": branch.name}})
         return branch
 
-    async def set_branch_active(self, branch_id: uuid.UUID, active: bool, actor_id: uuid.UUID | None = None) -> Branch:
-        protected = await self._protected_directory(actor_id=actor_id, kind="branch", action="active", object_id=branch_id, active=active)
+    async def set_branch_active(self, branch_id: uuid.UUID, active: bool, actor_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> Branch:
+        protected = await self._protected_directory(actor_id=actor_id, command_id=command_id, kind="branch", action="active", object_id=branch_id, active=active)
         if protected is not None:
             return protected
         branch = await self.session.get(Branch, branch_id, with_for_update=True)
@@ -206,9 +205,8 @@ class PostgreSQLAdminService:
         return full_name
 
     async def create_courier(
-        self, *, full_name: str, actor_id: uuid.UUID | None = None
-    ) -> Courier:
-        protected = await self._protected_directory(actor_id=actor_id, kind="courier", action="create", first=full_name)
+        self, *, full_name: str, actor_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> Courier:
+        protected = await self._protected_directory(actor_id=actor_id, command_id=command_id, kind="courier", action="create", first=full_name)
         if protected is not None:
             return protected
         full_name = await self._validate_courier_name(full_name)
@@ -219,9 +217,8 @@ class PostgreSQLAdminService:
         return courier
 
     async def rename_courier(
-        self, courier_id: uuid.UUID, *, full_name: str, actor_id: uuid.UUID | None = None
-    ) -> Courier:
-        protected = await self._protected_directory(actor_id=actor_id, kind="courier", action="update", object_id=courier_id, first=full_name)
+        self, courier_id: uuid.UUID, *, full_name: str, actor_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> Courier:
+        protected = await self._protected_directory(actor_id=actor_id, command_id=command_id, kind="courier", action="update", object_id=courier_id, first=full_name)
         if protected is not None:
             return protected
         full_name = await self._validate_courier_name(full_name, exclude_id=courier_id)
@@ -239,9 +236,8 @@ class PostgreSQLAdminService:
         return courier
 
     async def set_courier_active(
-        self, courier_id: uuid.UUID, active: bool, actor_id: uuid.UUID | None = None
-    ) -> Courier:
-        protected = await self._protected_directory(actor_id=actor_id, kind="courier", action="active", object_id=courier_id, active=active)
+        self, courier_id: uuid.UUID, active: bool, actor_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> Courier:
+        protected = await self._protected_directory(actor_id=actor_id, command_id=command_id, kind="courier", action="active", object_id=courier_id, active=active)
         if protected is not None:
             return protected
         courier = await self.session.get(Courier, courier_id, with_for_update=True)
@@ -265,9 +261,8 @@ class PostgreSQLAdminService:
         return list(result.scalars().all())
 
     async def create_shelf(
-        self, *, section_name: str, shelf_name: str, actor_id: uuid.UUID | None = None
-    ) -> ArchiveShelf:
-        protected = await self._protected_directory(actor_id=actor_id, kind="shelf", action="create", first=section_name, second=shelf_name)
+        self, *, section_name: str, shelf_name: str, actor_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> ArchiveShelf:
+        protected = await self._protected_directory(actor_id=actor_id, command_id=command_id, kind="shelf", action="create", first=section_name, second=shelf_name)
         if protected is not None:
             return protected
         section_name, shelf_name = section_name.strip(), shelf_name.strip()
@@ -282,9 +277,8 @@ class PostgreSQLAdminService:
         return shelf
 
     async def update_shelf(
-        self, shelf_id: uuid.UUID, *, section_name: str, shelf_name: str, actor_id: uuid.UUID | None = None
-    ) -> ArchiveShelf:
-        protected = await self._protected_directory(actor_id=actor_id, kind="shelf", action="update", object_id=shelf_id, first=section_name, second=shelf_name)
+        self, shelf_id: uuid.UUID, *, section_name: str, shelf_name: str, actor_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> ArchiveShelf:
+        protected = await self._protected_directory(actor_id=actor_id, command_id=command_id, kind="shelf", action="update", object_id=shelf_id, first=section_name, second=shelf_name)
         if protected is not None:
             return protected
         shelf = await self.session.get(ArchiveShelf, shelf_id, with_for_update=True)
@@ -300,9 +294,8 @@ class PostgreSQLAdminService:
         return shelf
 
     async def set_shelf_active(
-        self, shelf_id: uuid.UUID, active: bool, actor_id: uuid.UUID | None = None
-    ) -> ArchiveShelf:
-        protected = await self._protected_directory(actor_id=actor_id, kind="shelf", action="active", object_id=shelf_id, active=active)
+        self, shelf_id: uuid.UUID, active: bool, actor_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> ArchiveShelf:
+        protected = await self._protected_directory(actor_id=actor_id, command_id=command_id, kind="shelf", action="active", object_id=shelf_id, active=active)
         if protected is not None:
             return protected
         shelf = await self.session.get(ArchiveShelf, shelf_id, with_for_update=True)
@@ -339,7 +332,7 @@ class PostgreSQLAdminService:
 
     async def _protected_user(self, *, actor_id, action, full_name, role, branch_id,
                               user_id=None, username=None, password_hash=None,
-                              is_active=None, admin_confirmed=False):
+                              is_active=None, admin_confirmed=False, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_user_admin(uuid,text,uuid,text,text,text,uuid,text,boolean,boolean)') IS NOT NULL"
         )):
@@ -349,7 +342,7 @@ class PostgreSQLAdminService:
             "active": is_active, "confirmed": admin_confirmed}
         if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_user_admin_command(uuid,text,uuid,text,text,text,uuid,text,boolean,boolean,uuid,uuid)') IS NOT NULL")):
             from types import SimpleNamespace
-            key = uuid.uuid4()
+            key = command_id or uuid.uuid4()
             result = await self.session.scalar(text("SELECT public.medarchive_user_admin_command(:actor,:action,:target,:username,:name,:role,:branch,:hash,:active,:confirmed,:key,:key)"), {**params, "key": key})
             row = SimpleNamespace(result_code="ok" if result["result_code"] == "success" else result["result_code"], user_id=uuid.UUID(result["result_payload"]["user_id"]) if result["result_code"] == "success" else None)
         else:
@@ -371,9 +364,8 @@ class PostgreSQLAdminService:
     async def create_user(
         self, *, username: str, full_name: str, password_hash: str,
         role: str, branch_id: uuid.UUID | None, actor_id: uuid.UUID | None = None,
-        admin_confirmed: bool = False,
-    ) -> User:
-        protected = await self._protected_user(actor_id=actor_id, action="create", username=username,
+        admin_confirmed: bool = False, command_id: uuid.UUID | None = None) -> User:
+        protected = await self._protected_user(actor_id=actor_id, command_id=command_id, action="create", username=username,
             full_name=full_name, role=role, branch_id=branch_id, password_hash=password_hash,
             admin_confirmed=admin_confirmed)
         if protected is not None:
@@ -403,12 +395,11 @@ class PostgreSQLAdminService:
         self, user_id: uuid.UUID, *, full_name: str, role: str,
         branch_id: uuid.UUID | None, password_hash: str | None = None,
         is_active: bool | None = None, actor_id: uuid.UUID | None = None,
-        admin_confirmed: bool = False,
-    ) -> User:
+        admin_confirmed: bool = False, command_id: uuid.UUID | None = None) -> User:
         # Acquire the shared user-mutation lock before any row lock. This gives
         # concurrent administrator role changes a consistent lock order and
         # prevents deadlocks while checking that one active admin remains.
-        protected = await self._protected_user(actor_id=actor_id, action="update", user_id=user_id,
+        protected = await self._protected_user(actor_id=actor_id, command_id=command_id, action="update", user_id=user_id,
             full_name=full_name, role=role, branch_id=branch_id, password_hash=password_hash,
             is_active=is_active, admin_confirmed=admin_confirmed)
         if protected is not None:
@@ -474,14 +465,13 @@ class PostgreSQLAdminService:
         return await self.set_permission(user_id, code="card_correct", enabled=enabled, actor_id=actor_id)
 
     async def set_permission(
-        self, user_id: uuid.UUID, *, code: str, enabled: bool, actor_id: uuid.UUID
-    ) -> bool:
+        self, user_id: uuid.UUID, *, code: str, enabled: bool, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> bool:
         if await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_set_permission(uuid,uuid,text,boolean)') IS NOT NULL"
         )):
             params = {"actor": actor_id, "target": user_id, "code": code, "enabled": enabled}
             if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_set_permission_command(uuid,uuid,text,boolean,uuid,uuid)') IS NOT NULL")):
-                key = uuid.uuid4()
+                key = command_id or uuid.uuid4()
                 envelope = await self.session.scalar(text("SELECT public.medarchive_set_permission_command(:actor,:target,:code,:enabled,:key,:key)"), {**params,"key":key})
                 result = "ok" if envelope["result_code"] == "success" else envelope["result_code"]
             else:
