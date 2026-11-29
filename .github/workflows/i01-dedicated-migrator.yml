@@ -163,6 +163,35 @@ jobs:
           SQL
           done
           diff -u "$RUNNER_TEMP/counts-${ADMIN_URL##*/}.txt" "$RUNNER_TEMP/counts-${restore##*/}.txt"
+          # Replay the source schema's effective runtime privileges, not PUBLIC defaults.
+          psql "$ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -At <<'SQL' > "$RUNNER_TEMP/runtime-restore.sql"
+          SELECT 'GRANT USAGE ON SCHEMA public TO medarchive_runtime;';
+          SELECT 'REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, medarchive_runtime;';
+          SELECT format('GRANT SELECT ON %I.%I TO medarchive_runtime;', schemaname, tablename)
+            FROM pg_tables WHERE schemaname='public'
+            AND has_table_privilege('medarchive_runtime', format('%I.%I',schemaname,tablename),'SELECT');
+          SELECT format('GRANT EXECUTE ON FUNCTION %I.%I(%s) TO medarchive_runtime;',
+            n.nspname,p.proname,pg_get_function_identity_arguments(p.oid))
+            FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='public' AND p.prokind='f'
+            AND has_function_privilege('medarchive_runtime',p.oid,'EXECUTE');
+          SQL
+          psql "$restore" -X -v ON_ERROR_STOP=1 -c 'SET ROLE medarchive_owner' -f "$RUNNER_TEMP/runtime-restore.sql"
+          for target in "$ADMIN_URL" "$restore"; do
+            psql "$target" -X -q -v ON_ERROR_STOP=1 -At <<'SQL' > "$RUNNER_TEMP/runtime-acl-${target##*/}.txt"
+          SELECT 'table:' || tablename || ':' || has_table_privilege('medarchive_runtime',format('%I.%I',schemaname,tablename),'SELECT')::text
+            FROM pg_tables WHERE schemaname='public' ORDER BY tablename;
+          SELECT 'function:' || p.oid::regprocedure::text || ':' || has_function_privilege('medarchive_runtime',p.oid,'EXECUTE')::text
+            FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='public' AND p.prokind='f' ORDER BY p.oid::regprocedure::text;
+          SQL
+          done
+          diff -u "$RUNNER_TEMP/runtime-acl-${ADMIN_URL##*/}.txt" "$RUNNER_TEMP/runtime-acl-${restore##*/}.txt"
+          psql "$restore" -X -v ON_ERROR_STOP=1 <<'SQL'
+          SET ROLE medarchive_runtime;
+          SELECT count(*) FROM public.cards;
+          RESET ROLE;
+          SQL
           # A no-ACL dump is not a ready-to-start runtime database.
           # Assert that the restored tables do not permit runtime writes.
           psql "$restore" -X -v ON_ERROR_STOP=1 <<'SQL'
