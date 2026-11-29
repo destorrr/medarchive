@@ -214,3 +214,32 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
     assert await c.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),p) == (
         "in_transit" if discrepancy == "extra_box" else "received"
     )
+
+
+@pytest.mark.asyncio
+async def test_ordinary_target_service_handover_and_receipt(pg_session):
+    c = await pg_session.connection()
+    await rehearse_ordinary_manifest_constraints(c)
+    branch, origin, archive, _, sender, archivist, _, courier = await seed_locations(pg_session)
+    card = Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                current_location_id=origin.id, status="active")
+    pg_session.add(card)
+    await pg_session.flush()
+    workflow = PostgreSQLShipmentWorkflow(pg_session)
+    box = await workflow.create_box(location_id=origin.id, actor_id=sender.id,
+                                    card_ids=[card.id])
+    shipment = await workflow.create_draft(from_location_id=origin.id,
+        to_location_id=archive.id, courier_id=courier.id, issued_by=sender.id)
+    await workflow.add_box(shipment_id=shipment.id, box_id=box.id, actor_id=sender.id)
+    await workflow.hand_over(shipment_id=shipment.id, actor_id=sender.id)
+    await c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    await c.execute(text("SET CONSTRAINTS ALL DEFERRED"))
+    assert await c.scalar(text("SELECT count(*) FROM shipment_cards WHERE shipment_id=:id"),
+                          {"id": shipment.id}) == 0
+    await workflow.receive_box(shipment_id=shipment.id, box_id=box.id, actor_id=archivist.id)
+    await c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    assert shipment.status == "received"
+    assert card.current_location_id == archive.id
+    assert card.current_shipment_id is None
+    assert box.current_location_id == archive.id

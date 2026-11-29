@@ -592,8 +592,10 @@ class PostgreSQLShipmentWorkflow:
 
         # Ensure each transported card has exactly one manifest row and that its
         # containing box is explicit. A duplicate is rejected by the PK as well.
-        for card, box_id in boxed_cards:
-            self.session.add(ShipmentCard(shipment_id=shipment.id, card_id=card.id, box_id=box_id))
+        target_manifest = await self._target_box_manifest()
+        if not target_manifest:
+            for card, box_id in boxed_cards:
+                self.session.add(ShipmentCard(shipment_id=shipment.id, card_id=card.id, box_id=box_id))
 
         # Persist the complete manifest while the shipment is still a draft.
         # The deferred composite FKs permit the card/box transit pointers to be
@@ -867,10 +869,18 @@ class PostgreSQLShipmentWorkflow:
         box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
         if box is None or box.current_shipment_id != shipment.id or box.current_location_id is not None:
             raise ShipmentWorkflowError("Коробка не находится в пути в этом отправлении")
-        cards = list((await self.session.scalars(select(Card).join(
-            ShipmentCard, ShipmentCard.card_id == Card.id
-        ).where(ShipmentCard.shipment_id == shipment.id,
-                ShipmentCard.box_id == box_id).order_by(Card.id).with_for_update())).all())
+        if await self._target_box_manifest():
+            cards = list((await self.session.scalars(select(Card).join(
+                BoxCardMembership, BoxCardMembership.card_id == Card.id
+            ).join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id).where(
+                BoxCycle.box_id == box_id, BoxCycle.ended_at.is_(None),
+                BoxCardMembership.removed_at.is_(None),
+            ).order_by(Card.id).with_for_update())).all())
+        else:
+            cards = list((await self.session.scalars(select(Card).join(
+                ShipmentCard, ShipmentCard.card_id == Card.id
+            ).where(ShipmentCard.shipment_id == shipment.id,
+                    ShipmentCard.box_id == box_id).order_by(Card.id).with_for_update())).all())
         if not cards:
             raise ShipmentWorkflowError("В манифесте нет карт коробки")
         if any(card.current_shipment_id != shipment.id or card.current_location_id is not None for card in cards):
@@ -928,8 +938,28 @@ class PostgreSQLShipmentWorkflow:
                 "to_location_id": str(target.id),
             })
 
+    async def _target_box_manifest(self) -> bool:
+        return bool(await self.session.scalar(text("""
+            SELECT EXISTS (SELECT 1 FROM pg_trigger
+                WHERE tgrelid='public.shipment_boxes'::regclass
+                AND tgname='trg_shipment_boxes_rehearsal_manifest' AND tgenabled='O')
+        """)))
+
     async def receive(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
         """Receive an ordinary in-transit shipment after full manifest validation."""
+        if await self._target_box_manifest():
+            async with self.session.begin_nested():
+                shipment = await self.session.scalar(select(Shipment).where(
+                    Shipment.id == shipment_id).with_for_update())
+                if shipment is None or shipment.status != "in_transit":
+                    raise ShipmentWorkflowError("Отправление недоступно для приёмки")
+                boxes = list((await self.session.scalars(select(ShipmentBox.box_id).where(
+                    ShipmentBox.shipment_id == shipment_id).order_by(ShipmentBox.box_id))).all())
+                if not boxes:
+                    raise ShipmentWorkflowError("Подтвердите получение карт по групповой заявке")
+                for box_id in boxes:
+                    await self.receive_box(shipment_id=shipment_id, box_id=box_id, actor_id=actor_id)
+                return shipment
         return await self._receive(
             shipment_id=shipment_id, actor_id=actor_id, expected_status="in_transit",
         )
