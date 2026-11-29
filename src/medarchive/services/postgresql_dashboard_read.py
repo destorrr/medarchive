@@ -101,3 +101,59 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
                                    "height": round(100*b[key]/maximum)}
                                   for b in buckets]})
     return series
+
+
+async def storage_rows(session, *, section="", shelf="", number="", placement="all", sort="number"):
+    """One authorized archive inventory projection for table and visual modes."""
+    if placement not in ("all", "placed", "unplaced") or sort not in ("number", "count"):
+        raise ValueError("Недопустимый фильтр хранения")
+    rows = (await session.execute(text("""
+        SELECT b.id, b.box_number, p.id AS placement_id, sh.section_name, sh.shelf_name,
+               p.placed_at, COALESCE(m.card_count,0) AS card_count
+        FROM boxes b JOIN locations l ON l.id=b.current_location_id
+        LEFT JOIN box_placements p ON p.box_id=b.id AND p.removed_at IS NULL
+        LEFT JOIN archive_shelves sh ON sh.id=p.shelf_id
+        LEFT JOIN LATERAL (
+            SELECT count(*) AS card_count FROM box_cycles bc
+            JOIN box_card_memberships cm ON cm.box_cycle_id=bc.id AND cm.removed_at IS NULL
+            WHERE bc.box_id=b.id AND bc.ended_at IS NULL
+        ) m ON true
+        WHERE l.kind='archive' AND l.is_active AND b.status='active'
+          AND b.current_shipment_id IS NULL
+          AND (:section='' OR sh.section_name=:section)
+          AND (:shelf='' OR sh.shelf_name=:shelf)
+          AND (:number='' OR strpos(lower(b.box_number),lower(:number))>0)
+          AND (:placement='all' OR (:placement='placed' AND p.id IS NOT NULL)
+                                OR (:placement='unplaced' AND p.id IS NULL))
+        ORDER BY CASE WHEN :sort='count' THEN COALESCE(m.card_count,0) END DESC,
+                 b.box_number,b.id
+    """), {"section":section,"shelf":shelf,"number":number.strip(),
+            "placement":placement,"sort":sort})).mappings().all()
+    return [dict(row) for row in rows]
+
+
+async def storage_detail(session, box_id):
+    """Reauthorize the box independently of list filters."""
+    box = (await session.execute(text("""
+        SELECT b.id,b.box_number,sh.section_name,sh.shelf_name
+        FROM boxes b JOIN locations l ON l.id=b.current_location_id
+        LEFT JOIN box_placements p ON p.box_id=b.id AND p.removed_at IS NULL
+        LEFT JOIN archive_shelves sh ON sh.id=p.shelf_id
+        WHERE b.id=:id AND b.status='active' AND l.kind='archive'
+          AND l.is_active AND b.current_shipment_id IS NULL
+    """), {"id":box_id})).mappings().one_or_none()
+    if box is None:
+        return None
+    cards = (await session.execute(text("""
+        SELECT c.id,c.card_number,c.full_name FROM box_cycles bc
+        JOIN box_card_memberships m ON m.box_cycle_id=bc.id AND m.removed_at IS NULL
+        JOIN cards c ON c.id=m.card_id
+        WHERE bc.box_id=:id AND bc.ended_at IS NULL
+        ORDER BY c.full_name,c.card_number
+    """), {"id":box_id})).mappings().all()
+    cycles = (await session.execute(text("""
+        SELECT bc.cycle_number,bc.started_at,bc.ended_at,
+               (SELECT count(*) FROM box_card_memberships m WHERE m.box_cycle_id=bc.id) AS member_count
+        FROM box_cycles bc WHERE bc.box_id=:id ORDER BY bc.cycle_number DESC
+    """), {"id":box_id})).mappings().all()
+    return {"box":dict(box),"cards":cards,"cycles":cycles}

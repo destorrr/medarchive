@@ -40,9 +40,12 @@ async def test_analytics_role_grant_and_filters(pg_session):
                 client.cookies.set("session", get_auth().create_session_token(actor))
                 assert (await client.get("/analytics")).status_code == 403
                 assert (await client.get("/dashboard")).status_code == 200
+                storage = await client.get("/storage")
+                assert storage.status_code == (200 if actor.role == "archive" else 403)
             client.cookies.set("session", get_auth().create_session_token(admin))
             page = await client.get("/analytics")
             assert page.status_code == 200
+            assert (await client.get("/storage?view=table")).status_code == 200
             assert "Передано архивом" in page.text
             assert (await client.get("/analytics?days=8")).status_code == 422
             await PostgreSQLAdminService(session).set_permission(
@@ -67,3 +70,28 @@ async def test_analytics_role_grant_and_filters(pg_session):
     series = await movement_series(pg_session, 30, "all")
     assert len(series) == 3 and all(len(item["points"]) == 5 for item in series)
     assert all(item["total"] == sum(p["count"] for p in item["points"]) for item in series)
+
+
+
+@pytest.mark.asyncio
+async def test_storage_projection_filters_and_empty_boxes(pg_session):
+    from medarchive.adapters.postgresql.models import Box, ArchiveShelf, BoxPlacement
+    from medarchive.services.postgresql_dashboard_read import storage_rows, storage_detail
+    _, branch, archive, _, branch_user, archive_user, _, _ = await seed_locations(pg_session)
+    prefix = uuid4().hex
+    shelf = ArchiveShelf(section_name=prefix,shelf_name="01",is_active=True)
+    boxes = [Box(box_number=prefix+suffix,current_location_id=loc.id,created_by=actor.id)
+             for suffix,loc,actor in (("-placed",archive,archive_user),
+                                      ("-empty",archive,archive_user),
+                                      ("-branch",branch,branch_user))]
+    pg_session.add_all([shelf,*boxes])
+    await pg_session.flush()
+    pg_session.add(BoxPlacement(box_id=boxes[0].id,shelf_id=shelf.id,placed_by=archive_user.id))
+    await pg_session.flush()
+    rows = await storage_rows(pg_session,number=prefix)
+    assert len(rows)==2 and sum(r["card_count"] for r in rows)==0
+    assert len(await storage_rows(pg_session,number=prefix,placement="unplaced"))==1
+    assert len(await storage_rows(pg_session,section=prefix,shelf="01"))==1
+    assert await storage_detail(pg_session,boxes[2].id) is None
+    detail = await storage_detail(pg_session,boxes[0].id)
+    assert detail["cards"]==[] and detail["box"]["section_name"]==prefix

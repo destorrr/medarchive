@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Хранение — МедАрхив{% endblock %}
+{% block content %}
+<header class="page-header"><div><h1>Хранение</h1><p>Фактическое размещение коробок в архиве</p></div></header>
+<section class="card">
+<form method="get" action="/storage">
+<input type="hidden" name="view" value="{{ view }}">
+<label>Секция <select name="section"><option value="">Все</option>{% for name in shelves|map(attribute='section_name')|unique %}<option {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+<label>Полка <select name="shelf"><option value="">Все</option>{% for name in shelves|map(attribute='shelf_name')|unique %}<option {% if filters.shelf==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+<label>Номер коробки <input name="number" value="{{ filters.number }}"></label>
+<label>Размещение <select name="placement">{% for key,label in [('all','Все'),('placed','На полке'),('unplaced','Без размещения')] %}<option value="{{ key }}" {% if filters.placement==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Сортировка <select name="sort"><option value="number">По номеру</option><option value="count" {% if filters.sort=='count' %}selected{% endif %}>По количеству карт</option></select></label>
+<button class="btn btn-primary">Применить</button>
+</form>
+<p>Коробок: {{ total }} · На полках: {{ placed }} · Без размещения: {{ total-placed }} · Карт: {{ total_cards }}</p>
+<p>Вместимость не определена.</p>
+<a class="btn btn-secondary" href="{{ link(view='map',box_id=detail.box.id) if detail else link(view='map') }}">Визуальная схема</a>
+<a class="btn btn-secondary" href="{{ link(view='table',box_id=detail.box.id) if detail else link(view='table') }}">Табличный реестр</a>
+</section>
+{% if view=='map' %}
+<section class="dashboard-stats">
+{% for key,group in groups.items() %}
+<a class="stat-card" href="{{ link(view='table',section=key[0] if key[0]!='Без размещения' else '',shelf=key[1] if key[1]!='—' else '',placement='unplaced' if key[1]=='—' else 'placed') }}"><strong>{{ key[0] }}</strong><div>{{ key[1] }}</div><div>{{ group.boxes }} коробок · {{ group.cards }} карт</div></a>
+{% else %}<p>Коробки не найдены.</p>{% endfor %}
+</section>
+{% else %}
+<section class="card"><div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Размещение</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or '—' }}</td><td><a href="{{ link(page=page,box_id=r.id) }}">{{ r.box_number }}</a></td><td>{{ r.card_count }}</td><td>{{ 'На полке' if r.placement_id else 'Без размещения' }}</td></tr>{% else %}<tr><td colspan="5">Коробки не найдены.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %} Страница {{ page }} {% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
+</section>
+{% endif %}
+{% if detail %}<section class="card"><h2>Коробка {{ detail.box.box_number }}</h2><p>{{ detail.box.section_name or 'Без размещения' }} / {{ detail.box.shelf_name or '—' }}</p>
+<h3>Текущий состав</h3>{% for c in detail.cards %}<p>{{ c.card_number }} · {{ c.full_name }}</p>{% else %}<p>Пустая коробка.</p>{% endfor %}
+<h3>История циклов</h3>{% for c in detail.cycles %}<p>Цикл {{ c.cycle_number }} · {{ c.started_at }} — {{ c.ended_at or 'Открыт' }} · Записей состава: {{ c.member_count }}</p>{% else %}<p>Циклов нет.</p>{% endfor %}
+<a href="{{ link(page=page) }}">Закрыть карточку</a></section>{% endif %}
+{% endblock %}

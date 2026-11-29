@@ -103,6 +103,7 @@ def _dashboard_context(request: Request, user: User, branch_name: str | None) ->
         menu_items.extend([
             {"url": "/receive", "label": "Приёмка"},
             {"url": "/placement", "label": "Размещение"},
+            {"url": "/storage", "label": "Хранение"},
             {"url": "/requests", "label": "Заявки ЦО"},
         ])
     if user.role == "admin":
@@ -808,7 +809,7 @@ async def target_role_home(request, user, session):
             q = await queue_summary(session)
             tiles = [("Заявки ЦО в работе", q["requests"], "/requests/archive/grouped"),
                      ("Коробки ожидают приёмки", q["incoming"], "/receive"),
-                     ("Коробки без размещения", q["unplaced"], "/placement")]
+                     ("Коробки без размещения", q["unplaced"], "/storage?placement=unplaced")]
     ctx = _dashboard_context(request, user, location.name if location else None)
     ctx.update(tiles=tiles, analytics_allowed=await analytics_allowed(session, user))
     return request.app.state.templates.TemplateResponse(
@@ -839,3 +840,48 @@ async def analytics_page(
                       ("Карты ожидают приёмки ЦО", q["awaiting_co"])])
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_analytics.html", context=ctx)
+
+
+
+@router.get("/storage")
+async def storage_page(
+    request: Request, view: str = "map", section: str = "", shelf: str = "",
+    number: str = "", placement: str = "all", sort: str = "number",
+    page: int = 1, box_id: uuid.UUID | None = None,
+    user: User = Depends(require_pg_role("archive", "admin")),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    from urllib.parse import urlencode
+    from medarchive.services.postgresql_dashboard_read import storage_rows, storage_detail
+    if view not in ("map", "table"):
+        raise HTTPException(422)
+    try:
+        rows = await storage_rows(session, section=section, shelf=shelf,
+                                  number=number, placement=placement, sort=sort)
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    detail = await storage_detail(session, box_id) if box_id else None
+    if box_id and detail is None:
+        raise HTTPException(404)
+    shelves = (await session.execute(text("""
+        SELECT section_name,shelf_name FROM archive_shelves
+        WHERE is_active ORDER BY section_name,shelf_name
+    """))).mappings().all()
+    groups = {}
+    for row in rows:
+        key = (row["section_name"] or "Без размещения", row["shelf_name"] or "—")
+        group = groups.setdefault(key, {"boxes":0,"cards":0})
+        group["boxes"] += 1
+        group["cards"] += row["card_count"]
+    page = max(1,page)
+    filters = dict(section=section,shelf=shelf,number=number,placement=placement,sort=sort)
+    def link(**updates):
+        return "/storage?" + urlencode({**filters,"view":view,**updates})
+    ctx = _dashboard_context(request,user,None)
+    ctx.update(view=view, filters=filters, shelves=shelves, groups=groups,
+               rows=rows[(page-1)*50:page*50], total=len(rows),
+               total_cards=sum(r["card_count"] for r in rows),
+               placed=sum(r["placement_id"] is not None for r in rows),
+               detail=detail, page=page, has_next=page*50<len(rows), link=link)
+    return request.app.state.templates.TemplateResponse(
+        request=request,name="postgresql_storage.html",context=ctx)

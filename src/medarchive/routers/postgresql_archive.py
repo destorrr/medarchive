@@ -69,6 +69,7 @@ def _archive_context(request: Request, user: User, **extra) -> dict:
             {"url": "/shipments", "label": "Отправления"},
             {"url": "/receive", "label": "Приёмка"},
             {"url": "/placement", "label": "Размещение"},
+            {"url": "/storage", "label": "Хранение"},
             {"url": "/requests", "label": "Заявки ЦО"},
         ],
     }
