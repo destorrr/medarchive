@@ -215,3 +215,57 @@ async def test_grouped_handover_all_cards_after_courier_change(pg_session):
     assert await pg_session.scalar(text("""
         SELECT courier_name FROM grouped_fulfillment_courier_snapshot WHERE shipment_id=:shipment
     """), {"shipment": shipment}) == "Synthetic replacement"
+
+
+@pytest.mark.asyncio
+async def test_grouped_partial_and_bulk_receipt(pg_session):
+    connection = await pg_session.connection()
+    await rehearse_grouped_request_constraints(connection)
+    branch, _, archive, central, _, archivist, requester, courier = await seed_locations(pg_session)
+    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                  date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                  current_location_id=archive.id, status="active") for _ in range(3)]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    ids = [card.id for card in cards]
+    actor_id, requester_id, central_id = archivist.id, requester.id, central.id
+    workflow = PostgreSQLGroupedRequests(pg_session)
+    parent = await workflow.create_draft(actor_id=requester_id, card_ids=ids)
+    await workflow.submit(request_id=parent, actor_id=requester_id)
+    await workflow.start_processing(request_id=parent, actor_id=actor_id)
+    shipment = await workflow.create_fulfillment_draft(
+        request_id=parent, actor_id=actor_id, courier_id=courier.id)
+    await workflow.handover(shipment_id=shipment, actor_id=actor_id)
+    items = list((await pg_session.scalars(text("""
+        SELECT id FROM archive_request_items WHERE request_id=:id ORDER BY card_id
+    """), {"id": parent})).all())
+    args = {"shipment_id": shipment, "actor_id": requester_id}
+    with pytest.raises(GroupedRequestError):
+        await workflow.confirm_bulk_receipt(**args, item_ids=[items[0], uuid4()])
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM shipment_cards WHERE shipment_id=:shipment AND received_at IS NOT NULL
+    """), {"shipment": shipment}) == 0
+    await workflow.confirm_item_receipt(**args, item_id=items[0])
+    await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    await connection.execute(text("SET CONSTRAINTS ALL DEFERRED"))
+    assert await pg_session.scalar(text("SELECT status FROM shipments WHERE id=:id"),
+                                   {"id": shipment}) == "partially_received"
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "processing"
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM archive_request_items WHERE request_id=:id AND reservation_active
+    """), {"id": parent}) == 3
+    await workflow.confirm_bulk_receipt(**args, item_ids=items[1:])
+    await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    assert await pg_session.scalar(text("SELECT status FROM shipments WHERE id=:id"),
+                                   {"id": shipment}) == "received"
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "completed"
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM archive_request_items WHERE request_id=:id AND reservation_active
+    """), {"id": parent}) == 0
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM cards WHERE current_location_id=:central AND id IN (
+            SELECT card_id FROM shipment_cards WHERE shipment_id=:shipment
+        ) AND current_shipment_id IS NULL
+    """), {"central": central_id, "shipment": shipment}) == 3

@@ -442,3 +442,96 @@ class PostgreSQLGroupedRequests:
                 "request_id": str(shipment.request_id), "courier_id": str(shipment.courier_id),
                 "courier_name": name, "card_ids": [str(i.card_id) for i in extracted],
             })})
+
+    async def confirm_item_receipt(self, *, shipment_id: UUID, actor_id: UUID, item_id: UUID):
+        await self.confirm_bulk_receipt(shipment_id=shipment_id, actor_id=actor_id,
+                                        item_ids=[item_id])
+
+    async def confirm_bulk_receipt(self, *, shipment_id: UUID, actor_id: UUID,
+                                   item_ids: list[UUID]):
+        """Receive only selected cards; close the parent after the final receipt."""
+        if not item_ids or len(item_ids) != len(set(item_ids)):
+            raise GroupedRequestError("Выберите карты без повторов")
+        async with self.session.begin_nested():
+            await self._actor(actor_id, "central_office")
+            params = {"shipment": shipment_id, "actor": actor_id}
+            parent = await self.session.scalar(text("""
+                SELECT request_id FROM shipments WHERE id=:shipment
+            """), params)
+            if parent is None or await self.session.scalar(text("""
+                SELECT status FROM archive_requests WHERE id=:id FOR UPDATE
+            """), {"id": parent}) != "processing":
+                raise GroupedRequestError("Отправление недоступно для получения")
+            shipment = (await self.session.execute(text("""
+                SELECT s.status,s.to_location_id,l.kind,l.is_active FROM shipments s
+                JOIN locations l ON l.id=s.to_location_id
+                WHERE s.id=:shipment FOR UPDATE OF s
+            """), params)).one_or_none()
+            if (shipment is None or shipment.status not in ("in_transit","partially_received")
+                    or shipment.kind != "central_office" or not shipment.is_active):
+                raise GroupedRequestError("Отправление недоступно для получения")
+            rows = (await self.session.execute(text("""
+                SELECT i.id,i.card_id,i.status,sc.received_at
+                FROM archive_request_items i JOIN shipment_cards sc
+                    ON sc.request_item_id=i.id AND sc.card_id=i.card_id
+                WHERE i.request_id=:id AND sc.shipment_id=:shipment
+                ORDER BY i.card_id FOR UPDATE OF i,sc
+            """), {**params, "id": parent})).all()
+            selected = [r for r in rows if r.id in item_ids]
+            if len(selected) != len(item_ids) or any(
+                r.status != "issued_pending_receipt" or r.received_at is not None for r in selected
+            ):
+                raise GroupedRequestError("Выбранная карта недоступна для получения")
+            for row in selected:
+                card = (await self.session.execute(text("""
+                    SELECT status,current_shipment_id,current_location_id FROM cards
+                    WHERE id=:card FOR UPDATE
+                """), {"card": row.card_id})).one_or_none()
+                if (card is None or card.status != "active"
+                        or card.current_shipment_id != shipment_id or card.current_location_id is not None):
+                    raise GroupedRequestError("Карта не находится в отправлении")
+            for row in selected:
+                q = {**params, "card": row.card_id, "item": row.id,
+                     "destination": shipment.to_location_id}
+                await self.session.execute(text("""
+                    UPDATE shipment_cards SET received_at=clock_timestamp(),received_by=:actor
+                    WHERE shipment_id=:shipment AND card_id=:card
+                """), q)
+                await self.session.execute(text("""
+                    UPDATE cards SET current_location_id=:destination,current_shipment_id=NULL,
+                        updated_at=clock_timestamp() WHERE id=:card
+                """), q)
+                await self.session.execute(text("""
+                    UPDATE archive_request_items SET status='completed',
+                        resolved_at=clock_timestamp(),resolved_by=:actor,updated_at=clock_timestamp()
+                    WHERE id=:item
+                """), q)
+                await self._event(parent, actor_id, "archive_request.item_received",
+                                  {"item_id": str(row.id), "card_id": str(row.card_id),
+                                   "shipment_id": str(shipment_id)})
+            remaining = await self.session.scalar(text("""
+                SELECT count(*) FROM shipment_cards
+                WHERE shipment_id=:shipment AND received_at IS NULL
+            """), params)
+            if remaining:
+                await self.session.execute(text("""
+                    UPDATE shipments SET status='partially_received' WHERE id=:shipment
+                """), params)
+            else:
+                await self.session.execute(text("""
+                    UPDATE shipments SET status='received',received_at=clock_timestamp(),
+                        received_by=:actor WHERE id=:shipment
+                """), params)
+                await self.session.execute(text("""
+                    UPDATE archive_requests SET status='completed',updated_at=clock_timestamp()
+                    WHERE id=:id
+                """), {"id": parent})
+                await self.session.execute(text("""
+                    UPDATE archive_request_items SET reservation_active=false,updated_at=clock_timestamp()
+                    WHERE request_id=:id AND reservation_active
+                """), {"id": parent})
+                await self.session.execute(text("""
+                    INSERT INTO domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,payload)
+                    VALUES ('shipment.received','shipment',:shipment,:actor,CAST(:payload AS jsonb))
+                """), {**params, "payload": json.dumps({"request_id": str(parent)})})
+                await self._event(parent, actor_id, "archive_request.completed")
