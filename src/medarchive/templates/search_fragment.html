@@ -33,6 +33,7 @@
         {% else %}
         <div class="ci-nobox">нет активной коробки</div>
         {% endif %}
+        {% if c.responsibility %}<div class="ci-detail">Учётная ответственность: {{ c.responsibility }}</div>{% endif %}
         {% if c.stale %}<div class="ci-stale">не выписана из коробок: {{ c.stale|join(", ") }}</div>{% endif %}
     </div>
     {% endfor %}

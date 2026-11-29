@@ -68,30 +68,40 @@ async def seed_locations(session):
 
 
 @pytest.mark.asyncio
-async def test_branch_box_shipment_is_handed_over_and_received_atomically(pg_session):
+@pytest.mark.parametrize("source_kind", ["branch", "central_office"])
+async def test_branch_box_shipment_is_handed_over_and_received_atomically(pg_session, source_kind):
+    from medarchive.services.postgresql_responsibility import current_responsibilities
     (
         branch, branch_loc, archive_loc, _central_loc,
         branch_user, archive_user, _central_user, courier,
     ) = await seed_locations(pg_session)
 
+    source = branch_loc if source_kind == "branch" else _central_loc
+    sender = branch_user if source_kind == "branch" else _central_user
     card = Card(
         card_number=f"C-{uuid.uuid4().hex}", full_name="Test patient",
         date_of_birth=__import__("datetime").date(1980, 1, 1),
-        origin_branch_id=branch.id, current_location_id=branch_loc.id, status="active",
+        origin_branch_id=branch.id, current_location_id=source.id, status="active",
     )
     pg_session.add(card)
     await pg_session.flush()
     workflow = PostgreSQLShipmentWorkflow(pg_session)
-    box = await workflow.create_box(location_id=branch_loc.id, actor_id=branch_user.id)
+    box = await workflow.create_box(location_id=source.id, actor_id=sender.id)
     await workflow.add_card_to_box(
-        box_id=box.id, card_id=card.id, actor_id=branch_user.id,
+        box_id=box.id, card_id=card.id, actor_id=sender.id,
     )
     shipment = await workflow.create_draft(
-        from_location_id=branch_loc.id, to_location_id=archive_loc.id,
-        courier_id=courier.id, issued_by=branch_user.id,
+        from_location_id=source.id, to_location_id=archive_loc.id,
+        courier_id=courier.id, issued_by=sender.id,
     )
-    await workflow.add_box(shipment_id=shipment.id, box_id=box.id, actor_id=branch_user.id)
-    await workflow.hand_over(shipment_id=shipment.id, actor_id=branch_user.id)
+    await workflow.add_box(shipment_id=shipment.id, box_id=box.id, actor_id=sender.id)
+    for model, oid in ((Card, card.id), (Box, box.id)):
+        r = (await current_responsibilities(pg_session, model, [oid]))[oid]
+        assert (r.subject_kind, r.subject_id) == ("location", source.id)
+    await workflow.hand_over(shipment_id=shipment.id, actor_id=sender.id)
+    for model, oid in ((Card, card.id), (Box, box.id)):
+        r = (await current_responsibilities(pg_session, model, [oid]))[oid]
+        assert (r.subject_kind, r.subject_id) == ("courier", courier.id)
 
     await pg_session.refresh(box)
     await pg_session.refresh(card)
@@ -117,6 +127,10 @@ async def test_branch_box_shipment_is_handed_over_and_received_atomically(pg_ses
     assert box.current_shipment_id is None
     assert card.current_location_id == archive_loc.id
     assert card.current_shipment_id is None
+
+    for model, oid in ((Card, card.id), (Box, box.id)):
+        r = (await current_responsibilities(pg_session, model, [oid]))[oid]
+        assert (r.subject_kind, r.subject_id) == ("location", archive_loc.id)
 
 
 @pytest.mark.asyncio

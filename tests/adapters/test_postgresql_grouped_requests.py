@@ -219,6 +219,7 @@ async def test_grouped_handover_all_cards_after_courier_change(pg_session):
 
 @pytest.mark.asyncio
 async def test_grouped_partial_and_bulk_receipt(pg_session):
+    from medarchive.services.postgresql_responsibility import current_responsibilities
     connection = await pg_session.connection()
     await rehearse_grouped_request_constraints(connection)
     branch, _, archive, central, _, archivist, requester, courier = await seed_locations(pg_session)
@@ -235,7 +236,11 @@ async def test_grouped_partial_and_bulk_receipt(pg_session):
     await workflow.start_processing(request_id=parent, actor_id=actor_id)
     shipment = await workflow.create_fulfillment_draft(
         request_id=parent, actor_id=actor_id, courier_id=courier.id)
+    before = await current_responsibilities(pg_session, Card, ids)
+    assert all((r.subject_kind, r.subject_id) == ("location", archive.id) for r in before.values())
     await workflow.handover(shipment_id=shipment, actor_id=actor_id)
+    transit = await current_responsibilities(pg_session, Card, ids)
+    assert all((r.subject_kind, r.subject_id) == ("courier", courier.id) for r in transit.values())
     items = list((await pg_session.scalars(text("""
         SELECT id FROM archive_request_items WHERE request_id=:id ORDER BY card_id
     """), {"id": parent})).all())
@@ -255,7 +260,12 @@ async def test_grouped_partial_and_bulk_receipt(pg_session):
     assert await pg_session.scalar(text("""
         SELECT count(*) FROM archive_request_items WHERE request_id=:id AND reservation_active
     """), {"id": parent}) == 3
+    partial = await current_responsibilities(pg_session, Card, ids)
+    assert sum(r.subject_kind == "location" and r.subject_id == central_id for r in partial.values()) == 1
+    assert sum(r.subject_kind == "courier" and r.subject_id == courier.id for r in partial.values()) == 2
     await workflow.confirm_bulk_receipt(**args, item_ids=items[1:])
+    final = await current_responsibilities(pg_session, Card, ids)
+    assert all((r.subject_kind, r.subject_id) == ("location", central_id) for r in final.values())
     await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
     assert await pg_session.scalar(text("SELECT status FROM shipments WHERE id=:id"),
                                    {"id": shipment}) == "received"

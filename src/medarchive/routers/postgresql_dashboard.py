@@ -30,6 +30,7 @@ from medarchive.adapters.postgresql.models import (
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.adapters.postgresql.repositories import CardRepository
+from medarchive.services.postgresql_responsibility import current_responsibilities
 
 
 router = APIRouter()
@@ -205,7 +206,7 @@ async def postgresql_dashboard(
                 .select_from(ShipmentCard)
                 .join(Shipment, Shipment.id == ShipmentCard.shipment_id)
                 .where(
-                    Shipment.status == "in_transit",
+                    Shipment.status.in_(("in_transit", "partially_received")),
                     or_(
                         Shipment.from_location_id == scope_location_id,
                         Shipment.to_location_id == scope_location_id,
@@ -229,7 +230,7 @@ async def postgresql_dashboard(
                 .select_from(ShipmentBox)
                 .join(Shipment, Shipment.id == ShipmentBox.shipment_id)
                 .where(
-                    Shipment.status == "in_transit",
+                    Shipment.status.in_(("in_transit", "partially_received")),
                     or_(
                         Shipment.from_location_id == scope_location_id,
                         Shipment.to_location_id == scope_location_id,
@@ -397,7 +398,7 @@ async def _search_context(
     ])
     if location_id is not None:
         visible_shipments = select(Shipment.id).where(
-            Shipment.status == "in_transit",
+            Shipment.status.in_(("in_transit", "partially_received")),
             or_(
                 Shipment.from_location_id == location_id,
                 Shipment.to_location_id == location_id,
@@ -460,7 +461,9 @@ async def _search_context(
             for placement, shelf in rows
         }
 
+    responsibilities = await current_responsibilities(session, Card, card_ids)
     for card in matched_cards:
+        responsibility = responsibilities[card.id]
         location = locations_by_id.get(card.current_location_id)
         status_label, status_badge = _card_status(
             card, location.kind if location else None
@@ -474,6 +477,8 @@ async def _search_context(
             "phone": card.phone,
             "status_label": status_label,
             "status_badge": status_badge,
+            "responsibility": ("Курьер: " if responsibility.subject_kind == "courier" else "")
+                + responsibility.subject_name,
             "box_number": membership.get("box_number"),
             "place": membership.get("place") or card_placements.get(card.id)
             or (location.name if location else ("В пути" if card.current_shipment_id else None)),

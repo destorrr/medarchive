@@ -440,7 +440,8 @@ class PostgreSQLGroupedRequests:
                 VALUES ('shipment.handed_over','shipment',:shipment,:actor,CAST(:payload AS jsonb))
             """), {**params, "payload": json.dumps({
                 "request_id": str(shipment.request_id), "courier_id": str(shipment.courier_id),
-                "courier_name": name, "card_ids": [str(i.card_id) for i in extracted],
+                "courier_name": name, "courier_full_name": name,
+                "card_ids": [str(i.card_id) for i in extracted],
             })})
 
     async def confirm_item_receipt(self, *, shipment_id: UUID, actor_id: UUID, item_id: UUID):
