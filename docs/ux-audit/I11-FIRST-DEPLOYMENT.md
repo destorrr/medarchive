@@ -1,0 +1,15 @@
+# I11 — первое развёртывание МедАрхива
+
+Первый выпуск, существующих данных нет. PostgreSQL 16, Python 3.12, целевой Alembic head 0059_credential_ledger. Не использовать SQLite, stamp или старые production-реквизиты. Выполнять оператором на согласованном сервере, не в GitHub Actions.
+
+1. Установить PostgreSQL 16 и клиентские инструменты той же версии, Python 3.12, age, TLS reverse proxy. Разместить утверждённый код в /opt/medarchive; создать .venv и выполнить `.venv/bin/pip install -c constraints/ci-python312.txt -e .`. Не публиковать PostgreSQL и порт 8000 наружу.
+2. Создать пустую БД medarchive от администратора PostgreSQL. В ней выполнить `psql -X -v ON_ERROR_STOP=1 -f db/postgresql/bootstrap-principals.sql` с явно выбранным подключением. Выдать CONNECT на БД ролям medarchive_migrator, medarchive_runtime, medarchive_backup; выдать USAGE, CREATE на public роли medarchive_owner. Установить уникальные пароли трёх LOGIN-ролей интерактивно через psql `\password`. Не выдавать runtime/backup членство в owner.
+3. В отдельной защищённой оболочке оператора задать MEDARCHIVE_MIGRATION_DATABASE_URL с логином medarchive_migrator и выполнить `.venv/bin/alembic upgrade head`, затем `.venv/bin/alembic current`. Проверить head. Удалить переменную из оболочки после работ. Выполнить db/postgresql/grant-backup-read.sql от medarchive_owner (оператор через SET ROLE). Не использовать миграционный URL в systemd.
+4. Создать первого администратора до запуска приложения. Существующая CLI выполняет INSERT, поэтому запускать её только с временным авторизованным подключением с правом записи (оператор PostgreSQL), не выдавать DML runtime. Задать MEDARCHIVE_DATABASE_URL для этого подключения и выполнить `.venv/bin/medarchive-admin create-admin --username admin --full-name "Имя Фамилия"`. Установить сильный пароль интерактивно; удалить привилегированный URL из окружения. Не использовать эту учётную запись БД для приложения.
+5. Выполнить `sudo bash scripts/install.sh`. Заполнить /etc/medarchive/medarchive.env: runtime URL с ролью medarchive_runtime, отдельный backup URL с medarchive_backup, уникальный секрет (не менее 32 символов), MEDARCHIVE_COOKIE_SECURE=true, MEDARCHIVE_ENVIRONMENT=production и публичный age recipient. Закрытый ключ хранить вне сервера. Не передавать секреты в GitHub.
+6. Настроить TLS proxy на 127.0.0.1:8000. Запустить `sudo systemctl enable --now medarchive`, проверить вход и рабочие разделы четырёх ролей. Проверить физический HID на рабочем месте.
+7. Запустить `sudo systemctl start medarchive-backup.service`, проверить результат и зашифрованный файл. Проверить восстановление в отдельную БД с восстановлением ACL согласно проверенному сценарию dedicated CI. Только затем `sudo systemctl enable --now medarchive-backup.timer`. Хранить дополнительную зашифрованную копию вне сервера.
+
+## Граница выпуска
+
+CI подтверждает чистую миграцию, автоматизированные проверки и восстановление на синтетических данных. Фактический запуск, TLS, рабочий HID и первый backup на выбранном сервере не подтверждены. Без согласованного сервера не выполнять развёртывание. Список I11 не расширяется.
