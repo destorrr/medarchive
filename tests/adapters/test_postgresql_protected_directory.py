@@ -1,0 +1,45 @@
+"""Administrative directories through restricted runtime."""
+from uuid import uuid4
+import pytest
+from sqlalchemy import text
+from medarchive.adapters.postgresql.models import User
+from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
+from tests.adapters.test_postgresql_shipment_workflow import pg_session, seed_locations
+
+
+@pytest.mark.asyncio
+async def test_protected_directory(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_directory(uuid,text,text,uuid,text,text,boolean)') IS NOT NULL")):
+        pytest.skip("Target schema required")
+    _, _, _, _, _, _, requester, _ = await seed_locations(pg_session)
+    admin=User(username=uuid4().hex,password_hash="x",full_name="Admin",role="admin",is_active=True)
+    pg_session.add(admin)
+    await pg_session.flush()
+    aid,uid=admin.id,requester.id
+    service=PostgreSQLAdminService(pg_session)
+    tables="public.branches,public.locations,public.couriers,public.archive_shelves,public.admin_security_audit"
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON "+tables+" TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        code=uuid4().hex[:12]
+        with pytest.raises(ValueError):
+            await service.create_branch(code=code,name="Test",actor_id=uid)
+        branch=await service.create_branch(code=code,name="Test",actor_id=aid)
+        bid=branch.id
+        await service.update_branch(bid,code=code,name="New name",actor_id=aid)
+        assert await pg_session.scalar(text("SELECT name FROM public.locations WHERE branch_id=:id"),{"id":bid})=="New name"
+        assert not (await service.set_branch_active(bid,False,actor_id=aid)).is_active
+        courier=await service.create_courier(full_name="Test "+uuid4().hex,actor_id=aid)
+        cid=courier.id
+        with pytest.raises(ValueError):
+            await service.create_courier(full_name=courier.full_name.upper(),actor_id=aid)
+        await service.rename_courier(cid,full_name="New "+uuid4().hex,actor_id=aid)
+        assert not (await service.set_courier_active(cid,False,actor_id=aid)).is_active
+        shelf=await service.create_shelf(section_name="Test",shelf_name=uuid4().hex,actor_id=aid)
+        sid=shelf.id
+        await service.update_shelf(sid,section_name="New",shelf_name=uuid4().hex,actor_id=aid)
+        assert not (await service.set_shelf_active(sid,False,actor_id=aid)).is_active
+        await pg_session.execute(text("RESET ROLE"))
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))

@@ -32,6 +32,32 @@ class PostgreSQLAdminService:
         ))
         await self.session.flush()
 
+    async def _protected_directory(self, *, actor_id, kind, action, object_id=None, first=None, second=None, active=None):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_directory(uuid,text,text,uuid,text,text,boolean)') IS NOT NULL"
+        )):
+            return None
+        row = (await self.session.execute(text(
+            "SELECT * FROM public.medarchive_directory(:actor,:kind,:action,:id,:first,:second,:active)"
+        ), {"actor": actor_id, "kind": kind, "action": action, "id": object_id,
+            "first": first, "second": second, "active": active})).one()
+        if row.result_code == "missing":
+            raise LookupError("Запись не найдена")
+        if row.result_code == "location":
+            raise RuntimeError("Для филиала отсутствует логистическая локация")
+        if row.result_code != "ok":
+            raise ValueError({
+                "scope": "Требуется действующий администратор",
+                "fields": "Заполните обязательные поля",
+                "duplicate": "Курьер с таким ФИО уже существует",
+                "users": "Сначала отключите пользователей этого филиала",
+                "inventory": "Нельзя отключить филиал: на его балансе остаются карты или коробки",
+                "shipments": "Нельзя отключить филиал: есть незавершённые отправления",
+                "occupied": "Сначала снимите все коробки и карты с этой полки",
+            }.get(row.result_code, "Операция недоступна"))
+        model = {"branch": Branch, "courier": Courier, "shelf": ArchiveShelf}[kind]
+        return await self.session.get(model, row.object_id, populate_existing=True)
+
     async def list_branches(self) -> list[Branch]:
         result = await self.session.execute(
             select(Branch).order_by(Branch.code, Branch.name)
@@ -39,6 +65,9 @@ class PostgreSQLAdminService:
         return list(result.scalars().all())
 
     async def create_branch(self, *, code: str, name: str, actor_id: uuid.UUID | None = None) -> Branch:
+        protected = await self._protected_directory(actor_id=actor_id, kind="branch", action="create", first=code, second=name)
+        if protected is not None:
+            return protected
         code, name = code.strip(), name.strip()
         if not code or not name:
             raise ValueError("Код и название филиала обязательны")
@@ -55,6 +84,9 @@ class PostgreSQLAdminService:
     async def update_branch(
         self, branch_id: uuid.UUID, *, code: str, name: str, actor_id: uuid.UUID | None = None
     ) -> Branch:
+        protected = await self._protected_directory(actor_id=actor_id, kind="branch", action="update", object_id=branch_id, first=code, second=name)
+        if protected is not None:
+            return protected
         branch = await self.session.get(Branch, branch_id, with_for_update=True)
         if branch is None:
             raise LookupError("Филиал не найден")
@@ -77,6 +109,9 @@ class PostgreSQLAdminService:
         return branch
 
     async def set_branch_active(self, branch_id: uuid.UUID, active: bool, actor_id: uuid.UUID | None = None) -> Branch:
+        protected = await self._protected_directory(actor_id=actor_id, kind="branch", action="active", object_id=branch_id, active=active)
+        if protected is not None:
+            return protected
         branch = await self.session.get(Branch, branch_id, with_for_update=True)
         if branch is None:
             raise LookupError("Филиал не найден")
@@ -168,6 +203,9 @@ class PostgreSQLAdminService:
     async def create_courier(
         self, *, full_name: str, actor_id: uuid.UUID | None = None
     ) -> Courier:
+        protected = await self._protected_directory(actor_id=actor_id, kind="courier", action="create", first=full_name)
+        if protected is not None:
+            return protected
         full_name = await self._validate_courier_name(full_name)
         courier = Courier(full_name=full_name, is_active=True)
         self.session.add(courier)
@@ -178,6 +216,9 @@ class PostgreSQLAdminService:
     async def rename_courier(
         self, courier_id: uuid.UUID, *, full_name: str, actor_id: uuid.UUID | None = None
     ) -> Courier:
+        protected = await self._protected_directory(actor_id=actor_id, kind="courier", action="update", object_id=courier_id, first=full_name)
+        if protected is not None:
+            return protected
         full_name = await self._validate_courier_name(full_name, exclude_id=courier_id)
         courier = await self.session.get(Courier, courier_id, with_for_update=True)
         if courier is None:
@@ -195,6 +236,9 @@ class PostgreSQLAdminService:
     async def set_courier_active(
         self, courier_id: uuid.UUID, active: bool, actor_id: uuid.UUID | None = None
     ) -> Courier:
+        protected = await self._protected_directory(actor_id=actor_id, kind="courier", action="active", object_id=courier_id, active=active)
+        if protected is not None:
+            return protected
         courier = await self.session.get(Courier, courier_id, with_for_update=True)
         if courier is None:
             raise LookupError("Курьер не найден")
@@ -218,6 +262,9 @@ class PostgreSQLAdminService:
     async def create_shelf(
         self, *, section_name: str, shelf_name: str, actor_id: uuid.UUID | None = None
     ) -> ArchiveShelf:
+        protected = await self._protected_directory(actor_id=actor_id, kind="shelf", action="create", first=section_name, second=shelf_name)
+        if protected is not None:
+            return protected
         section_name, shelf_name = section_name.strip(), shelf_name.strip()
         if not section_name or not shelf_name:
             raise ValueError("Секция и номер полки обязательны")
@@ -232,6 +279,9 @@ class PostgreSQLAdminService:
     async def update_shelf(
         self, shelf_id: uuid.UUID, *, section_name: str, shelf_name: str, actor_id: uuid.UUID | None = None
     ) -> ArchiveShelf:
+        protected = await self._protected_directory(actor_id=actor_id, kind="shelf", action="update", object_id=shelf_id, first=section_name, second=shelf_name)
+        if protected is not None:
+            return protected
         shelf = await self.session.get(ArchiveShelf, shelf_id, with_for_update=True)
         if shelf is None:
             raise LookupError("Архивная полка не найдена")
@@ -247,6 +297,9 @@ class PostgreSQLAdminService:
     async def set_shelf_active(
         self, shelf_id: uuid.UUID, active: bool, actor_id: uuid.UUID | None = None
     ) -> ArchiveShelf:
+        protected = await self._protected_directory(actor_id=actor_id, kind="shelf", action="active", object_id=shelf_id, active=active)
+        if protected is not None:
+            return protected
         shelf = await self.session.get(ArchiveShelf, shelf_id, with_for_update=True)
         if shelf is None:
             raise LookupError("Архивная полка не найдена")
