@@ -27,8 +27,9 @@ async def test_postgresql_dependency_is_available_when_enabled():
 
 
 @pytest.mark.asyncio
-async def test_postgresql_dependency_is_disabled_by_default():
-    config = Config(secret_key="test-secret")
+async def test_postgresql_dependency_is_disabled_in_explicit_legacy_test_mode():
+    config = Config(secret_key="test-secret", auth_backend="sqlite",
+                    postgres_enabled=False, environment="test")
     init_dependencies(config)
 
     with pytest.raises(RuntimeError, match="MEDARCHIVE_POSTGRES_ENABLED"):

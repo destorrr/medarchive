@@ -12,6 +12,9 @@ def test_config(monkeypatch):
     try:
         with monkeypatch.context() as env:
             env.setenv("MEDARCHIVE_DB_PATH", path)
+            env.setenv("MEDARCHIVE_ENVIRONMENT", "test")
+            env.setenv("MEDARCHIVE_AUTH_BACKEND", "sqlite")
+            env.setenv("MEDARCHIVE_POSTGRES_ENABLED", "false")
             env.setenv("MEDARCHIVE_SECRET_KEY", "test-secret-key-for-testing")
             yield Config()
     finally:

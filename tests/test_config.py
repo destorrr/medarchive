@@ -12,7 +12,8 @@ class TestConfig:
         assert cfg.secret_key is None
         assert cfg.database_url.startswith("postgresql+asyncpg://")
         assert cfg.effective_database_url == cfg.database_url
-        assert cfg.postgres_enabled is False
+        assert cfg.postgres_enabled is True
+        assert cfg.auth_backend == "postgresql"
 
     def test_from_env(self, monkeypatch):
         """Переменные окружения переопределяют дефолты."""

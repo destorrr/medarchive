@@ -22,14 +22,14 @@ _auth: AuthService | None = None
 
 def init_dependencies(config: Config) -> None:
     global _db, _pg_db, _auth
-    _db = SQLiteDatabase(config)
+    _db = SQLiteDatabase(config) if config.auth_backend == "sqlite" and config.environment == "test" else None
     _pg_db = PostgreSQLDatabase(config.effective_database_url) if config.postgres_enabled else None
     _auth = AuthService(secret_key=config.effective_secret_key)
 
 
 async def get_db() -> SQLiteDatabase:
     if _db is None:
-        raise RuntimeError("Dependencies not initialized. Call init_dependencies first.")
+        raise RuntimeError("SQLite adapter is unavailable outside isolated legacy tests.")
     await _db.init()
     return _db
 

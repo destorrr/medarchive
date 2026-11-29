@@ -15,11 +15,11 @@ class Config:
         )
     )
     postgres_enabled: bool = field(
-        default_factory=lambda: os.environ.get("MEDARCHIVE_POSTGRES_ENABLED", "false").strip().lower()
+        default_factory=lambda: os.environ.get("MEDARCHIVE_POSTGRES_ENABLED", "true").strip().lower()
         in {"1", "true", "yes", "on"}
     )
     auth_backend: str = field(
-        default_factory=lambda: os.environ.get("MEDARCHIVE_AUTH_BACKEND", "sqlite").strip().lower()
+        default_factory=lambda: os.environ.get("MEDARCHIVE_AUTH_BACKEND", "postgresql").strip().lower()
     )
     environment: str = field(
         default_factory=lambda: os.environ.get("MEDARCHIVE_ENVIRONMENT", "development").strip().lower()
@@ -37,10 +37,14 @@ class Config:
             raise ValueError("MEDARCHIVE_AUTH_BACKEND must be sqlite or postgresql")
         if self.environment not in {"development", "test", "production"}:
             raise ValueError("MEDARCHIVE_ENVIRONMENT must be development, test or production")
+        if self.auth_backend == "sqlite" and self.environment != "test":
+            raise ValueError("SQLite is retired; MEDARCHIVE_AUTH_BACKEND must be postgresql outside isolated tests")
         if self.auth_backend == "postgresql" and not self.postgres_enabled:
             raise ValueError(
                 "MEDARCHIVE_POSTGRES_ENABLED=true is required for PostgreSQL authentication"
             )
+        if self.auth_backend == "postgresql":
+            self.effective_database_url
         if self.environment == "production" and self.auth_backend == "postgresql":
             if not self.cookie_secure:
                 raise ValueError(
