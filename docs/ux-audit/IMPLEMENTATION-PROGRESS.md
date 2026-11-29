@@ -608,3 +608,5 @@ I10 B05-1 CI correction: 48eb9c1 Dedicated 46264708465 success, Foundation 46264
 I10 B05-1: 42d3697 both CI successful (Foundation 46265053446, Dedicated 46265053481). Effective invalidation/reopening and reclosure regression verified; timeline updated. Full browser verification remains outstanding under existing I11 UX gate. Proceed to B06-1.
 
 I10 B06-1: migration 0046 implements protected single-box placement correction during active reservation, explicit archive-only placement_correct grant via existing admin permission mechanism, closed reason catalog wrong_shelf/unrecorded_move, separate event and UI form. Initial rejection regression added; positive reservation-path test and CI verification remain open. No new role or route between locations.
+
+I10 B06-1: 6884126 both CI successful (Foundation 46265744452, Dedicated 46265744388). Added positive restricted-runtime integration test for correction during submitted P09 reservation, normal move refusal, retained placement history, unchanged request, membership and location. Positive test CI pending.

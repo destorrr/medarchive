@@ -71,3 +71,49 @@ async def test_placement_correction_requires_permission_and_reservation(pg_sessi
     with pytest.raises(ArchiveWorkflowError,match="причину"):
         await service.correct_placement(box_id=bid,shelf_id=sid2,actor_id=uid,reason_code="invalid")
     assert await pg_session.scalar(text("SELECT count(*) FROM public.box_placements WHERE box_id=:b AND removed_at IS NULL AND shelf_id=:s"),{"b":bid,"s":sid1}) == 1
+
+
+@pytest.mark.asyncio
+async def test_placement_correction_with_active_reservation(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_correct_placement(uuid,uuid,uuid,text)') IS NOT NULL")):
+        pytest.skip("Target correction migration required")
+    from medarchive.adapters.postgresql.models import User
+    from medarchive.services.postgresql_grouped_requests import PostgreSQLGroupedRequests
+    from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
+    branch, _, archive, _, _, actor, requester, _ = await seed_locations(pg_session)
+    admin = User(username=uuid4().hex,password_hash="x",full_name="Test admin",role="admin",is_active=True)
+    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    shelves = [ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True) for _ in range(2)]
+    pg_session.add_all([admin,card,*shelves])
+    await pg_session.flush()
+    uid,rid,aid,loc,cid = actor.id,requester.id,admin.id,archive.id,card.id
+    sid1,sid2 = [s.id for s in shelves]
+    box = await PostgreSQLShipmentWorkflow(pg_session).create_box(location_id=loc,actor_id=uid,card_ids=[cid])
+    bid = box.id
+    service = PostgreSQLArchiveWorkflow(pg_session)
+    original = await service.place_box(box_id=bid,shelf_id=sid1,actor_id=uid)
+    old_id = original.id
+    await PostgreSQLAdminService(pg_session).set_permission(uid,code="placement_correct",enabled=True,actor_id=aid)
+    with pytest.raises(ArchiveWorkflowError,match="обычное"):
+        await service.correct_placement(box_id=bid,shelf_id=sid2,actor_id=uid,reason_code="wrong_shelf")
+    grouped = PostgreSQLGroupedRequests(pg_session)
+    parent = await grouped.create_draft(actor_id=rid,card_ids=[cid])
+    await grouped.submit(request_id=parent,actor_id=rid)
+    tables = "public.box_placements,public.domain_events,public.archive_requests,public.archive_request_items,public.box_cycles,public.box_card_memberships,public.cards,public.boxes"
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON "+tables+" TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        with pytest.raises(ArchiveWorkflowError):
+            await service.move_box(box_id=bid,shelf_id=sid2,actor_id=uid)
+        corrected = await service.correct_placement(box_id=bid,shelf_id=sid2,actor_id=uid,reason_code="wrong_shelf")
+        assert corrected.shelf_id == sid2 and corrected.id != old_id
+        assert await pg_session.scalar(text("SELECT removed_at IS NOT NULL FROM public.box_placements WHERE id=:id"),{"id":old_id})
+        assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent}) == "submitted"
+        assert await pg_session.scalar(text("SELECT reservation_active FROM public.archive_request_items WHERE request_id=:id"),{"id":parent})
+        assert await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_card_memberships m JOIN public.box_cycles c ON c.id=m.box_cycle_id WHERE c.box_id=:b AND m.card_id=:c AND m.removed_at IS NULL AND c.ended_at IS NULL)"),{"b":bid,"c":cid})
+        assert await pg_session.scalar(text("SELECT current_location_id FROM public.cards WHERE id=:id"),{"id":cid}) == loc
+        assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:b AND event_type='box.placement_corrected' AND payload->>'reason_code'='wrong_shelf'"),{"b":bid}) == 1
+        await pg_session.execute(text("RESET ROLE"))
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
