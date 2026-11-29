@@ -117,3 +117,32 @@ async def test_placement_correction_with_active_reservation(pg_session):
         assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:b AND event_type='box.placement_corrected' AND payload->>'reason_code'='wrong_shelf'"),{"b":bid}) == 1
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+
+@pytest.mark.asyncio
+async def test_repack_into_new_box_atomic(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_pack(uuid,uuid,uuid,uuid[],text,boolean)') IS NOT NULL")):
+        pytest.skip("Target schema required")
+    branch, _, archive, _, _, actor, _, _ = await seed_locations(pg_session)
+    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    shelf = ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True)
+    pg_session.add_all([card,shelf])
+    await pg_session.flush()
+    uid,loc,cid,sid = actor.id,archive.id,card.id,shelf.id
+    workflow = PostgreSQLShipmentWorkflow(pg_session)
+    source = await workflow.create_box(location_id=loc,actor_id=uid,card_ids=[cid])
+    bid = source.id
+    placement = await PostgreSQLArchiveWorkflow(pg_session).place_box(box_id=bid,shelf_id=sid,actor_id=uid)
+    pid = placement.id
+    count = await pg_session.scalar(text("SELECT count(*) FROM public.boxes"))
+    from medarchive.services.postgresql_shipment_workflow import ShipmentWorkflowError
+    with pytest.raises(ShipmentWorkflowError):
+        await workflow.repack_archive_cards(source_box_id=bid,target_box_id=None,card_ids=[cid,uuid4()],actor_id=uid)
+    assert await pg_session.scalar(text("SELECT count(*) FROM public.boxes")) == count
+    await workflow.repack_archive_cards(source_box_id=bid,target_box_id=None,card_ids=[cid],actor_id=uid)
+    assert await pg_session.scalar(text("SELECT count(*) FROM public.boxes")) == count+1
+    target = await pg_session.scalar(text("SELECT c.box_id FROM public.box_cycles c JOIN public.box_card_memberships m ON m.box_cycle_id=c.id WHERE m.card_id=:cid AND m.removed_at IS NULL AND c.ended_at IS NULL"),{"cid":cid})
+    assert target is not None and target != bid
+    assert await pg_session.scalar(text("SELECT removed_at IS NULL FROM public.box_placements WHERE id=:id"),{"id":pid})
+    assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_cycles WHERE box_id=:b AND ended_at IS NULL)"),{"b":bid})
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))

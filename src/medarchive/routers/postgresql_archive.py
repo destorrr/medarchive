@@ -431,7 +431,7 @@ async def placement_page(
 async def repack_archive_cards(
     request: Request,
     source_box_id: uuid.UUID = Form(...),
-    target_box_id: uuid.UUID = Form(...),
+    target_box_id: uuid.UUID | None = Form(None),
     card_ids: list[uuid.UUID] = Form(default=[]),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),

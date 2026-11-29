@@ -346,9 +346,27 @@ class PostgreSQLShipmentWorkflow:
         })
 
     async def repack_archive_cards(
-        self, *, source_box_id: uuid.UUID, target_box_id: uuid.UUID,
+        self, *, source_box_id: uuid.UUID, target_box_id: uuid.UUID | None,
         card_ids: list[uuid.UUID], actor_id: uuid.UUID,
     ) -> None:
+        # New target creation and all transfers share the existing savepoint.
+        if target_box_id is None:
+            if not card_ids or len(card_ids) != len(set(card_ids)):
+                raise ShipmentWorkflowError("Выберите карты без повторов")
+            async with self.session.begin_nested():
+                actor = await self._active_user(actor_id)
+                if actor.role != "archive":
+                    raise ShipmentWorkflowError("Перегруппировка доступна сотруднику архива")
+                source = await self.session.scalar(select(Box).where(
+                    Box.id == source_box_id).with_for_update())
+                if source is None or source.status != "active" or source.current_location_id is None or source.current_shipment_id is not None:
+                    raise ShipmentWorkflowError("Коробка недоступна")
+                location = await self._location(source.current_location_id)
+                await self._authorize_location(actor, location)
+                target = await self.create_box(location_id=location.id, actor_id=actor_id)
+                await self.repack_archive_cards(source_box_id=source_box_id,
+                    target_box_id=target.id, card_ids=card_ids, actor_id=actor_id)
+            return
         actor = await self._active_user(actor_id)
         if actor.role != "archive" or source_box_id == target_box_id:
             raise ShipmentWorkflowError("Выберите две разные архивные коробки")

@@ -102,8 +102,8 @@
         {% for card in item.cards %}
         <label><input type="checkbox" name="card_ids" value="{{ card.id }}"> {{ card.card_number }} · {{ card.full_name }}</label>
         {% endfor %}
-        <select name="target_box_id" aria-label="Целевая коробка" required>
-            <option value="">— Выберите коробку —</option>
+        <select name="target_box_id" aria-label="Целевая коробка">
+            <option value="">Создать новую коробку</option>
             {% for target in storage_boxes if target.id != item.box.id %}<option value="{{ target.id }}">{{ target.box_number }}</option>{% endfor %}
         </select>
         <button class="btn btn-primary" type="submit">Переместить выбранные карты</button>
