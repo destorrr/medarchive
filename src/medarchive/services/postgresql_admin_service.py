@@ -332,11 +332,42 @@ class PostgreSQLAdminService:
         )
         return list(result.scalars().all())
 
+    async def _protected_user(self, *, actor_id, action, full_name, role, branch_id,
+                              user_id=None, username=None, password_hash=None,
+                              is_active=None, admin_confirmed=False):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_user_admin(uuid,text,uuid,text,text,text,uuid,text,boolean,boolean)') IS NOT NULL"
+        )):
+            return None
+        row = (await self.session.execute(text(
+            "SELECT * FROM public.medarchive_user_admin(:actor,:action,:target,:username,:name,:role,:branch,:hash,:active,:confirmed)"
+        ), {"actor": actor_id, "action": action, "target": user_id, "username": username,
+            "name": full_name, "role": role, "branch": branch_id, "hash": password_hash,
+            "active": is_active, "confirmed": admin_confirmed})).one()
+        if row.result_code == "missing":
+            raise LookupError("Пользователь не найден")
+        if row.result_code != "ok":
+            raise ValueError({
+                "scope": "Требуется действующий администратор",
+                "fields": "Проверьте логин, ФИО, роль и филиал",
+                "confirm": "Подтвердите назначение или активацию администратора действующим паролем",
+                "duplicate": "Пользователь с таким логином уже существует",
+                "self": "Администратор не может изменять собственную учётную запись через администрирование",
+                "last": "Нельзя отключить или лишить роли последнего активного администратора",
+                "branch": "Выберите действующий филиал",
+            }.get(row.result_code, "Операция недоступна"))
+        return await self.session.get(User, row.user_id, populate_existing=True)
+
     async def create_user(
         self, *, username: str, full_name: str, password_hash: str,
         role: str, branch_id: uuid.UUID | None, actor_id: uuid.UUID | None = None,
         admin_confirmed: bool = False,
     ) -> User:
+        protected = await self._protected_user(actor_id=actor_id, action="create", username=username,
+            full_name=full_name, role=role, branch_id=branch_id, password_hash=password_hash,
+            admin_confirmed=admin_confirmed)
+        if protected is not None:
+            return protected
         await self.session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
         if role == "admin" and not admin_confirmed:
             raise ValueError("Подтвердите назначение роли администратора действующим паролем")
@@ -367,6 +398,11 @@ class PostgreSQLAdminService:
         # Acquire the shared user-mutation lock before any row lock. This gives
         # concurrent administrator role changes a consistent lock order and
         # prevents deadlocks while checking that one active admin remains.
+        protected = await self._protected_user(actor_id=actor_id, action="update", user_id=user_id,
+            full_name=full_name, role=role, branch_id=branch_id, password_hash=password_hash,
+            is_active=is_active, admin_confirmed=admin_confirmed)
+        if protected is not None:
+            return protected
         await self.session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
         user = await self.session.get(User, user_id, with_for_update=True)
         if user is None:

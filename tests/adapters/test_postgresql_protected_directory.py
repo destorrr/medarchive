@@ -43,3 +43,36 @@ async def test_protected_directory(pg_session):
         assert not (await service.set_shelf_active(sid,False,actor_id=aid)).is_active
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+
+@pytest.mark.asyncio
+async def test_protected_user_admin(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_user_admin(uuid,text,uuid,text,text,text,uuid,text,boolean,boolean)') IS NOT NULL")):
+        pytest.skip("Target schema required")
+    branch, _, _, _, _, _, requester, _ = await seed_locations(pg_session)
+    admin=User(username=uuid4().hex,password_hash="x",full_name="Admin",role="admin",is_active=True)
+    pg_session.add(admin)
+    await pg_session.flush()
+    aid,rid,bid=admin.id,requester.id,branch.id
+    service=PostgreSQLAdminService(pg_session)
+    tables="public.users,public.admin_security_audit"
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON "+tables+" TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        args=dict(username=uuid4().hex,full_name="Test",password_hash="x",role="branch",branch_id=bid)
+        with pytest.raises(ValueError):
+            await service.create_user(**args,actor_id=rid)
+        user=await service.create_user(**args,actor_id=aid)
+        uid,version=user.id,user.session_version
+        updated=await service.update_user(uid,full_name="Renamed",role="archive",branch_id=None,actor_id=aid)
+        assert updated.role=="archive" and updated.session_version==version+1
+        with pytest.raises(ValueError):
+            await service.update_user(uid,full_name="Renamed",role="admin",branch_id=None,actor_id=aid)
+        with pytest.raises(ValueError):
+            await service.update_user(aid,full_name="Admin",role="archive",branch_id=None,actor_id=aid)
+        disabled=await service.update_user(uid,full_name="Renamed",role="archive",branch_id=None,is_active=False,actor_id=aid)
+        assert not disabled.is_active
+        await pg_session.execute(text("RESET ROLE"))
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
