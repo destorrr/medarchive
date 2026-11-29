@@ -154,3 +154,37 @@ async def test_analytics_queue_totals_match_detail(pg_session):
         assert len(rows) == min(total,50)
     with pytest.raises(ValueError):
         await queue_detail(pg_session,"unknown")
+
+
+@pytest.mark.asyncio
+async def test_protected_permission_command(pg_session):
+    from medarchive.adapters.postgresql.models import User
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_set_permission(uuid,uuid,text,boolean)') IS NOT NULL")):
+        pytest.skip("Protected command runs on committed target schema")
+    _, _, _, _, branch_user, archive_user, co_user, _ = await seed_locations(pg_session)
+    admin = User(username=uuid4().hex, password_hash="x", full_name="Synthetic admin",
+                 role="admin", is_active=True)
+    pg_session.add(admin)
+    await pg_session.flush()
+    aid, uid, bid = admin.id, co_user.id, branch_user.id
+    version = co_user.session_version
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON public.users,public.user_permissions,public.admin_security_audit TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT, UPDATE, DELETE ON public.users,public.user_permissions,public.admin_security_audit FROM medarchive_runtime"))
+    await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+    try:
+        assert not await pg_session.scalar(text("SELECT has_table_privilege(current_user,'public.user_permissions','INSERT')"))
+        sql = text("SELECT public.medarchive_set_permission(:a,:u,'dashboard_view',:enabled)")
+        async def invoke(a,u,enabled):
+            return await pg_session.scalar(sql,{"a":a,"u":u,"enabled":enabled})
+        assert await invoke(bid,uid,True) == "forbidden"
+        assert await invoke(aid,aid,True) == "self"
+        assert await invoke(aid,bid,True) == "dashboard_role"
+        assert await invoke(aid,uid,True) == "ok"
+        assert await invoke(aid,uid,True) == "ok"
+        assert await pg_session.scalar(text("SELECT session_version FROM public.users WHERE id=:id"),{"id":uid}) == version+1
+        assert await invoke(aid,uid,False) == "ok"
+        assert await pg_session.scalar(text("SELECT session_version FROM public.users WHERE id=:id"),{"id":uid}) == version+2
+        assert await pg_session.scalar(text("SELECT count(*) FROM public.admin_security_audit WHERE target_user_id=:id AND event_type IN ('admin.permission_granted','admin.permission_revoked')"),{"id":uid}) == 2
+    finally:
+        await pg_session.execute(text("RESET ROLE"))

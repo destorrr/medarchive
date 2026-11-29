@@ -377,6 +377,32 @@ class PostgreSQLAdminService:
     async def set_permission(
         self, user_id: uuid.UUID, *, code: str, enabled: bool, actor_id: uuid.UUID
     ) -> bool:
+        if await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_set_permission(uuid,uuid,text,boolean)') IS NOT NULL"
+        )):
+            result = await self.session.scalar(text(
+                "SELECT public.medarchive_set_permission(:actor,:target,:code,:enabled)"
+            ), {"actor": actor_id, "target": user_id, "code": code, "enabled": enabled})
+            if result == "ok":
+                loaded = self.session.identity_map.get(self.session.identity_key(User, user_id))
+                if loaded is not None:
+                    await self.session.refresh(loaded)
+                return enabled
+            if result == "missing":
+                raise LookupError("Пользователь не найден")
+            errors = {
+                "invalid_code": "Неизвестное полномочие",
+                "self": "Нельзя изменять собственные полномочия",
+                "forbidden": "Требуется действующий администратор",
+                "inactive": "Полномочие доступно только активной учётной записи",
+                "dashboard_role": "Полномочие доступно сотрудникам ЦО и архива",
+                "writeoff_role": "Полномочие доступно только сотрудникам архива",
+            }
+            raise ValueError(errors.get(result, "Изменение полномочия отклонено"))
+        if await self.session.scalar(text(
+            "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL"
+        )):
+            raise RuntimeError("I10 permission command migration is required")
         if code not in {"card_correct", "dashboard_view", "card_writeoff_execute"}:
             raise ValueError("Неизвестное полномочие")
         if actor_id == user_id:
