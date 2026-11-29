@@ -150,15 +150,21 @@ class PostgreSQLArchiveWorkflow:
         })
         return request
 
-    async def _protected_storage(self, *, actor_id, action, box_ids, shelf_id=None):
+    async def _protected_storage(self, *, actor_id, action, box_ids, shelf_id=None, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_storage(uuid,text,uuid[],uuid)') IS NOT NULL"
         )):
             return None
-        row = (await self.session.execute(text(
-            "SELECT * FROM public.medarchive_storage(:actor,:action,CAST(:boxes AS uuid[]),:shelf)"
-        ), {"actor": actor_id, "action": action, "boxes": list(box_ids), "shelf": shelf_id})).one()
-        if row.result_code != "ok":
+        params = {"actor": actor_id, "action": action, "boxes": list(box_ids), "shelf": shelf_id}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_storage_command(uuid,text,uuid[],uuid,uuid,uuid)') IS NOT NULL")):
+            key = command_id or uuid.uuid4()
+            result = await self.session.scalar(text("SELECT public.medarchive_storage_command(:actor,:action,CAST(:boxes AS uuid[]),:shelf,:key,:key)"),{**params,"key":key})
+            code = "ok" if result["result_code"] == "success" else result["result_code"]
+            pids = [uuid.UUID(x) for x in result["result_payload"].get("placement_ids",[])]
+        else:
+            row = (await self.session.execute(text("SELECT * FROM public.medarchive_storage(:actor,:action,CAST(:boxes AS uuid[]),:shelf)"),params)).one()
+            code,pids = row.result_code,row.placement_ids
+        if code != "ok":
             raise ArchiveWorkflowError({
                 "selection": "Выберите коробки без повторов",
                 "scope": "Недостаточно прав для архивной операции",
@@ -169,8 +175,8 @@ class PostgreSQLArchiveWorkflow:
                 "same": "Выберите другую полку",
                 "nonempty": "Снять с полки можно только пустую коробку",
                 "reserved": "Коробка содержит карту с незавершённой заявкой",
-            }.get(row.result_code, "Архивная операция недоступна"))
-        return [await self.session.get(BoxPlacement, pid, populate_existing=True) for pid in row.placement_ids]
+            }.get(code, "Архивная операция недоступна"))
+        return [await self.session.get(BoxPlacement, pid, populate_existing=True) for pid in pids]
 
     async def correct_placement(self, *, box_id: uuid.UUID, shelf_id: uuid.UUID,
                                 actor_id: uuid.UUID, reason_code: str) -> BoxPlacement:
@@ -187,9 +193,8 @@ class PostgreSQLArchiveWorkflow:
         return await self.session.get(BoxPlacement, row.placement_ids[0], populate_existing=True)
 
     async def place_box(
-        self, *, box_id: uuid.UUID, shelf_id: uuid.UUID, actor_id: uuid.UUID
-    ) -> BoxPlacement:
-        protected = await self._protected_storage(actor_id=actor_id, action="place", box_ids=[box_id], shelf_id=shelf_id)
+        self, *, box_id: uuid.UUID, shelf_id: uuid.UUID, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> BoxPlacement:
+        protected = await self._protected_storage(actor_id=actor_id, action="place", box_ids=[box_id], shelf_id=shelf_id, command_id=command_id)
         if protected is not None:
             return protected[0]
         actor = await self._user(actor_id, "archive")
@@ -229,8 +234,8 @@ class PostgreSQLArchiveWorkflow:
         return placement
 
     async def move_box(self, *, box_id: uuid.UUID, shelf_id: uuid.UUID,
-                       actor_id: uuid.UUID) -> BoxPlacement:
-        protected = await self._protected_storage(actor_id=actor_id, action="move", box_ids=[box_id], shelf_id=shelf_id)
+                       actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> BoxPlacement:
+        protected = await self._protected_storage(actor_id=actor_id, action="move", box_ids=[box_id], shelf_id=shelf_id, command_id=command_id)
         if protected is not None:
             return protected[0]
         actor = await self._user(actor_id, "archive")
@@ -396,9 +401,8 @@ class PostgreSQLArchiveWorkflow:
         return placement
 
     async def remove_box_from_shelf(
-        self, *, box_id: uuid.UUID, actor_id: uuid.UUID
-    ) -> BoxPlacement:
-        protected = await self._protected_storage(actor_id=actor_id, action="remove", box_ids=[box_id])
+        self, *, box_id: uuid.UUID, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> BoxPlacement:
+        protected = await self._protected_storage(actor_id=actor_id, action="remove", box_ids=[box_id], command_id=command_id)
         if protected is not None:
             return protected[0]
         actor = await self._user(actor_id, "archive")

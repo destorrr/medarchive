@@ -132,7 +132,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
           MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
-          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0053_shipment_ledger
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0054_storage_pack_ledger
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
       - name: Test writeoff execution on committed target schema
         env:

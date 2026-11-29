@@ -25,7 +25,13 @@ async def test_protected_packing(pg_session):
         service=PostgreSQLShipmentWorkflow(pg_session)
         with pytest.raises(ShipmentWorkflowError):
             await service.create_box(location_id=lid,actor_id=other,card_ids=[cid])
-        box=await service.create_box(location_id=lid,actor_id=uid,card_ids=[cid])
+        key=uuid4()
+        box=await service.create_box(location_id=lid,actor_id=uid,card_ids=[cid],command_id=key)
+        if await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_pack_command(uuid,uuid,uuid,uuid[],text,boolean,uuid,uuid)') IS NOT NULL")):
+            replay=await service.create_box(location_id=lid,actor_id=uid,card_ids=[cid],command_id=key)
+            assert replay.id == box.id
+            with pytest.raises(ShipmentWorkflowError):
+                await service.create_box(location_id=lid,actor_id=uid,card_ids=[],command_id=key)
         bid=box.id
         with pytest.raises(ShipmentWorkflowError):
             await service.add_card_to_box(box_id=bid,card_id=cid,actor_id=uid)

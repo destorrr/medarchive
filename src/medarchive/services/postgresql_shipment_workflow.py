@@ -49,7 +49,7 @@ class PostgreSQLShipmentWorkflow:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def _protected_pack(self, *, actor_id, action, location_id=None, box_id=None, card_ids=None, preserve=False):
+    async def _protected_pack(self, *, actor_id, action, location_id=None, box_id=None, card_ids=None, preserve=False, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_pack(uuid,uuid,uuid,uuid[],text,boolean)') IS NOT NULL"
         )):
@@ -60,12 +60,19 @@ class PostgreSQLShipmentWorkflow:
                 if await self._target_box_manifest():
                     raise RuntimeError("I10 packing command migration is required")
             return None
-        row = (await self.session.execute(text(
-            "SELECT * FROM public.medarchive_pack(:actor,:location,:box,CAST(:cards AS uuid[]),:action,:preserve)"
-        ), {"actor": actor_id, "location": location_id, "box": box_id,
-            "cards": list(card_ids or []), "action": action, "preserve": preserve})).one()
-        if row.result_code == "ok":
-            return row.box_id
+        params = {"actor": actor_id, "location": location_id, "box": box_id,
+                  "cards": list(card_ids or []), "action": action, "preserve": preserve}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_pack_command(uuid,uuid,uuid,uuid[],text,boolean,uuid,uuid)') IS NOT NULL")):
+            key = command_id or uuid.uuid4()
+            result = await self.session.scalar(text("SELECT public.medarchive_pack_command(:actor,:location,:box,CAST(:cards AS uuid[]),:action,:preserve,:key,:key)"), {**params,"key":key})
+            code = result["result_code"]
+            if code == "success":
+                return uuid.UUID(result["result_payload"]["box_id"])
+        else:
+            row = (await self.session.execute(text("SELECT * FROM public.medarchive_pack(:actor,:location,:box,CAST(:cards AS uuid[]),:action,:preserve)"),params)).one()
+            code = row.result_code
+            if code == "ok":
+                return row.box_id
         errors = {
             "actor": "Пользователь не найден или неактивен",
             "selection": "Одна и та же карта указана в коробке несколько раз",
@@ -85,17 +92,16 @@ class PostgreSQLShipmentWorkflow:
             "cycle": "У коробки нет открытого цикла",
             "not_member": "Карта не числится в этой коробке",
         }
-        raise ShipmentWorkflowError(errors.get(row.result_code, "Операция отклонена"))
+        raise ShipmentWorkflowError(errors.get(code, "Операция отклонена"))
 
     async def create_box(
         self,
         *,
         location_id: uuid.UUID,
         actor_id: uuid.UUID,
-        card_ids: list[uuid.UUID] | None = None,
-    ) -> Box:
+        card_ids: list[uuid.UUID] | None = None, command_id: uuid.UUID | None = None) -> Box:
         """Create a box and its first cycle; archive boxes must be request-backed."""
-        protected = await self._protected_pack(actor_id=actor_id, action="create", location_id=location_id, card_ids=card_ids)
+        protected = await self._protected_pack(actor_id=actor_id, action="create", location_id=location_id, card_ids=card_ids, command_id=command_id)
         if protected is not None:
             return await self.session.get(Box, protected, populate_existing=True)
         actor = await self._active_user(actor_id)
@@ -218,10 +224,9 @@ class PostgreSQLShipmentWorkflow:
 
     async def add_card_to_box(
         self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID,
-        grouped_request_id: uuid.UUID | None = None,
-    ) -> None:
+        grouped_request_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> None:
         if grouped_request_id is None:
-            protected = await self._protected_pack(actor_id=actor_id, action="add", box_id=box_id, card_ids=[card_id])
+            protected = await self._protected_pack(actor_id=actor_id, action="add", box_id=box_id, card_ids=[card_id], command_id=command_id)
             if protected is not None:
                 return
         actor = await self._active_user(actor_id)
@@ -290,11 +295,10 @@ class PostgreSQLShipmentWorkflow:
     async def remove_card_from_box(
         self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID,
         preserve_archive_placement: bool = False,
-        grouped_request_id: uuid.UUID | None = None,
-    ) -> None:
+        grouped_request_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> None:
         """Remove a card from the current box cycle without deleting history."""
         if grouped_request_id is None:
-            protected = await self._protected_pack(actor_id=actor_id, action="remove", box_id=box_id, card_ids=[card_id], preserve=preserve_archive_placement)
+            protected = await self._protected_pack(actor_id=actor_id, action="remove", box_id=box_id, card_ids=[card_id], preserve=preserve_archive_placement, command_id=command_id)
             if protected is not None:
                 return
         actor = await self._active_user(actor_id)
