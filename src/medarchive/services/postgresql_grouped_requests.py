@@ -6,6 +6,7 @@ import json
 from medarchive.services.postgresql_reservations import has_writeoff_request
 from uuid import UUID
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 from medarchive.services.postgresql_archive_workflow import PostgreSQLArchiveWorkflow
@@ -146,8 +147,36 @@ class PostgreSQLGroupedRequests:
             """), {"id": request_id})
             await self._event(request_id, actor_id, "archive_request.submitted")
 
+    async def _protected_process(self, *, actor_id, action, request_id, item_id=None, box_id=None, comment=""):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_grouped_process(uuid,text,uuid,uuid,uuid,text)') IS NOT NULL"
+        )):
+            return False
+        try:
+            async with self.session.begin_nested():
+                code = await self.session.scalar(text(
+                    "SELECT public.medarchive_grouped_process(:actor,:action,:request,:item,:box,:comment)"
+                ), {"actor": actor_id, "action": action, "request": request_id,
+                    "item": item_id, "box": box_id, "comment": comment})
+        except DBAPIError as exc:
+            if getattr(exc.orig, "sqlstate", None) == "P0001":
+                raise GroupedRequestError("Карта недоступна для обработки") from exc
+            raise
+        if code != "ok":
+            raise GroupedRequestError({
+                "scope": "Недостаточно прав",
+                "request": "Заявка недоступна для обработки",
+                "empty": "В заявке нет карт",
+                "item": "Позиция недоступна для операции",
+                "comment": "Укажите комментарий",
+                "membership": "Карта не найдена в указанной коробке",
+            }.get(code, "Операция недоступна"))
+        return True
+
     async def start_processing(self, *, request_id: UUID, actor_id: UUID):
         """Extract all submitted positions in one transaction; no dispatch yet."""
+        if await self._protected_process(actor_id=actor_id, action="start", request_id=request_id):
+            return
         async with self.session.begin_nested():
             await self._actor(actor_id, "archive")
             params = {"id": request_id, "actor": actor_id}
@@ -243,6 +272,8 @@ class PostgreSQLGroupedRequests:
 
     async def remove_item(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
                           target_box_id: UUID, comment: str = ""):
+        if await self._protected_process(actor_id=actor_id, action="remove", request_id=request_id, item_id=item_id, box_id=target_box_id, comment=comment):
+            return
         async with self.session.begin_nested():
             item = await self._processing_item(request_id, item_id, actor_id, ("extracted",))
             params = {"id": request_id, "item": item_id, "actor": actor_id}
@@ -271,6 +302,8 @@ class PostgreSQLGroupedRequests:
 
     async def restore_item(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
                            source_box_id: UUID):
+        if await self._protected_process(actor_id=actor_id, action="restore", request_id=request_id, item_id=item_id, box_id=source_box_id):
+            return
         async with self.session.begin_nested():
             item = await self._processing_item(request_id, item_id, actor_id,
                                                ("not_found", "removed_by_archive"))
@@ -572,6 +605,8 @@ class PostgreSQLGroupedRequests:
     async def mark_not_found(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
                              comment: str = ""):
         """Record a missing card without requiring a reason catalog or changing storage."""
+        if await self._protected_process(actor_id=actor_id, action="not_found", request_id=request_id, item_id=item_id, comment=comment):
+            return
         async with self.session.begin_nested():
             item = await self._processing_item(request_id, item_id, actor_id, ("extracted",))
             await self.session.execute(text("""

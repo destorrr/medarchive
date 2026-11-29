@@ -44,3 +44,43 @@ async def test_protected_grouped_draft(pg_session):
             await service.edit_draft(request_id=parent,actor_id=uid,card_ids=ids[:1])
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+
+@pytest.mark.asyncio
+async def test_protected_grouped_processing(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_process(uuid,text,uuid,uuid,uuid,text)') IS NOT NULL")):
+        pytest.skip("Target schema required")
+    from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
+    branch, _, archive, _, _, archivist, requester, _ = await seed_locations(pg_session)
+    cards=[Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+                origin_branch_id=branch.id,current_location_id=archive.id,status="active") for _ in range(2)]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    ids=[c.id for c in cards]
+    uid,rid=archivist.id,requester.id
+    box=await PostgreSQLShipmentWorkflow(pg_session).create_box(location_id=archive.id,actor_id=uid,card_ids=ids)
+    bid=box.id
+    service=PostgreSQLGroupedRequests(pg_session)
+    parent=await service.create_draft(actor_id=rid,card_ids=ids)
+    await service.submit(request_id=parent,actor_id=rid)
+    tables="public.archive_requests,public.archive_request_items,public.boxes,public.box_cycles,public.box_card_memberships,public.box_placements,public.domain_events"
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON "+tables+" TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        assert not await pg_session.scalar(text("SELECT has_function_privilege(current_user,'public.medarchive_grouped_pack(uuid,uuid,uuid,uuid[],text,boolean,uuid)','EXECUTE')"))
+        with pytest.raises(GroupedRequestError):
+            await service.start_processing(request_id=parent,actor_id=rid)
+        await service.start_processing(request_id=parent,actor_id=uid)
+        items=list((await pg_session.scalars(text("SELECT id FROM public.archive_request_items WHERE request_id=:id ORDER BY card_id"),{"id":parent})).all())
+        assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_cycles WHERE box_id=:box AND ended_at IS NULL)"),{"box":bid})
+        args={"request_id":parent,"actor_id":uid}
+        await service.remove_item(**args,item_id=items[0],target_box_id=bid,comment="Test")
+        await service.restore_item(**args,item_id=items[0],source_box_id=bid)
+        await service.mark_not_found(**args,item_id=items[0])
+        await service.mark_not_found(**args,item_id=items[1])
+        assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="completed"
+        assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.archive_request_items WHERE request_id=:id AND reservation_active)"),{"id":parent})
+        await pg_session.execute(text("RESET ROLE"))
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
