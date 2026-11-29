@@ -49,6 +49,7 @@ def _context(request: Request, user: User, **extra) -> dict:
         initials = user.username[:1].upper()
     context = {
         "request": request,
+        "command_key": uuid.uuid4,
         "username": user.username,
         "user_login": user.username,
         "user_full_name": user.full_name or user.username,
@@ -581,6 +582,7 @@ async def central_mark_external(
     custody_status: str = Form(...),
     organization: str = Form(...),
     comment: str = Form(""),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -590,7 +592,7 @@ async def central_mark_external(
             actor_id=user.id,
             custody_status=custody_status,
             organization=organization,
-            comment=comment,
+            comment=comment, command_id=command_id,
         )
         await session.commit()
     except ValueError as exc:
@@ -605,12 +607,13 @@ async def central_return_external(
     request: Request,
     card_id: uuid.UUID = Form(...),
     comment: str = Form(""),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLCardCustodyWorkflow(session).return_to_central_office(
-            card_id=card_id, actor_id=user.id, comment=comment
+            card_id=card_id, actor_id=user.id, comment=comment, command_id=command_id
         )
         await session.commit()
     except ValueError as exc:

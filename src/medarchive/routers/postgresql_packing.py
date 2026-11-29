@@ -236,7 +236,7 @@ async def scan_card(
         if box is None:
             raise ValueError("Коробка не найдена или недоступна в вашем филиале")
         card, created = await PostgreSQLCardIntakeService(session).register_from_qr(
-            payload=qr_payload, actor_id=user.id
+            payload=qr_payload, actor_id=user.id, command_id=uuid.uuid5(command_id, "register:" + str(box_id)) if command_id else None
         )
         membership_box = await session.scalar(
             select(BoxCycle.box_id)
@@ -295,7 +295,7 @@ async def manual_card(
         if context["box"] is None:
             raise ValueError("Коробка недоступна")
         card, matches = await PostgreSQLCardIntakeService(session).register_manual(
-            actor_id=user.id, confirmed=confirmed, **manual
+            actor_id=user.id, confirmed=confirmed, command_id=uuid.uuid5(command_id, "register:" + str(box_id)) if command_id else None, **manual
         )
         if card is None:
             return await _render_packing(request, user, session, box_id=box_id,
@@ -429,12 +429,13 @@ async def registration_page(
 async def register_qr(
     request: Request,
     qr_payload: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         card, created = await PostgreSQLCardIntakeService(session).register_from_qr(
-            payload=qr_payload, actor_id=user.id
+            payload=qr_payload, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:
@@ -456,6 +457,7 @@ async def register_manual(
     birth_date: str = Form(...),
     phone: str = Form(""),
     confirmed: bool = Form(False),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -463,7 +465,7 @@ async def register_manual(
                   birth_date=birth_date, phone=phone)
     try:
         card, matches = await PostgreSQLCardIntakeService(session).register_manual(
-            actor_id=user.id, confirmed=confirmed, **manual
+            actor_id=user.id, confirmed=confirmed, command_id=command_id, **manual
         )
         if card is None:
             return await _render_registration(request, user, session, manual=manual, matches=matches)

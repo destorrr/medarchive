@@ -37,6 +37,7 @@ def _context(request: Request, user: User, **extra):
         initials = user.username[:1].upper()
     ctx = {
         "request": request,
+        "command_key": uuid.uuid4,
         "user": user,
         "username": user.username,
         "role_label": ROLE_LABELS.get(user.role, user.role),
@@ -718,12 +719,13 @@ async def card_restore_page(
 @router.post("/admin/card-restore")
 async def card_restore_action(
     card_id: uuid.UUID = Form(...), reason: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(admin_only), session: AsyncSession = Depends(get_pg_session),
 ):
     from medarchive.services.postgresql_card_writeoff import PostgreSQLCardWriteoffRequests
     try:
         await PostgreSQLCardWriteoffRequests(session).restore(
-            card_id=card_id, actor_id=user.id, reason=reason)
+            card_id=card_id, actor_id=user.id, reason=reason, command_id=command_id)
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()

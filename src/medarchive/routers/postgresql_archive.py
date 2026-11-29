@@ -55,6 +55,7 @@ def _archive_context(request: Request, user: User, **extra) -> dict:
         initials = user.username[:1].upper()
     context = {
         "request": request,
+        "command_key": uuid.uuid4,
         "username": user.username,
         "user_login": user.username,
         "user_full_name": user.full_name or user.username,
@@ -914,6 +915,7 @@ def _central_requests_context(request: Request, user: User, **extra) -> dict:
         initials = user.username[:1].upper()
     context = {
         "request": request,
+        "command_key": uuid.uuid4,
         "username": user.username,
         "user_login": user.username,
         "user_full_name": user.full_name or user.username,
@@ -1304,6 +1306,7 @@ async def writeoff_action(
     card_id: uuid.UUID | None = Form(None), reason_code: str = Form(""),
     reason: str = Form(""), comment: str = Form(""),
     rejection_resolved: bool = Form(False),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(writeoff_roles),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -1316,17 +1319,17 @@ async def writeoff_action(
         if action == "submit" and card_id and user.role == "central_office":
             await workflow.submit(actor_id=user.id, card_id=card_id,
                                   reason_code=reason_code, comment=comment,
-                                  rejection_resolved=rejection_resolved)
+                                  rejection_resolved=rejection_resolved, command_id=command_id)
         elif action == "cancel" and request_id:
             await workflow.cancel(request_id=request_id, actor_id=user.id,
-                                  role=user.role, reason=reason)
+                                  role=user.role, reason=reason, command_id=command_id)
         elif action == "start" and request_id and user.role == "archive":
-            await workflow.start_processing(request_id=request_id, actor_id=user.id)
+            await workflow.start_processing(request_id=request_id, actor_id=user.id, command_id=command_id)
         elif action == "reject" and request_id and user.role == "archive":
             await workflow.reject(request_id=request_id, actor_id=user.id,
-                                  reason_code=reason_code, comment=comment)
+                                  reason_code=reason_code, comment=comment, command_id=command_id)
         elif action == "execute" and request_id and user.role == "archive":
-            await workflow.execute(request_id=request_id, actor_id=user.id)
+            await workflow.execute(request_id=request_id, actor_id=user.id, command_id=command_id)
         else:
             raise HTTPException(403)
         await session.commit()

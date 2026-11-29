@@ -12,6 +12,7 @@
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 <section class="card operation-panel">
         <form method="post" action="/cards/register/qr" class="operation-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
             <div class="form-group">
                 <label for="qr_payload">Данные QR-кода (JSON UTF-8)</label>
                 <textarea id="qr_payload" name="qr_payload" rows="5" required class="code-input"
@@ -23,6 +24,7 @@
         <details {% if manual %}open{% endif %}>
             <summary>Создать карту вручную</summary>
             <form method="post" action="/cards/register/manual" class="operation-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                     <label for="manual-number">Номер карты</label>
                 <input id="manual-number" name="card_number" required value="{{ manual.card_number if manual else '' }}">
                 <label for="manual-name">ФИО пациента</label>
