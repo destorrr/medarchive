@@ -94,11 +94,12 @@ async def branches_page(
 async def branches_create(
     code: str = Form(...),
     name: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        await PostgreSQLAdminService(session).create_branch(code=code, name=name, actor_id=actor.id)
+        await PostgreSQLAdminService(session).create_branch(code=code, name=name, actor_id=actor.id, command_id=command_id)
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -117,12 +118,13 @@ async def branches_edit(
     branch_id: uuid.UUID,
     code: str = Form(...),
     name: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).update_branch(
-            branch_id, code=code, name=name, actor_id=actor.id
+            branch_id, code=code, name=name, actor_id=actor.id, command_id=command_id
         )
         await session.commit()
     except LookupError as exc:
@@ -144,12 +146,13 @@ async def branches_edit(
 async def branches_status(
     branch_id: uuid.UUID,
     is_active: bool = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).set_branch_active(
-            branch_id, is_active, actor_id=actor.id
+            branch_id, is_active, actor_id=actor.id, command_id=command_id
         )
         await session.commit()
     except LookupError as exc:
@@ -192,6 +195,7 @@ async def users_create(
     role: str = Form(...),
     branch_id: str = Form(""),
     admin_password: str = Form(""),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -211,7 +215,7 @@ async def users_create(
             password_hash=get_auth().hash_password(password),
             role=role,
             branch_id=uuid.UUID(branch_id) if branch_id else None,
-            actor_id=actor.id, admin_confirmed=confirmed,
+            actor_id=actor.id, command_id=command_id, admin_confirmed=confirmed,
         )
         await session.commit()
     except IntegrityError as exc:
@@ -239,6 +243,7 @@ async def users_edit(
     password: str = Form(""),
     is_active: bool = Form(False),
     admin_password: str = Form(""),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -266,7 +271,7 @@ async def users_edit(
             branch_id=uuid.UUID(branch_id) if branch_id else None,
             password_hash=get_auth().hash_password(password) if password else None,
             is_active=is_active,
-            actor_id=actor.id, admin_confirmed=confirmed,
+            actor_id=actor.id, command_id=command_id, admin_confirmed=confirmed,
         )
         await session.commit()
     except LookupError as exc:
@@ -305,12 +310,13 @@ async def users_card_correct(
     user_id: uuid.UUID,
     code: str,
     enabled: bool = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).set_permission(
-            user_id, code=code, enabled=enabled, actor_id=actor.id,
+            user_id, code=code, enabled=enabled, actor_id=actor.id, command_id=command_id,
         )
         await session.commit()
     except LookupError as exc:
@@ -339,12 +345,13 @@ async def couriers_page(
 @router.post("/admin/couriers")
 async def couriers_create(
     full_name: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).create_courier(
-            full_name=full_name, actor_id=actor.id
+            full_name=full_name, actor_id=actor.id, command_id=command_id
         )
         await session.commit()
     except ValueError as exc:
@@ -357,12 +364,13 @@ async def couriers_create(
 async def couriers_edit(
     courier_id: uuid.UUID,
     full_name: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).rename_courier(
-            courier_id, full_name=full_name, actor_id=actor.id
+            courier_id, full_name=full_name, actor_id=actor.id, command_id=command_id
         )
         await session.commit()
     except LookupError as exc:
@@ -378,12 +386,13 @@ async def couriers_edit(
 async def couriers_status(
     courier_id: uuid.UUID,
     is_active: bool = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).set_courier_active(
-            courier_id, is_active, actor_id=actor.id
+            courier_id, is_active, actor_id=actor.id, command_id=command_id
         )
         await session.commit()
     except LookupError as exc:
@@ -413,12 +422,13 @@ async def shelves_page(
 async def shelves_create(
     section_name: str = Form(...),
     shelf_name: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).create_shelf(
-            section_name=section_name, shelf_name=shelf_name, actor_id=actor.id
+            section_name=section_name, shelf_name=shelf_name, actor_id=actor.id, command_id=command_id
         )
         await session.commit()
     except IntegrityError as exc:
@@ -435,12 +445,13 @@ async def shelves_edit(
     shelf_id: uuid.UUID,
     section_name: str = Form(...),
     shelf_name: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).update_shelf(
-            shelf_id, section_name=section_name, shelf_name=shelf_name, actor_id=actor.id
+            shelf_id, section_name=section_name, shelf_name=shelf_name, actor_id=actor.id, command_id=command_id
         )
         await session.commit()
     except LookupError as exc:
@@ -459,12 +470,13 @@ async def shelves_edit(
 async def shelves_status(
     shelf_id: uuid.UUID,
     is_active: bool = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLAdminService(session).set_shelf_active(
-            shelf_id, is_active, actor_id=actor.id
+            shelf_id, is_active, actor_id=actor.id, command_id=command_id
         )
         await session.commit()
     except LookupError as exc:
