@@ -547,6 +547,8 @@ async def postgresql_history_page(
     user: User = Depends(require_pg_role("branch", "archive", "central_office", "viewer", "admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
+        return await object_history_landing(request, user)
     page = max(1, page)
     page_size = 50
     event_filters = []
@@ -885,3 +887,63 @@ async def storage_page(
                detail=detail, page=page, has_next=page*50<len(rows), link=link)
     return request.app.state.templates.TemplateResponse(
         request=request,name="postgresql_storage.html",context=ctx)
+
+
+
+async def object_history_landing(request, user):
+    ctx = _dashboard_context(request, user, None)
+    ctx.update(history_landing=True)
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="postgresql_object_history.html", context=ctx)
+
+
+@router.get("/history/{kind}/{object_id}")
+async def object_history(
+    request: Request, kind: str, object_id: uuid.UUID, page: int = 1,
+    user: User = Depends(require_pg_role("branch", "archive", "central_office", "admin")),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    models = {"card": Card, "box": Box}
+    if kind not in models:
+        raise HTTPException(404)
+    model = models[kind]
+    query = select(model).where(model.id == object_id)
+    if user.role != "admin":
+        scope = select(Location.id).where(Location.kind == user.role, Location.is_active.is_(True))
+        if user.role == "branch":
+            scope = scope.where(Location.branch_id == user.branch_id)
+        shipments = select(Shipment.id).where(
+            Shipment.status.in_(("in_transit", "partially_received")),
+            or_(Shipment.from_location_id.in_(scope), Shipment.to_location_id.in_(scope)))
+        query = query.where(or_(model.current_location_id.in_(scope),
+                                model.current_shipment_id.in_(shipments)))
+    obj = await session.scalar(query)
+    if obj is None:
+        raise HTTPException(404)
+    # Branch staff must not see events occurring outside their own workspace.
+    # For branch history, show only events authored by their branch staff.
+    predicates = [DomainEvent.aggregate_type == kind, DomainEvent.aggregate_id == object_id]
+    if user.role == "branch":
+        predicates.append(DomainEvent.actor_user_id.in_(select(User.id).where(
+            User.role == "branch", User.branch_id == user.branch_id)))
+    page = max(1,page)
+    total = int(await session.scalar(select(func.count()).select_from(DomainEvent).where(*predicates)) or 0)
+    rows = (await session.execute(
+        select(DomainEvent,User.full_name).outerjoin(User, User.id == DomainEvent.actor_user_id)
+        .where(*predicates).order_by(DomainEvent.occurred_at.desc(),DomainEvent.id.desc())
+        .offset((page-1)*50).limit(50))).all()
+    items = []
+    for event, actor in rows:
+        payload = event.payload or {}
+        items.append(dict(timestamp=event.occurred_at,
+            action=EVENT_LABELS.get(event.event_type,event.event_type),
+            actor=payload.get("actor_name") or actor or "Система",
+            reason=payload.get("reason") or payload.get("reason_code"),
+            before=payload.get("before") if event.event_type == "card.corrected" else None,
+            after=payload.get("after") if event.event_type == "card.corrected" else None))
+    ctx = _dashboard_context(request,user,None)
+    ctx.update(subject=(f"{obj.card_number} · {obj.full_name}" if kind=="card" else obj.box_number),
+               items=items, page=page, total=total, has_next=page*50<total,
+               base_path=f"/history/{kind}/{object_id}")
+    return request.app.state.templates.TemplateResponse(
+        request=request,name="postgresql_object_history.html",context=ctx)

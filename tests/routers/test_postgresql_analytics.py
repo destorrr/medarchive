@@ -95,3 +95,41 @@ async def test_storage_projection_filters_and_empty_boxes(pg_session):
     assert await storage_detail(pg_session,boxes[2].id) is None
     detail = await storage_detail(pg_session,boxes[0].id)
     assert detail["cards"]==[] and detail["box"]["section_name"]==prefix
+
+
+
+@pytest.mark.asyncio
+async def test_context_history_scope(pg_session):
+    from datetime import date
+    from medarchive.adapters.postgresql.models import Card, DomainEvent
+    if await pg_session.scalar(text("SELECT version_num FROM alembic_version")) == "0024i_archive_repack":
+        pytest.skip("Target context history runs on committed target schema")
+    branch, branch_loc, archive_loc, _, branch_user, archive_user, co_user, _ = await seed_locations(pg_session)
+    card = Card(card_number=uuid4().hex, full_name="Synthetic history patient",
+                date_of_birth=date(1980,1,1), origin_branch_id=branch.id,
+                current_location_id=archive_loc.id, status="active")
+    pg_session.add(card)
+    await pg_session.flush()
+    pg_session.add(DomainEvent(aggregate_type="card",aggregate_id=card.id,
+        event_type="card.corrected",actor_user_id=archive_user.id,
+        payload={"actor_name":"Historical actor","reason":"Synthetic correction"}))
+    await pg_session.flush()
+    app = create_app(Config(database_url=os.environ["MEDARCHIVE_DATABASE_URL"],
+                            postgres_enabled=True, auth_backend="postgresql",
+                            secret_key="history-test-secret"))
+    conn = await pg_session.connection()
+    async with AsyncSession(bind=conn,expire_on_commit=False,join_transaction_mode="create_savepoint") as session:
+        async def override():
+            yield session
+        app.dependency_overrides[get_pg_session] = override
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
+            for actor in (branch_user,co_user):
+                client.cookies.set("session",get_auth().create_session_token(actor))
+                assert (await client.get(f"/history/card/{card.id}")).status_code == 404
+            client.cookies.set("session",get_auth().create_session_token(archive_user))
+            result = await client.get(f"/history/card/{card.id}")
+            assert result.status_code == 200
+            assert "Historical actor" in result.text and "Synthetic correction" in result.text
+            landing = await client.get("/history")
+            assert landing.status_code == 200
+            assert "Synthetic history patient" not in landing.text
