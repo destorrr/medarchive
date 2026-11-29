@@ -146,3 +146,21 @@ async def test_repack_into_new_box_atomic(pg_session):
     assert await pg_session.scalar(text("SELECT removed_at IS NULL FROM public.box_placements WHERE id=:id"),{"id":pid})
     assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_cycles WHERE box_id=:b AND ended_at IS NULL)"),{"b":bid})
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+
+@pytest.mark.asyncio
+async def test_retired_individual_placement_database_guard(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_retired_card_placement()') IS NOT NULL")):
+        pytest.skip("Target retirement migration required")
+    from sqlalchemy.exc import IntegrityError
+    branch, _, archive, _, _, actor, _, _ = await seed_locations(pg_session)
+    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    shelf = ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True)
+    pg_session.add_all([card,shelf])
+    await pg_session.flush()
+    cid,sid,uid = card.id,shelf.id,actor.id
+    with pytest.raises(IntegrityError, match="Individual card placement is retired"):
+        async with pg_session.begin_nested():
+            await pg_session.execute(text("INSERT INTO public.card_placements(card_id,shelf_id,placed_by) VALUES(:c,:s,:u)"),{"c":cid,"s":sid,"u":uid})
+    assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.card_placements WHERE card_id=:c)"),{"c":cid})
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
