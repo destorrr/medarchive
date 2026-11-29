@@ -1,6 +1,7 @@
 """Роутер аутентификации: логин/логаут."""
 from fastapi import APIRouter, Request, Form, Depends, HTTPException
 import asyncio
+from uuid import UUID, uuid4
 import logging
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -107,7 +108,7 @@ async def logout(request: Request):
 @router.get("/password/change")
 async def password_change_page(request: Request, user: User = Depends(get_pg_current_user)):
     return request.app.state.templates.TemplateResponse(
-        request, "password_change.html", {"required": user.password_change_required},
+        request, "password_change.html", {"required": user.password_change_required, "command_id": uuid4()},
         headers={"Cache-Control": "no-store"},
     )
 
@@ -115,6 +116,7 @@ async def password_change_page(request: Request, user: User = Depends(get_pg_cur
 @router.post("/password/change")
 async def password_change(
     request: Request, new_password: str = Form(...), current_password: str = Form(""),
+    command_id: UUID | None = Form(None),
     user: User = Depends(get_pg_current_user), session: AsyncSession = Depends(get_pg_session),
     auth: AuthService = Depends(get_auth),
 ):
@@ -129,7 +131,7 @@ async def password_change(
     if auth.verify_password(new_password, locked.password_hash):
         raise HTTPException(422, "Укажите новый пароль")
     hashed = auth.hash_password(new_password)
-    if await protected_credential(session, actor=locked, target_id=locked.id, action="change", password_hash=hashed):
+    if await protected_credential(session, actor=locked, target_id=locked.id, action="change", password_hash=hashed, command_id=command_id):
         await session.refresh(locked)
     else:
         locked.password_hash = hashed

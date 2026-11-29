@@ -55,6 +55,7 @@
                         {% if u.id != user.id and u.is_active and u.role in ['branch', 'central_office', 'archive', 'admin'] %}
                         <details><summary>Сбросить пароль</summary>
                         <form method="post" action="/admin/users/{{ u.id }}/reset-password">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                             <label>Ваш действующий пароль <input type="password" name="admin_password" autocomplete="current-password" required></label>
                             <button type="submit" class="btn btn-secondary btn-sm" aria-label="Сгенерировать временный пароль для {{ u.username }}">Сгенерировать временный пароль</button>
                         </form></details>

@@ -8,7 +8,7 @@ from medarchive.dependencies import get_auth, get_pg_current_user
 from medarchive.services.postgresql_login_throttle import PostgreSQLLoginThrottle
 
 
-async def protected_credential(session, *, actor, target_id, action, password_hash):
+async def protected_credential(session, *, actor, target_id, action, password_hash, command_id=None):
     if not await session.scalar(text(
         "SELECT to_regprocedure('public.medarchive_credential(uuid,uuid,text,text,integer)') IS NOT NULL"
     )):
@@ -20,7 +20,7 @@ async def protected_credential(session, *, actor, target_id, action, password_ha
     if await session.scalar(text(
         "SELECT to_regprocedure('public.medarchive_credential_command(uuid,uuid,text,text,integer,uuid,uuid)') IS NOT NULL"
     )):
-        key = uuid4()
+        key = command_id or uuid4()
         result = await session.scalar(text(
             "SELECT public.medarchive_credential_command(:actor,:target,:action,:hash,:version,:key,:key)"
         ), {**params, "key": key})
@@ -73,7 +73,7 @@ async def reauthenticate_admin(request, session, actor, admin_password):
     return current
 
 
-async def reset_password(request, session, actor, user_id, admin_password):
+async def reset_password(request, session, actor, user_id, admin_password, command_id=None):
     if actor.id == user_id:
         raise HTTPException(409, "Нельзя сбрасывать собственный пароль")
     current = await reauthenticate_admin(request, session, actor, admin_password)
@@ -85,7 +85,7 @@ async def reset_password(request, session, actor, user_id, admin_password):
         raise HTTPException(409, "Учётная запись неактивна")
     temporary = secrets.token_urlsafe(24)
     hashed = auth.hash_password(temporary)
-    if await protected_credential(session, actor=current, target_id=target.id, action="reset", password_hash=hashed):
+    if await protected_credential(session, actor=current, target_id=target.id, action="reset", password_hash=hashed, command_id=command_id):
         await session.commit()
         return temporary
     target.password_hash = hashed

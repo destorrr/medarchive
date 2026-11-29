@@ -295,10 +295,11 @@ async def users_edit(
 @router.post("/admin/users/{user_id}/reset-password")
 async def users_reset_password(
     request: Request, user_id: uuid.UUID, admin_password: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only), session: AsyncSession = Depends(get_pg_session),
 ):
     from medarchive.services.postgresql_credentials import reset_password
-    temporary = await reset_password(request, session, actor, user_id, admin_password)
+    temporary = await reset_password(request, session, actor, user_id, admin_password, command_id=command_id)
     return request.app.state.templates.TemplateResponse(
         request, "admin/temporary_password.html", {"temporary_password": temporary},
         headers={"Cache-Control": "no-store"},
