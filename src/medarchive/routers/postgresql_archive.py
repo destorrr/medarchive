@@ -1085,7 +1085,7 @@ async def grouped_requests_page(
             ORDER BY c.full_name,c.card_number
         """), {"query": "%" + query + "%"})).mappings().all()
     return request.app.state.templates.TemplateResponse(
-        request=request, name="postgresql_grouped_central.html",
+        request=request, name="postgresql_grouped_central.html", command_key=uuid.uuid4,
         context=_central_requests_context(request, user, requests=requests,
             cards=cards, query=query, error=error, success=message),
     )
@@ -1095,6 +1095,7 @@ async def grouped_requests_page(
 async def grouped_central_action(
     request: Request, action: str,
     request_id: uuid.UUID | None = Form(None),
+    command_id: uuid.UUID | None = Form(None),
     card_ids: list[uuid.UUID] = Form(default=[]),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -1104,11 +1105,11 @@ async def grouped_central_action(
     workflow = PostgreSQLGroupedRequests(session)
     try:
         if action == "create":
-            await workflow.create_draft(actor_id=user.id, card_ids=card_ids)
+            await workflow.create_draft(actor_id=user.id, card_ids=card_ids, command_id=command_id)
         elif action == "edit" and request_id:
-            await workflow.edit_draft(request_id=request_id, actor_id=user.id, card_ids=card_ids)
+            await workflow.edit_draft(request_id=request_id, actor_id=user.id, card_ids=card_ids, command_id=command_id)
         elif action == "submit" and request_id:
-            await workflow.submit(request_id=request_id, actor_id=user.id)
+            await workflow.submit(request_id=request_id, actor_id=user.id, command_id=command_id)
         elif action == "cancel" and request_id:
             await workflow.cancel(request_id=request_id, actor_id=user.id)
         else:

@@ -163,3 +163,25 @@ async def test_protected_grouped_cancel(pg_session):
         assert await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_card_memberships m JOIN public.box_cycles c ON c.id=m.box_cycle_id WHERE c.box_id=:box AND m.card_id=:card AND m.removed_at IS NULL)"),{"box":bid,"card":cid})
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+
+@pytest.mark.asyncio
+async def test_grouped_draft_ledger_replay(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_draft_command(uuid,text,uuid,uuid[],uuid,uuid)') IS NOT NULL")):
+        pytest.skip("Target ledger required")
+    branch, _, archive, _, _, _, requester, _ = await seed_locations(pg_session)
+    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    pg_session.add(card)
+    await pg_session.flush()
+    uid,cid = requester.id,card.id
+    service = PostgreSQLGroupedRequests(pg_session)
+    create_key,submit_key=uuid4(),uuid4()
+    parent=await service.create_draft(actor_id=uid,card_ids=[cid],command_id=create_key)
+    assert await service.create_draft(actor_id=uid,card_ids=[cid],command_id=create_key)==parent
+    with pytest.raises(GroupedRequestError):
+        await service.create_draft(actor_id=uid,card_ids=[],command_id=create_key)
+    await service.submit(request_id=parent,actor_id=uid,command_id=submit_key)
+    await service.submit(request_id=parent,actor_id=uid,command_id=submit_key)
+    assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:id AND event_type='archive_request.submitted'"),{"id":parent})==1
+    assert await pg_session.scalar(text("SELECT count(*) FROM public.command_ledger WHERE command_id IN (:a,:b)"),{"a":create_key,"b":submit_key})==2
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))

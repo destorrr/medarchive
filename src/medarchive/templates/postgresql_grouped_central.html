@@ -15,6 +15,7 @@
     {% if query and not cards %}<p>Доступные карты не найдены.</p>{% endif %}
     {% if cards %}
     <form method="post" action="/requests/grouped/create">
+        <input type="hidden" name="command_id" value="{{ command_key() }}">
         {% for card in cards %}
         <p><label><input type="checkbox" name="card_ids" value="{{ card.id }}"> {{ card.full_name }} · {{ card.card_number }} · {{ card.date_of_birth }}</label></p>
         {% endfor %}
@@ -29,6 +30,7 @@
     <p>{{ states.get(entry.parent.status, entry.parent.status) }}</p>
     {% if entry.parent.status == 'draft' %}
     <form method="post" action="/requests/grouped/edit">
+        <input type="hidden" name="command_id" value="{{ command_key() }}">
         <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
         {% for item in entry.items %}
         <p><label><input type="checkbox" name="card_ids" value="{{ item.card_id }}" checked> {{ item.full_name }} · {{ item.card_number }}</label></p>
@@ -39,6 +41,7 @@
         <button class="btn btn-secondary">Сохранить состав</button>
     </form>
     <form method="post" action="/requests/grouped/submit">
+        <input type="hidden" name="command_id" value="{{ command_key() }}">
         <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
         <button class="btn btn-primary">Отправить в архив</button>
     </form>
