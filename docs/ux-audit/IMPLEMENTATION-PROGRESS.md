@@ -600,3 +600,5 @@ I10 protected authentication writes: 014b721 both CI green (46259498777/46259498
 I10 0044 CI correction: 8193e44 dedicated CI green (46261013930), Foundation failed (46261014134) in three historical unit tests: session mocks did not define the new command-availability probe. Explicitly model pre-cutover schema in these tests; assertions and production logic unchanged. Target-schema regressions were skipped by failed historical suite. CI rerun pending.
 
 I10: 806b134 confirmed green in Foundation 46261987845 and Dedicated 46261987836. Authentication regression corrections verified. B05-1 remains open: effective invalidation and reopening implementation not committed. No scope expansion.
+
+I10 B05-1: migration 0045 adds explicit invalidation, ordinary reopening and effective closure checks; regression extended. CI and UI verification pending; B05-1 remains open.
