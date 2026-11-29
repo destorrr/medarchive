@@ -80,4 +80,21 @@
     <div class="panel-heading"><div><p class="eyebrow">Поштучное хранение</p><h2>Отдельные карты на полках</h2></div><span class="badge badge-neutral">{{ placed_cards|length }} размещено</span></div>
     {% if placed_cards %}<div class="table-wrap"><table class="data operation-data-table"><thead><tr><th>Номер карты</th><th>Пациент</th><th>Место хранения</th><th>Действие</th></tr></thead><tbody>{% for card, placement, shelf in placed_cards %}<tr><td class="operation-card-number">{{ card.card_number }}</td><td>{{ card.full_name }}</td><td>{{ shelf.section_name }} / {{ shelf.shelf_name }}</td><td><form method="post" action="/placement/remove-card"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary" type="submit">Снять с полки</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state compact-empty"><strong>Отдельных карт на полках пока нет</strong></div>{% endif %}
 </section>
+<section class="card operation-panel placement-panel">
+    <h2>Перегруппировка карт</h2>
+    {% for item in storage_items if item.cards %}
+    <form method="post" action="/placement/repack" class="placement-box-item">
+        <strong>{{ item.box.box_number }}</strong>
+        <input type="hidden" name="source_box_id" value="{{ item.box.id }}">
+        {% for card in item.cards %}
+        <label><input type="checkbox" name="card_ids" value="{{ card.id }}"> {{ card.card_number }} · {{ card.full_name }}</label>
+        {% endfor %}
+        <select name="target_box_id" aria-label="Целевая коробка" required>
+            <option value="">— Выберите коробку —</option>
+            {% for target in storage_boxes if target.id != item.box.id %}<option value="{{ target.id }}">{{ target.box_number }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-primary" type="submit">Переместить выбранные карты</button>
+    </form>
+    {% endfor %}
+</section>
 {% endblock %}

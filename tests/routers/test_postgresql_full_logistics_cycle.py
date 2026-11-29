@@ -597,6 +597,33 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
         assert (await session.get(Shipment, branch_shipment.id)).status == "received"
         assert (await session.get(Shipment, archive_to_central.id)).status == "received"
         assert (await session.get(Shipment, central_to_archive.id)).status == "received"
+
+        # Repack into the empty, already placed branch box without changing placements.
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            client.cookies.set("session", archive_token)
+            placement_ids = set((await session.scalars(select(BoxPlacement.id).where(
+                BoxPlacement.box_id.in_([branch_box_id, central_box_id]),
+                BoxPlacement.removed_at.is_(None),
+            ))).all())
+            response = await client.post("/placement/repack", data={
+                "source_box_id": str(central_box_id), "target_box_id": str(branch_box_id),
+                "card_ids": [str(card_id), str(second_card_id)],
+            })
+            assert response.status_code == 303
+            await session.refresh(cycle)
+            assert cycle.ended_at is not None
+            target_cycle = await session.scalar(select(BoxCycle).where(
+                BoxCycle.box_id == branch_box_id, BoxCycle.ended_at.is_(None)
+            ))
+            assert target_cycle is not None and target_cycle.cycle_number == 2
+            assert set((await session.scalars(select(BoxCardMembership.card_id).where(
+                BoxCardMembership.box_cycle_id == target_cycle.id,
+                BoxCardMembership.removed_at.is_(None),
+            ))).all()) == {card_id, second_card_id}
+            assert set((await session.scalars(select(BoxPlacement.id).where(
+                BoxPlacement.box_id.in_([branch_box_id, central_box_id]),
+                BoxPlacement.removed_at.is_(None),
+            ))).all()) == placement_ids
     finally:
         app.dependency_overrides.clear()
         await session.rollback()

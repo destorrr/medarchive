@@ -141,7 +141,7 @@ class PostgreSQLShipmentWorkflow:
         placement = await self.session.scalar(select(BoxPlacement).where(
             BoxPlacement.box_id == box.id, BoxPlacement.removed_at.is_(None)
         ).with_for_update())
-        if placement is not None:
+        if placement is not None and location.kind != "archive":
             raise ShipmentWorkflowError("Сначала снимите коробку с архивной полки")
         now = datetime.now(timezone.utc)
         if cycle is not None:
@@ -171,7 +171,7 @@ class PostgreSQLShipmentWorkflow:
         placement = await self.session.scalar(select(BoxPlacement.id).where(
             BoxPlacement.box_id == box.id, BoxPlacement.removed_at.is_(None)
         ).limit(1))
-        if placement is not None:
+        if placement is not None and not (preserve_archive_placement and location.kind == "archive"):
             raise ShipmentWorkflowError("Сначала снимите коробку с архивной полки")
         if await self._has_active_manifest_box(box.id):
             raise ShipmentWorkflowError("Коробка уже включена в активное отправление")
@@ -220,7 +220,8 @@ class PostgreSQLShipmentWorkflow:
         })
 
     async def remove_card_from_box(
-        self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID
+        self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID,
+        preserve_archive_placement: bool = False,
     ) -> None:
         """Remove a card from the current box cycle without deleting history."""
         actor = await self._active_user(actor_id)
@@ -279,6 +280,35 @@ class PostgreSQLShipmentWorkflow:
         await self._event("card.removed_from_box", "card", card.id, actor.id, {
             "box_id": str(box.id), "location_id": str(location.id),
         })
+
+    async def repack_archive_cards(
+        self, *, source_box_id: uuid.UUID, target_box_id: uuid.UUID,
+        card_ids: list[uuid.UUID], actor_id: uuid.UUID,
+    ) -> None:
+        actor = await self._active_user(actor_id)
+        if actor.role != "archive" or source_box_id == target_box_id:
+            raise ShipmentWorkflowError("Выберите две разные архивные коробки")
+        if not card_ids or len(card_ids) != len(set(card_ids)):
+            raise ShipmentWorkflowError("Выберите карты без повторов")
+        async with self.session.begin_nested():
+            for box_id in sorted((source_box_id, target_box_id), key=str):
+                box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
+                if box is None or box.status != "active" or box.current_location_id is None or box.current_shipment_id is not None:
+                    raise ShipmentWorkflowError("Коробка недоступна")
+                location = await self._location(box.current_location_id)
+                await self._authorize_location(actor, location)
+            for card_id in sorted(card_ids, key=str):
+                await self.session.scalar(select(Card.id).where(Card.id == card_id).with_for_update())
+                if await self.session.scalar(select(ArchiveRequest.id).where(
+                    ArchiveRequest.card_id == card_id,
+                    ArchiveRequest.status.in_(("new", "in_progress")),
+                ).limit(1)) is not None:
+                    raise ShipmentWorkflowError("На карту есть незавершённая заявка")
+                await self.remove_card_from_box(
+                    box_id=source_box_id, card_id=card_id, actor_id=actor.id,
+                    preserve_archive_placement=True,
+                )
+                await self.add_card_to_box(box_id=target_box_id, card_id=card_id, actor_id=actor.id)
 
     async def create_draft(
         self,

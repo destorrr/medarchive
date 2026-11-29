@@ -468,3 +468,5 @@ I05 checkpoint: ff322bf both CI green (Foundation 46172422808, Dedicated 4617242
 I06: f7c5cb6 both CI green (Foundation 46172923087, Dedicated 46172923074). Add atomic batch placement/move using existing single-box commands, selected-box form controls, and full-cycle rollback/success regression. No migration. CI pending. Next: regroup selected cards between two boxes.
 
 I06: a0866ae Dedicated green (46173372414); Foundation 46173372431 failed at final cycle.id assertion with MissingGreenlet after expected invalid batch rollback expired ORM objects. Batch rollback and subsequent move assertions passed. Explicitly refresh final assertion objects; no changes to production constraints. CI pending.
+
+I06: e9df90c both CI green (Foundation 46216724644, Dedicated 46216724643). Implement single-source selected-card repack to existing archive box, preserving shelf placements and closing/opening cycles; migration 0024i permits archive membership changes on shelf while retaining shipment/history guards. Full-cycle repack regression and UI. Candidate dependency aligned. CI pending. Next: standalone refill UI and empty box unplace/writeoff verification.

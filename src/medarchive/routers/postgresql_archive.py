@@ -405,12 +405,46 @@ async def placement_page(
                 ).order_by(Card.card_number)
             )
         ).all()
+    storage_boxes = boxes + [row[0] for row in placed_boxes]
+    storage_items = []
+    for box in storage_boxes:
+        members = list((await session.scalars(select(Card)
+            .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
+            .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
+            .where(BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None),
+                   BoxCardMembership.removed_at.is_(None))
+            .order_by(Card.card_number))).all())
+        storage_items.append({"box": box, "cards": members})
     return await _render_page(
         request, user, session, "postgresql_placement.html",
+        storage_boxes=storage_boxes, storage_items=storage_items,
         boxes=boxes, cards=cards, shelves=shelves, box_items=box_items,
         placed_boxes=placed_boxes, placed_cards=placed_cards,
         error=error, success=message,
     )
+
+
+@router.post("/placement/repack")
+async def repack_archive_cards(
+    request: Request,
+    source_box_id: uuid.UUID = Form(...),
+    target_box_id: uuid.UUID = Form(...),
+    card_ids: list[uuid.UUID] = Form(default=[]),
+    user: User = Depends(archive_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    try:
+        await PostgreSQLShipmentWorkflow(session).repack_archive_cards(
+            source_box_id=source_box_id, target_box_id=target_box_id,
+            card_ids=card_ids, actor_id=user.id,
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
+                                    else "Перегруппировка заблокирована.", user=user, session=session)
+    return RedirectResponse("/placement?message=" + quote("Карты перемещены.", safe=""), status_code=303)
 
 
 @router.post("/placement/add-card")
