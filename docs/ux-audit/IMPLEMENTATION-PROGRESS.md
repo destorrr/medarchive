@@ -604,3 +604,5 @@ I10: 806b134 confirmed green in Foundation 46261987845 and Dedicated 46261987836
 I10 B05-1: migration 0045 adds explicit invalidation, ordinary reopening and effective closure checks; regression extended. CI and UI verification pending; B05-1 remains open.
 
 I10 B05-1 CI correction: 48eb9c1 Dedicated 46264708465 success, Foundation 46264708494 failed in target receipt correction at ck_shipment_received_fields. Preserve prior closing metadata in append-only reopening event, clear current header on reopening and set new metadata on reclosure; use actual clock for correction/reconfirmation, show invalidated receipt in timeline. Extended regression; repeat CI pending. B05-1 remains open.
+
+I10 B05-1: 42d3697 both CI successful (Foundation 46265053446, Dedicated 46265053481). Effective invalidation/reopening and reclosure regression verified; timeline updated. Full browser verification remains outstanding under existing I11 UX gate. Proceed to B06-1.
