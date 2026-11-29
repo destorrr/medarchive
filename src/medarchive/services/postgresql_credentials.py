@@ -1,5 +1,6 @@
 """I03 administrative credential reset."""
 import secrets
+from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import text
 from medarchive.adapters.postgresql.models import User, AdminSecurityAudit
@@ -14,10 +15,20 @@ async def protected_credential(session, *, actor, target_id, action, password_ha
         if await session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
             raise RuntimeError("I10 credential command migration is required")
         return False
-    code = await session.scalar(text(
-        "SELECT public.medarchive_credential(:actor,:target,:action,:hash,:version)"
-    ), {"actor": actor.id, "target": target_id, "action": action,
-        "hash": password_hash, "version": actor.session_version})
+    params = {"actor": actor.id, "target": target_id, "action": action,
+              "hash": password_hash, "version": actor.session_version}
+    if await session.scalar(text(
+        "SELECT to_regprocedure('public.medarchive_credential_command(uuid,uuid,text,text,integer,uuid,uuid)') IS NOT NULL"
+    )):
+        key = uuid4()
+        result = await session.scalar(text(
+            "SELECT public.medarchive_credential_command(:actor,:target,:action,:hash,:version,:key,:key)"
+        ), {**params, "key": key})
+        code = "ok" if result["result_code"] == "success" else result["result_code"]
+    else:
+        code = await session.scalar(text(
+            "SELECT public.medarchive_credential(:actor,:target,:action,:hash,:version)"
+        ), params)
     if code != "ok":
         raise HTTPException(404 if code == "missing" else 409 if code == "inactive" else 403,
                             "Операция с паролем недоступна")
