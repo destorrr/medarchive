@@ -646,3 +646,5 @@ I10 B10-1: fe16731 both CI successful (Foundation 46271516728, Dedicated 4627151
 I10 B10-1: 3141403 both CI successful (46272327399, 46272327363). Migration 0057 connects administrative directory, user and permission operations to ledger, revokes old runtime entrypoints. CI pending; stable admin form keys and credential operations remain in block 1. Fixed scope unchanged.
 
 I10 B10-1 CI correction: 438c69c Foundation failed at committed target schema regression (46272867262); permission test switched to 0057 ledger interface, retains historical interface, verifies revoked legacy EXECUTE and same-key replay (ea7bda6). Repeat CI pending. Fixed scope unchanged.
+
+I10 B10-1: Administrative directory/user/permission form keys and card correction form key wired (cf5eeba, 8e4b621); credential operations and final legacy/ACL gates remain; CI not yet confirmed.
