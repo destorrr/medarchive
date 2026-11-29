@@ -128,3 +128,48 @@ async def test_grouped_remove_restore_and_complete_without_shipment(pg_session):
     """), {"id": parent}) == 0
     assert not await pg_session.scalar(text("SELECT EXISTS (SELECT 1 FROM shipments WHERE request_id=:id)"),
                                        {"id": parent})
+
+
+@pytest.mark.asyncio
+async def test_grouped_fulfillment_draft_covers_all_extracted_items(pg_session):
+    connection = await pg_session.connection()
+    await rehearse_grouped_request_constraints(connection)
+    branch, _, archive, _, _, archivist, requester, courier = await seed_locations(pg_session)
+    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                  date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                  current_location_id=archive.id, status="active") for _ in range(3)]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    ids = [card.id for card in cards]
+    actor_id, courier_id = archivist.id, courier.id
+    box = await PostgreSQLShipmentWorkflow(pg_session).create_box(
+        location_id=archive.id, actor_id=actor_id, card_ids=[])
+    workflow = PostgreSQLGroupedRequests(pg_session)
+    parent = await workflow.create_draft(actor_id=requester.id, card_ids=ids)
+    await workflow.submit(request_id=parent, actor_id=requester.id)
+    await workflow.start_processing(request_id=parent, actor_id=actor_id)
+    excluded = await pg_session.scalar(text("""
+        SELECT id FROM archive_request_items WHERE request_id=:id AND card_id=:card
+    """), {"id": parent, "card": ids[0]})
+    await workflow.remove_item(request_id=parent, item_id=excluded, actor_id=actor_id,
+                               target_box_id=box.id, comment="Тест")
+    args = {"request_id": parent, "actor_id": actor_id, "courier_id": courier_id}
+    shipment = await workflow.create_fulfillment_draft(**args)
+    with pytest.raises(GroupedRequestError):
+        await workflow.create_fulfillment_draft(**args)
+    with pytest.raises(GroupedRequestError):
+        await workflow.restore_item(request_id=parent, item_id=excluded, actor_id=actor_id,
+                                    source_box_id=box.id)
+    await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    assert set((await pg_session.scalars(text("""
+        SELECT card_id FROM shipment_cards WHERE shipment_id=:shipment
+    """), {"shipment": shipment})).all()) == set(ids[1:])
+    assert await pg_session.scalar(text("SELECT status FROM shipments WHERE id=:id"),
+                                   {"id": shipment}) == "draft"
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "processing"
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM cards WHERE id IN (
+            SELECT card_id FROM shipment_cards WHERE shipment_id=:shipment
+        ) AND current_location_id=:archive AND current_shipment_id IS NULL
+    """), {"shipment": shipment, "archive": archive.id}) == 2

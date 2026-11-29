@@ -270,3 +270,75 @@ class PostgreSQLGroupedRequests:
                               {"item_id": str(item_id), "card_id": str(item.card_id),
                                "previous_status": item.status, "new_status": "extracted",
                                "membership_id": str(membership_id)})
+
+    async def create_fulfillment_draft(self, *, request_id: UUID, actor_id: UUID,
+                                       courier_id: UUID) -> UUID:
+        """Build the one immutable manifest from all extracted positions."""
+        async with self.session.begin_nested():
+            await self._actor(actor_id, "archive")
+            params = {"id": request_id, "actor": actor_id, "courier": courier_id}
+            status = await self.session.scalar(text("""
+                SELECT status FROM archive_requests WHERE id=:id FOR UPDATE
+            """), params)
+            if status != "processing" or await self.session.scalar(text("""
+                SELECT EXISTS (SELECT 1 FROM shipments WHERE request_id=:id)
+            """), params):
+                raise GroupedRequestError("Отправление недоступно для создания")
+            items = (await self.session.execute(text("""
+                SELECT id, card_id, status FROM archive_request_items
+                WHERE request_id=:id AND status<>'removed_by_central_office'
+                ORDER BY card_id FOR UPDATE
+            """), params)).all()
+            if any(i.status not in ("extracted", "not_found", "removed_by_archive") for i in items):
+                raise GroupedRequestError("Сначала завершите обработку всех позиций")
+            extracted = [i for i in items if i.status == "extracted"]
+            if not extracted:
+                raise GroupedRequestError("Нет карт для передачи")
+            courier_name = await self.session.scalar(text("""
+                SELECT full_name FROM couriers WHERE id=:courier AND is_active FOR UPDATE
+            """), params)
+            if courier_name is None:
+                raise GroupedRequestError("Выберите активного курьера")
+            archive = await self.session.scalar(text("""
+                SELECT id FROM locations WHERE kind='archive' AND is_active
+            """))
+            central = await self.session.scalar(text("""
+                SELECT id FROM locations WHERE kind='central_office' AND is_active
+            """))
+            if archive is None or central is None:
+                raise GroupedRequestError("Локации не настроены")
+            for item in extracted:
+                card = (await self.session.execute(text("""
+                    SELECT status,custody_status,current_location_id,current_shipment_id
+                    FROM cards WHERE id=:card FOR UPDATE
+                """), {"card": item.card_id})).one_or_none()
+                if (card is None or card.status != "active" or card.custody_status != "available"
+                        or card.current_location_id != archive or card.current_shipment_id is not None
+                        or await self.session.scalar(text("""
+                            SELECT EXISTS (SELECT 1 FROM box_card_memberships
+                                WHERE card_id=:card AND removed_at IS NULL)
+                            OR EXISTS (SELECT 1 FROM card_placements
+                                WHERE card_id=:card AND removed_at IS NULL)
+                            OR EXISTS (SELECT 1 FROM shipment_cards sc JOIN shipments s
+                                ON s.id=sc.shipment_id WHERE sc.card_id=:card
+                                AND s.status IN ('draft','in_transit','partially_received'))
+                        """), {"card": item.card_id})):
+                    raise GroupedRequestError("Карта не готова к передаче")
+            shipment_id = await self.session.scalar(text("""
+                INSERT INTO shipments(from_location_id,to_location_id,courier_id,issued_by,request_id)
+                VALUES (:archive,:central,:courier,:actor,:id) RETURNING id
+            """), {**params, "archive": archive, "central": central})
+            for item in extracted:
+                await self.session.execute(text("""
+                    INSERT INTO shipment_cards(shipment_id,card_id,request_item_id)
+                    VALUES (:shipment,:card,:item)
+                """), {"shipment": shipment_id, "card": item.card_id, "item": item.id})
+            await self.session.execute(text("""
+                INSERT INTO domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,payload)
+                VALUES ('shipment.draft_created','shipment',:shipment,:actor,CAST(:payload AS jsonb))
+            """), {"shipment": shipment_id, "actor": actor_id, "payload": json.dumps({
+                "request_id": str(request_id), "courier_id": str(courier_id),
+                "courier_name": courier_name,
+                "items": [{"item_id": str(i.id), "card_id": str(i.card_id)} for i in extracted],
+            })})
+        return shipment_id
