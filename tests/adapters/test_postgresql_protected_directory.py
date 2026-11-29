@@ -94,11 +94,26 @@ async def test_protected_auth_writes(pg_session):
     await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
     async with pg_session.begin_nested():
         await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
-        command=text("SELECT public.medarchive_credential(:actor,:target,:action,:hash,:version)")
-        assert await pg_session.scalar(command,dict(actor=uid,target=aid,action="reset",hash="new",version=uv))=="scope"
-        assert await pg_session.scalar(command,dict(actor=aid,target=uid,action="reset",hash="temporary",version=av))=="ok"
+        ledger=await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_credential_command(uuid,uuid,text,text,integer,uuid,uuid)') IS NOT NULL"))
+        if ledger:
+            assert not await pg_session.scalar(text("SELECT has_function_privilege(current_user,'public.medarchive_credential(uuid,uuid,text,text,integer)','EXECUTE')"))
+            command=text("SELECT public.medarchive_credential_command(:actor,:target,:action,:hash,:version,:key,:key)->>'result_code'")
+        else:
+            command=text("SELECT public.medarchive_credential(:actor,:target,:action,:hash,:version)")
+        async def invoke(key=None,**params):
+            if ledger:
+                params["key"]=key or uuid4()
+            return await pg_session.scalar(command,params)
+        success="success" if ledger else "ok"
+        assert await invoke(actor=uid,target=aid,action="reset",hash="new",version=uv)=="scope"
+        reset_key=uuid4()
+        assert await invoke(reset_key,actor=aid,target=uid,action="reset",hash="temporary",version=av)==success
+        if ledger:
+            assert await invoke(reset_key,actor=aid,target=uid,action="reset",hash="temporary",version=av)==success
+            assert await invoke(reset_key,actor=aid,target=uid,action="reset",hash="different",version=av)=="idempotency_key_reused"
+            assert await pg_session.scalar(text("SELECT session_version FROM public.users WHERE id=:id"),{"id":uid})==uv+1
         assert await pg_session.scalar(text("SELECT password_change_required FROM public.users WHERE id=:id"),{"id":uid})
-        assert await pg_session.scalar(command,dict(actor=uid,target=uid,action="change",hash="changed",version=uv+1))=="ok"
+        assert await invoke(actor=uid,target=uid,action="change",hash="changed",version=uv+1)==success
         assert not await pg_session.scalar(text("SELECT password_change_required FROM public.users WHERE id=:id"),{"id":uid})
         assert await pg_session.scalar(text("SELECT public.medarchive_auth_audit(:id,'login')"),{"id":uid})=="ok"
         assert await pg_session.scalar(text("SELECT public.medarchive_auth_audit(:id,'logout')"),{"id":uid})=="ok"
