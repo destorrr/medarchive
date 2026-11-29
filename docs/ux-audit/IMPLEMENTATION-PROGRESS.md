@@ -12,7 +12,7 @@
 | I03 | Started: target administration role boundary (isolated implementation) |
 | I04–I09 | Implemented; remaining acceptance in I11 backlog |
 | I10 | Complete in isolated target CI (875e9f3) |
-| I11 | Started: B11-2 grouped P09 HTTP test |
+| I11 | Software preparation complete; first-site acceptance pending |
 
 ## I00 — исходный baseline
 
@@ -686,3 +686,5 @@ I11 point 5 CLOSED / retained-data work not applicable: owner confirmed 2026-11-
 I11 point 6: 436ac3a both CI green (#1965/#351). Extend existing isolated restore rehearsal only: recover source effective runtime table SELECT and function EXECUTE grants, compare source/restored privilege lists, verify runtime read and existing DML/ledger denials. No new business features. Repeat CI pending; production installation remains point 7.
 
 I11 point 6 software CLOSED: 560b565 Foundation #1966 (46281284078), Dedicated #352 (46281284074) successful; encrypted restore, all table counts and tested runtime SELECT/EXECUTE ACL parity and denials passed. Point 7 started: greenfield installation instructions, explicit timer activation and loopback service behind TLS. No live deployment or physical HID performed. CI pending. Fixed scope unchanged.
+
+I11 point 7 software preparation complete: 7224b75 Foundation #1967 (46281662970) and Dedicated #353 (46281662933) successful. Fixed seven-item implementation scope complete in isolated CI; actual installation, physical HID, operational backup and site acceptance remain unperformed. No production deployment or authorization claimed. Existing backlog acceptance gaps are not silently closed.
