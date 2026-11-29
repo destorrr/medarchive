@@ -758,6 +758,8 @@ async def archive_request_not_found(
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        raise HTTPException(409, "Операция заменена целевым рабочим процессом")
     try:
         await PostgreSQLArchiveWorkflow(session).mark_not_found(
             request_id=request_id, actor_id=user.id, note=note
@@ -780,6 +782,8 @@ async def unpack_requested_card(
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        raise HTTPException(409, "Операция заменена целевым рабочим процессом")
     try:
         await PostgreSQLShipmentWorkflow(session).remove_card_from_box(
             box_id=box_id, card_id=card_id, actor_id=user.id
@@ -810,6 +814,8 @@ async def fulfill_archive_requests(
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        raise HTTPException(409, "Операция заменена целевым рабочим процессом")
     try:
         archive = await _archive_location(session)
         central_office = await session.scalar(
@@ -934,6 +940,8 @@ async def central_create_archive_requests(
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        raise HTTPException(409, "Операция заменена целевым рабочим процессом")
     try:
         created = await PostgreSQLArchiveWorkflow(session).create_requests(
             card_ids=card_ids, actor_id=user.id
@@ -968,6 +976,8 @@ async def receive_resolve(
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        raise HTTPException(409, "Операция заменена целевым рабочим процессом")
     if not confirmed:
         return await receive_page(request, error="Подтвердите проверку полного состава отправления.", user=user, session=session)
     if not resolution_note.strip():

@@ -338,6 +338,8 @@ class PostgreSQLShipmentWorkflow:
             ("central_office", "archive"),
             ("archive", "central_office"),
         }
+        if await self._target_box_manifest():
+            allowed_routes = {("branch", "archive"), ("central_office", "archive")}
         if (source.kind, target.kind) not in allowed_routes:
             raise ShipmentWorkflowError("Такой маршрут отправления не разрешён")
         await self._authorize_location(actor, source)

@@ -618,6 +618,8 @@ async def central_receive_resolve(
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        raise HTTPException(409, "Операция заменена целевым рабочим процессом")
     if not confirmed:
         return await central_receive_page(request, error="Подтвердите проверку полного состава отправления.", user=user, session=session)
     if not resolution_note.strip():
