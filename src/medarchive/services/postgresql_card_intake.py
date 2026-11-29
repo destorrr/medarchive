@@ -6,7 +6,7 @@ import json
 import uuid
 from datetime import date
 
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import Card, DomainEvent, Location, Shipment, User
@@ -107,12 +107,41 @@ class PostgreSQLCardIntakeService:
                 )
         return data, existing
 
+    async def _protected_registration(self, data: dict, actor_id: uuid.UUID, source: str, confirmed: bool = False):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_register_card(uuid,text,text,date,text,text,boolean)') IS NOT NULL"
+        )):
+            if await self.session.scalar(text(
+                "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL"
+            )):
+                raise RuntimeError("I10 intake command migration is required")
+            return None
+        row = (await self.session.execute(text(
+            "SELECT * FROM public.medarchive_register_card(:actor,:number,:name,:birth,:phone,:source,:confirmed)"
+        ), {"actor":actor_id,"number":data["card_number"],"name":data["full_name"],
+            "birth":data["birth_date"],"phone":data["phone"],"source":source,"confirmed":confirmed})).one()
+        if row.result_code in ("created", "existing"):
+            return await self.session.get(Card,row.card_id,populate_existing=True), row.result_code == "created"
+        errors = {
+            "invalid": "Укажите номер карты и ФИО пациента",
+            "forbidden": "Регистрировать медицинские карты может только сотрудник филиала",
+            "location": "Для филиала не настроено активное место хранения",
+            "duplicate": "Карта с таким номером уже зарегистрирована",
+            "conflict": "Номер карты уже зарегистрирован с другими персональными данными",
+            "unavailable": "Карта с таким номером уже зарегистрирована и не находится на балансе этого филиала",
+            "confirm": "Подтвердите создание отдельной медицинской карты",
+        }
+        raise CardIntakeError(errors.get(row.result_code, "Регистрация отклонена"))
+
     async def register_from_qr(
         self, *, payload: str, actor_id: uuid.UUID
     ) -> tuple[Card, bool]:
         """Register a QR card or return an existing available card."""
-        actor, location = await self._actor_and_location(actor_id)
         data = self.parse_payload(payload)
+        protected = await self._protected_registration(data, actor_id, "medical_system_qr")
+        if protected is not None:
+            return protected
+        actor, location = await self._actor_and_location(actor_id)
         existing = await self.session.scalar(
             select(Card).where(Card.card_number == data["card_number"]).with_for_update()
         )
@@ -167,6 +196,9 @@ class PostgreSQLCardIntakeService:
             return None, matches
         data = {"card_number": card_number, "full_name": full_name,
                 "birth_date": birthday, "phone": phone.strip() or None}
+        protected = await self._protected_registration(data, actor_id, "manual", confirmed)
+        if protected is not None:
+            return protected[0], []
         return await self._create_card(data, actor, location, "manual"), []
 
     async def _create_card(self, data: dict, actor: User, location: Location, source: str) -> Card:
