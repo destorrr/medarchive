@@ -741,7 +741,7 @@ async def card_correct_page(
     except CardCorrectionError as exc:
         raise HTTPException(403, detail=str(exc)) from exc
     ctx = _dashboard_context(request, user, None)
-    ctx.update(card=card, error=error, success=message)
+    ctx.update(card=card, error=error, success=message, command_key=uuid.uuid4)
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_card_correct.html", context=ctx)
 
@@ -750,6 +750,7 @@ async def card_correct_page(
 async def card_correct_action(
     card_id: uuid.UUID, full_name: str = Form(...), birth_date: str = Form(...),
     reason: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(require_pg_role("branch", "central_office", "archive", "admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -758,7 +759,7 @@ async def card_correct_action(
     path = f"/cards/{card_id}/correct"
     try:
         await PostgreSQLCardCorrection(session).correct(actor_id=user.id, card_id=card_id,
-            full_name=full_name, birth_date=birth_date, reason=reason)
+            full_name=full_name, birth_date=birth_date, reason=reason, command_id=command_id)
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
