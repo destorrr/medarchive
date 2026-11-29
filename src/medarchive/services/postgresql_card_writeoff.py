@@ -1,0 +1,120 @@
+"""I08 writeoff request initiation and review; caller owns the transaction."""
+from uuid import UUID
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from medarchive.adapters.postgresql.models import DomainEvent
+from medarchive.services.postgresql_reservations import has_grouped_reservation
+
+
+class CardWriteoffError(ValueError):
+    pass
+
+
+class PostgreSQLCardWriteoffRequests:
+    REASONS = frozenset({"lost", "damaged", "other"})
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def _actor(self, actor_id: UUID, role: str):
+        actor = (await self.session.execute(text("""
+            SELECT id, full_name FROM users
+            WHERE id=:actor AND role=:role AND is_active FOR UPDATE
+        """), {"actor": actor_id, "role": role})).one_or_none()
+        if actor is None:
+            raise CardWriteoffError("Недостаточно прав")
+        return actor
+
+    async def _request(self, request_id: UUID):
+        row = (await self.session.execute(text("""
+            SELECT id, card_id, status FROM card_writeoff_requests
+            WHERE id=:id FOR UPDATE
+        """), {"id": request_id})).one_or_none()
+        if row is None:
+            raise CardWriteoffError("Запрос на списание не найден")
+        return row
+
+    async def _event(self, request_id, card_id, actor, state, **details):
+        self.session.add(DomainEvent(
+            event_type=f"card_writeoff_request.{state}",
+            aggregate_type="card_writeoff_request",
+            aggregate_id=request_id,
+            actor_user_id=actor.id,
+            payload={"card_id": str(card_id), "actor_name": actor.full_name,
+                     "status": state, **details},
+        ))
+        await self.session.flush()
+
+    async def submit(self, *, actor_id: UUID, card_id: UUID,
+                     reason_code: str, comment: str | None = None) -> UUID:
+        if reason_code not in self.REASONS:
+            raise CardWriteoffError("Укажите причину списания")
+        async with self.session.begin_nested():
+            actor = await self._actor(actor_id, "central_office")
+            card = (await self.session.execute(text("""
+                SELECT c.status, c.custody_status, c.current_shipment_id,
+                       l.kind, l.is_active
+                FROM cards c LEFT JOIN locations l ON l.id=c.current_location_id
+                WHERE c.id=:card FOR UPDATE OF c
+            """), {"card": card_id})).one_or_none()
+            if (card is None or card.status != "active"
+                    or card.custody_status != "available"
+                    or card.current_shipment_id is not None
+                    or card.kind not in ("central_office", "archive")
+                    or not card.is_active):
+                raise CardWriteoffError("Карта недоступна для списания")
+            if await has_grouped_reservation(self.session, card_id):
+                raise CardWriteoffError("На карту есть незавершённая заявка")
+            if await self.session.scalar(text("""
+                SELECT EXISTS (SELECT 1 FROM card_writeoff_requests
+                    WHERE card_id=:card AND status IN ('submitted','processing'))
+                OR EXISTS (SELECT 1 FROM shipment_cards sc
+                    JOIN shipments s ON s.id=sc.shipment_id
+                    WHERE sc.card_id=:card AND sc.received_at IS NULL
+                    AND s.status IN ('draft','in_transit','partially_received'))
+                OR EXISTS (SELECT 1 FROM box_card_memberships m
+                    WHERE m.card_id=:card AND m.removed_at IS NULL)
+            """), {"card": card_id}):
+                raise CardWriteoffError("Карта участвует в другой операции или находится в коробке")
+            comment = (comment or "").strip() or None
+            request_id = await self.session.scalar(text("""
+                INSERT INTO card_writeoff_requests(card_id, requested_by, reason_code, comment)
+                VALUES (:card,:actor,:reason,:comment) RETURNING id
+            """), {"card": card_id, "actor": actor.id,
+                   "reason": reason_code, "comment": comment})
+            await self._event(request_id, card_id, actor, "submitted",
+                              reason_code=reason_code, comment=comment)
+        return request_id
+
+    async def start_processing(self, *, request_id: UUID, actor_id: UUID):
+        async with self.session.begin_nested():
+            actor = await self._actor(actor_id, "archive")
+            row = await self._request(request_id)
+            if row.status != "submitted":
+                raise CardWriteoffError("Запрос недоступен для обработки")
+            await self.session.execute(text("""
+                UPDATE card_writeoff_requests SET status='processing',
+                    processing_by=:actor, processing_at=now()
+                WHERE id=:id
+            """), {"id": request_id, "actor": actor.id})
+            await self._event(request_id, row.card_id, actor, "processing")
+
+    async def cancel(self, *, request_id: UUID, actor_id: UUID,
+                     role: str, reason: str):
+        reason = reason.strip()
+        if not reason or role not in ("central_office", "archive"):
+            raise CardWriteoffError("Укажите причину отмены и проверьте полномочия")
+        async with self.session.begin_nested():
+            actor = await self._actor(actor_id, role)
+            row = await self._request(request_id)
+            expected = "submitted" if role == "central_office" else "processing"
+            if row.status != expected:
+                raise CardWriteoffError("Запрос недоступен для отмены")
+            await self.session.execute(text("""
+                UPDATE card_writeoff_requests SET status='cancelled',
+                    resolved_by=:actor, resolved_at=now(), resolution_comment=:reason
+                WHERE id=:id
+            """), {"id": request_id, "actor": actor.id, "reason": reason})
+            await self._event(request_id, row.card_id, actor, "cancelled", reason=reason)
