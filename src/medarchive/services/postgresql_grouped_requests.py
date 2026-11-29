@@ -2,6 +2,7 @@
 
 The caller owns the transaction. Do not wire to legacy request routes.
 """
+import json
 from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,11 +35,11 @@ class PostgreSQLGroupedRequests:
         if row is None or row.requested_by != actor_id or row.status != "draft":
             raise GroupedRequestError("Черновик недоступен")
 
-    async def _event(self, request_id: UUID, actor_id: UUID, name: str):
+    async def _event(self, request_id: UUID, actor_id: UUID, name: str, payload=None):
         await self.session.execute(text("""
-            INSERT INTO domain_events(event_type,aggregate_type,aggregate_id,actor_user_id)
-            VALUES (:name,'archive_request',:id,:actor)
-        """), {"name": name, "id": request_id, "actor": actor_id})
+            INSERT INTO domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,payload)
+            VALUES (:name,'archive_request',:id,:actor,CAST(:payload AS jsonb))
+        """), {"name": name, "id": request_id, "actor": actor_id, "payload": json.dumps(payload or {})})
 
     async def _replace_items(self, request_id: UUID, actor_id: UUID, card_ids: list[UUID]):
         if len(card_ids) != len(set(card_ids)):
@@ -173,3 +174,99 @@ class PostgreSQLGroupedRequests:
                 WHERE id=:id
             """), params)
             await self._event(request_id, actor_id, "archive_request.processing_started")
+
+    async def _processing_item(self, request_id, item_id, actor_id, statuses):
+        await self._actor(actor_id, "archive")
+        params = {"id": request_id, "item": item_id}
+        status = await self.session.scalar(text("""
+            SELECT status FROM archive_requests WHERE id=:id FOR UPDATE
+        """), params)
+        if status != "processing" or await self.session.scalar(text("""
+            SELECT EXISTS (SELECT 1 FROM shipments WHERE request_id=:id)
+        """), params):
+            raise GroupedRequestError("Обработка заявки закрыта")
+        item = (await self.session.execute(text("""
+            SELECT id, card_id, status FROM archive_request_items
+            WHERE request_id=:id AND id=:item FOR UPDATE
+        """), params)).one_or_none()
+        if item is None or item.status not in statuses:
+            raise GroupedRequestError("Позиция недоступна для операции")
+        return item
+
+    async def _finish_if_no_extracted(self, request_id, actor_id):
+        params = {"id": request_id}
+        if not await self.session.scalar(text("""
+            SELECT EXISTS (SELECT 1 FROM archive_request_items
+            WHERE request_id=:id AND status NOT IN
+            ('not_found','removed_by_archive','removed_by_central_office'))
+        """), params):
+            await self.session.execute(text("""
+                UPDATE archive_requests SET status='completed',updated_at=clock_timestamp()
+                WHERE id=:id
+            """), params)
+            await self.session.execute(text("""
+                UPDATE archive_request_items SET reservation_active=false,updated_at=clock_timestamp()
+                WHERE request_id=:id AND reservation_active
+            """), params)
+            await self._event(request_id, actor_id, "archive_request.completed")
+
+    async def remove_item(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
+                          target_box_id: UUID, comment: str = ""):
+        async with self.session.begin_nested():
+            item = await self._processing_item(request_id, item_id, actor_id, ("extracted",))
+            params = {"id": request_id, "item": item_id, "actor": actor_id}
+            prior = await self.session.scalar(text("""
+                SELECT EXISTS (SELECT 1 FROM domain_events WHERE aggregate_id=:id
+                AND event_type='archive_request.item_removed_by_archive'
+                AND payload->>'item_id'=:item_text)
+            """), {**params, "item_text": str(item_id)})
+            comment = comment.strip()
+            if not prior and not comment:
+                raise GroupedRequestError("Укажите комментарий")
+            await PostgreSQLShipmentWorkflow(self.session).add_card_to_box(
+                box_id=target_box_id, card_id=item.card_id, actor_id=actor_id)
+            await self.session.execute(text("""
+                UPDATE archive_request_items SET status='removed_by_archive',
+                    resolved_at=clock_timestamp(),resolved_by=:actor,
+                    returned_membership_id=(SELECT id FROM box_card_memberships
+                        WHERE card_id=:card AND removed_at IS NULL),updated_at=clock_timestamp()
+                WHERE id=:item
+            """), {**params, "card": item.card_id})
+            await self._event(request_id, actor_id, "archive_request.item_removed_by_archive",
+                              {"item_id": str(item_id), "card_id": str(item.card_id),
+                               "comment": comment, "box_id": str(target_box_id)})
+            await self._finish_if_no_extracted(request_id, actor_id)
+
+    async def restore_item(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
+                           source_box_id: UUID):
+        async with self.session.begin_nested():
+            item = await self._processing_item(request_id, item_id, actor_id,
+                                               ("not_found", "removed_by_archive"))
+            membership_id = await self.session.scalar(text("""
+                SELECT m.id FROM box_card_memberships m
+                JOIN box_cycles bc ON bc.id=m.box_cycle_id
+                WHERE m.card_id=:card AND bc.box_id=:box
+                AND m.removed_at IS NULL AND bc.ended_at IS NULL
+            """), {"card": item.card_id, "box": source_box_id})
+            if membership_id is None:
+                raise GroupedRequestError("Карта не найдена в указанной коробке")
+            await PostgreSQLShipmentWorkflow(self.session).remove_card_from_box(
+                box_id=source_box_id, card_id=item.card_id, actor_id=actor_id,
+                preserve_archive_placement=True)
+            if await self.session.scalar(text("""
+                SELECT EXISTS (SELECT 1 FROM box_placements WHERE box_id=:box AND removed_at IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM box_cycles WHERE box_id=:box AND ended_at IS NULL)
+            """), {"box": source_box_id}):
+                await PostgreSQLArchiveWorkflow(self.session).remove_box_from_shelf(
+                    box_id=source_box_id, actor_id=actor_id)
+            await self.session.execute(text("""
+                UPDATE archive_request_items SET status='extracted',
+                    extracted_at=clock_timestamp(),extracted_by=:actor,
+                    source_membership_id=:membership,returned_membership_id=NULL,
+                    resolved_at=NULL,resolved_by=NULL,updated_at=clock_timestamp()
+                WHERE id=:item
+            """), {"item": item_id, "actor": actor_id, "membership": membership_id})
+            await self._event(request_id, actor_id, "archive_request.item_result_corrected",
+                              {"item_id": str(item_id), "card_id": str(item.card_id),
+                               "previous_status": item.status, "new_status": "extracted",
+                               "membership_id": str(membership_id)})
