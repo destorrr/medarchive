@@ -49,6 +49,40 @@ class PostgreSQLShipmentWorkflow:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    async def _protected_pack(self, *, actor_id, action, location_id=None, box_id=None, card_ids=None, preserve=False):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_pack(uuid,uuid,uuid,uuid[],text,boolean)') IS NOT NULL"
+        )):
+            if await self._target_box_manifest():
+                raise RuntimeError("I10 packing command migration is required")
+            return None
+        row = (await self.session.execute(text(
+            "SELECT * FROM public.medarchive_pack(:actor,:location,:box,CAST(:cards AS uuid[]),:action,:preserve)"
+        ), {"actor": actor_id, "location": location_id, "box": box_id,
+            "cards": list(card_ids or []), "action": action, "preserve": preserve})).one()
+        if row.result_code == "ok":
+            return row.box_id
+        errors = {
+            "actor": "Пользователь не найден или неактивен",
+            "selection": "Одна и та же карта указана в коробке несколько раз",
+            "box": "Коробка не найдена или недоступна",
+            "location": "Место хранения не найдено или неактивно",
+            "scope": "Недостаточно прав для операции в этом месте",
+            "shelf": "Сначала снимите коробку с архивной полки",
+            "box_manifest": "Коробка уже включена в активное отправление",
+            "card": "Карта не найдена в месте хранения коробки или недоступна",
+            "external": ("Карта передана во внешнюю организацию и недоступна для внутреннего перемещения"
+                         if action == "create" else "Карта не найдена в месте хранения коробки или недоступна"),
+            "writeoff": "На карту есть незавершённый запрос на списание",
+            "reserved": "На карту есть незавершённая заявка",
+            "membership": "Карта уже находится в активной коробке",
+            "card_shelf": "Сначала снимите карту с архивной полки",
+            "card_manifest": "Карта уже включена в активное отправление",
+            "cycle": "У коробки нет открытого цикла",
+            "not_member": "Карта не числится в этой коробке",
+        }
+        raise ShipmentWorkflowError(errors.get(row.result_code, "Операция отклонена"))
+
     async def create_box(
         self,
         *,
@@ -57,6 +91,9 @@ class PostgreSQLShipmentWorkflow:
         card_ids: list[uuid.UUID] | None = None,
     ) -> Box:
         """Create a box and its first cycle; archive boxes must be request-backed."""
+        protected = await self._protected_pack(actor_id=actor_id, action="create", location_id=location_id, card_ids=card_ids)
+        if protected is not None:
+            return await self.session.get(Box, protected, populate_existing=True)
         actor = await self._active_user(actor_id)
         location = await self._location(location_id)
         await self._authorize_location(actor, location)
@@ -166,6 +203,10 @@ class PostgreSQLShipmentWorkflow:
         self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID,
         grouped_request_id: uuid.UUID | None = None,
     ) -> None:
+        if grouped_request_id is None:
+            protected = await self._protected_pack(actor_id=actor_id, action="add", box_id=box_id, card_ids=[card_id])
+            if protected is not None:
+                return
         actor = await self._active_user(actor_id)
         box = await self.session.scalar(
             select(Box).where(Box.id == box_id).with_for_update()
@@ -235,6 +276,10 @@ class PostgreSQLShipmentWorkflow:
         grouped_request_id: uuid.UUID | None = None,
     ) -> None:
         """Remove a card from the current box cycle without deleting history."""
+        if grouped_request_id is None:
+            protected = await self._protected_pack(actor_id=actor_id, action="remove", box_id=box_id, card_ids=[card_id], preserve=preserve_archive_placement)
+            if protected is not None:
+                return
         actor = await self._active_user(actor_id)
         box = await self.session.scalar(
             select(Box).where(Box.id == box_id).with_for_update()
