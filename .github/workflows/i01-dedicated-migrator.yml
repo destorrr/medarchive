@@ -154,6 +154,29 @@ jobs:
             END IF;
           END $restore$;
           SQL
+          # Compare every public table's row count on the isolated, idle source and restore.
+          for target in "$ADMIN_URL" "$restore"; do
+            psql "$target" -X -q -v ON_ERROR_STOP=1 -At <<'SQL' > "$RUNNER_TEMP/counts-${target##*/}.txt"
+          SELECT format('SELECT %L || %L || count(*) FROM %I.%I;', tablename, ':', schemaname, tablename)
+            FROM pg_tables WHERE schemaname='public' ORDER BY tablename
+          \gexec
+          SQL
+          done
+          diff -u "$RUNNER_TEMP/counts-${ADMIN_URL##*/}.txt" "$RUNNER_TEMP/counts-${restore##*/}.txt"
+          # A no-ACL dump is not a ready-to-start runtime database.
+          # Assert that the restored tables do not permit runtime writes.
+          psql "$restore" -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $boundary$
+          BEGIN
+            IF EXISTS (
+              SELECT 1 FROM pg_tables WHERE schemaname='public'
+              AND has_table_privilege('medarchive_runtime', format('%I.%I', schemaname, tablename),
+                                      'INSERT,UPDATE,DELETE,TRUNCATE')
+            ) THEN RAISE EXCEPTION 'Restored runtime unexpectedly has direct DML'; END IF;
+            IF has_table_privilege('medarchive_runtime','public.command_ledger','SELECT')
+            THEN RAISE EXCEPTION 'Restored runtime can read command ledger'; END IF;
+          END $boundary$;
+          SQL
           restored_backup=postgresql://medarchive_backup:ci-backup-only@localhost:5432/medarchive_i01_restore
           psql "$restored_backup" -X -v ON_ERROR_STOP=1 -Atc "SELECT string_agg(payload, ',' ORDER BY id) FROM public.i01_backup_probe" | grep -qx synthetic-alpha,synthetic-beta
           if psql "$restored_backup" -X -v ON_ERROR_STOP=1 -c "DELETE FROM public.i01_backup_probe" >"$RUNNER_TEMP/restore-denial.log" 2>&1; then
