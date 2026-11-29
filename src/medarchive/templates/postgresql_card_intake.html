@@ -8,7 +8,6 @@
     </div>
     <a class="btn btn-secondary" href="/packing">Перейти к упаковке</a>
 </header>
-{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 <section class="card operation-panel">
         <form method="post" action="/cards/register/qr" class="operation-form">
