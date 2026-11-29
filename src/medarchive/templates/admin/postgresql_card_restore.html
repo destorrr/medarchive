@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header admin-page-header"><div><h1>Восстановление карт</h1><p class="page-description">Исправление ошибочного списания без изменения местонахождения карты.</p></div></header>
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+<section class="card operation-panel">
+<form method="get" action="/admin/card-restore"><label>ФИО пациента <input name="query" value="{{ query }}" required></label><button class="btn btn-secondary">Найти</button></form>
+{% if query %}
+{% for card in cards %}
+<form method="post" action="/admin/card-restore">
+<p>{{ card.full_name }} · {{ card.card_number }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
+<input type="hidden" name="card_id" value="{{ card.id }}">
+<label>Причина восстановления <input name="reason" required></label>
+<button class="btn btn-primary">Восстановить карту</button>
+</form>
+{% else %}<p>Списанных карт не найдено.</p>{% endfor %}
+{% endif %}
+</section>
+{% endblock %}

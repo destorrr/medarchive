@@ -52,6 +52,7 @@ def _context(request: Request, user: User, **extra):
             {"url": "/admin/sections", "label": "Секции / Полки"},
             {"url": "/admin/incidents", "label": "Инциденты"},
             {"url": "/admin/audit", "label": "Журнал действий"},
+            {"url": "/admin/card-restore", "label": "Восстановление карт"},
         ],
     }
     ctx.update(extra)
@@ -695,3 +696,37 @@ async def incident_detail_page(
             boxes=[{"box_number": number, "id": box_id} for number, box_id in box_rows],
         ),
     )
+
+
+@router.get("/admin/card-restore")
+async def card_restore_page(
+    request: Request, query: str = "", message: str | None = None,
+    error: str | None = None, user: User = Depends(admin_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    cards = []
+    if query.strip():
+        cards = (await session.execute(select(Card).where(
+            Card.status == "written_off", Card.full_name.ilike("%" + query.strip() + "%")
+        ).order_by(Card.full_name, Card.card_number))).scalars().all()
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="admin/postgresql_card_restore.html",
+        context=_context(request, user, cards=cards, query=query, success=message, error=error),
+    )
+
+
+@router.post("/admin/card-restore")
+async def card_restore_action(
+    card_id: uuid.UUID = Form(...), reason: str = Form(...),
+    user: User = Depends(admin_only), session: AsyncSession = Depends(get_pg_session),
+):
+    from medarchive.services.postgresql_card_writeoff import PostgreSQLCardWriteoffRequests
+    try:
+        await PostgreSQLCardWriteoffRequests(session).restore(
+            card_id=card_id, actor_id=user.id, reason=reason)
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        return _redirect("/admin/card-restore?" + urlencode({
+            "error": str(exc) if isinstance(exc, ValueError) else "Операция не выполнена."}))
+    return _redirect("/admin/card-restore?" + urlencode({"message": "Карта восстановлена."}))

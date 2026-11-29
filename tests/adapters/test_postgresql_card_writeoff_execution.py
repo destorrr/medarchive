@@ -53,3 +53,26 @@ async def test_writeoff_execution_requires_grant_and_preserves_card(pg_session):
     assert await pg_session.scalar(text("""
         SELECT count(*) FROM domain_events WHERE aggregate_id=:card AND event_type='card.written_off'
     """), {"card": card_id}) == 1
+
+    with pytest.raises(CardWriteoffError):
+        await workflow.restore(card_id=card_id, actor_id=archive_id, reason="Ошибка")
+    with pytest.raises(CardWriteoffError):
+        await workflow.restore(card_id=card_id, actor_id=admin_id, reason=" ")
+    await workflow.restore(card_id=card_id, actor_id=admin_id, reason="Ошибочное списание")
+    await pg_session.refresh(card)
+    assert card.status == "active"
+    assert card.current_location_id == central.id and card.current_shipment_id is None
+    assert card.custody_status == "available"
+    assert await pg_session.scalar(text("SELECT status FROM card_writeoff_requests WHERE id=:id"), {"id": second}) == "completed"
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM domain_events e JOIN domain_events original
+          ON original.id=e.correction_of_event_id
+        WHERE e.aggregate_id=:card AND e.event_type='card.restored'
+          AND original.event_type='card.written_off'
+    """), {"card": card_id}) == 1
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM admin_security_audit
+        WHERE aggregate_id=:card AND event_type='admin.card_restored'
+    """), {"card": card_id}) == 1
+    with pytest.raises(CardWriteoffError):
+        await workflow.restore(card_id=card_id, actor_id=admin_id, reason="Повтор")

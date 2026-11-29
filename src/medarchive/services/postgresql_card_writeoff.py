@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from medarchive.adapters.postgresql.models import DomainEvent
+from medarchive.adapters.postgresql.models import AdminSecurityAudit, DomainEvent
 from medarchive.services.postgresql_reservations import has_grouped_reservation
 
 
@@ -194,3 +194,63 @@ class PostgreSQLCardWriteoffRequests:
                 payload={"request_id": str(request_id), "actor_name": actor.full_name},
             ))
             await self._event(request_id, row.card_id, actor, "completed")
+
+    async def restore(self, *, card_id: UUID, actor_id: UUID, reason: str):
+        """P07 direct restoration of an erroneously written-off card."""
+        reason = reason.strip()
+        if not reason:
+            raise CardWriteoffError("Укажите причину восстановления")
+        async with self.session.begin_nested():
+            actor = await self._actor(actor_id, "admin")
+            card = (await self.session.execute(text("""
+                SELECT c.status, c.custody_status, c.current_location_id,
+                       c.current_shipment_id, l.kind, l.is_active
+                FROM cards c LEFT JOIN locations l ON l.id=c.current_location_id
+                WHERE c.id=:card FOR UPDATE OF c
+            """), {"card": card_id})).one_or_none()
+            if (card is None or card.status != "written_off"
+                    or card.current_shipment_id is not None
+                    or card.custody_status != "available"
+                    or card.kind not in ("central_office", "archive")
+                    or not card.is_active):
+                raise CardWriteoffError("Карта недоступна для восстановления")
+            if await has_grouped_reservation(self.session, card_id):
+                raise CardWriteoffError("На карту есть незавершённая заявка")
+            if await self.session.scalar(text("""
+                SELECT EXISTS (SELECT 1 FROM card_writeoff_requests
+                    WHERE card_id=:card AND status IN ('submitted','processing'))
+                OR EXISTS (SELECT 1 FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
+                    WHERE sc.card_id=:card AND sc.received_at IS NULL
+                    AND s.status IN ('draft','in_transit','partially_received'))
+                OR EXISTS (SELECT 1 FROM box_card_memberships
+                    WHERE card_id=:card AND removed_at IS NULL)
+                OR EXISTS (SELECT 1 FROM card_placements
+                    WHERE card_id=:card AND removed_at IS NULL)
+            """), {"card": card_id}):
+                raise CardWriteoffError("Карта участвует в другой операции или размещена")
+            original = (await self.session.execute(text("""
+                SELECT e.id, r.id AS request_id
+                FROM domain_events e JOIN card_writeoff_requests r
+                  ON r.id::text=e.payload->>'request_id' AND r.card_id=e.aggregate_id
+                WHERE e.aggregate_type='card' AND e.aggregate_id=:card
+                  AND e.event_type='card.written_off' AND r.status='completed'
+                ORDER BY e.id DESC LIMIT 1
+            """), {"card": card_id})).one_or_none()
+            if original is None:
+                raise CardWriteoffError("Не найден исходный факт списания")
+            await self.session.execute(text("""
+                UPDATE cards SET status='active', updated_at=now() WHERE id=:card
+            """), {"card": card_id})
+            payload = {"reason": reason, "before": "written_off", "after": "active",
+                       "request_id": str(original.request_id),
+                       "original_event_id": original.id, "actor_name": actor.full_name}
+            self.session.add(DomainEvent(
+                event_type="card.restored", aggregate_type="card",
+                aggregate_id=card_id, actor_user_id=actor.id,
+                correction_of_event_id=original.id, payload=payload,
+            ))
+            self.session.add(AdminSecurityAudit(
+                event_type="admin.card_restored", actor_user_id=actor.id,
+                aggregate_type="card", aggregate_id=card_id, payload=payload,
+            ))
+            await self.session.flush()
