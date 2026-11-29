@@ -668,3 +668,5 @@ I10 B10-1: d1e9ae6 both CI successful (Foundation #1955 / 46277114450; Dedicated
 I11 B11-2: added grouped P09 HTTP lifecycle test with three synthetic cards, actual role-authenticated routes, restricted runtime identity, draft/submit/start/full handover, individual then bulk receipt, completed parent and released reserves. Included in target Foundation CI. Test not yet executed; CI pending.
 
 B11-2: be8b51f Dedicated #343 passed; Foundation #1957 failed only grouped HTTP test (35 passed, 1 failed): Jinja entry.items resolved to dict method in archive queue. Use explicit item key in template; no business logic changes. Repeat CI pending.
+
+I11 B11-2 CLOSED: 6f8c221 Foundation #1958 (46278190499) and Dedicated #344 (46278190678) successful; target suite 36 passed including P09 HTTP lifecycle, historical suite 443 passed / 86 skipped. I11 B11-1: existing Chromium workspace test adapted to active four-role target schema and grouped P09/writeoff routes; added dedicated target-schema browser CI step. No product changes. CI pending. Hardware HID, full release acceptance and actual DB remain open.

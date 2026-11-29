@@ -15,7 +15,7 @@ import uuid
 
 import pytest
 from playwright.sync_api import sync_playwright
-from sqlalchemy import update
+from sqlalchemy import text, update
 
 from medarchive.adapters.postgresql.models import Branch, Location, User
 from medarchive.config import Config
@@ -79,6 +79,11 @@ async def postgres_browser_server():
         for username, role, user_branch_id in credentials
     ]
     async with database.session_factory() as session:
+        target = bool(await session.scalar(text(
+            "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL"
+        )))
+        if target:
+            users = [user for user in users if user.role != "viewer"]
         session.add_all([branch, branch_location, *users])
         await session.commit()
 
@@ -118,7 +123,7 @@ async def postgres_browser_server():
                 time.sleep(0.2)
         else:
             raise RuntimeError("PostgreSQL browser app did not start in 30 seconds")
-        yield base_url, suffix
+        yield base_url, suffix, target
     finally:
         process.terminate()
         try:
@@ -419,7 +424,7 @@ def _assert_status_contrast(page, path):
 def test_postgresql_role_workspaces_render_responsively_in_chromium(
     postgres_browser_server, postgres_chromium
 ):
-    base_url, suffix = postgres_browser_server
+    base_url, suffix, target = postgres_browser_server
     workspaces = {
         "browser-branch": (
             "/dashboard", "/search", "/history", "/shipments",
@@ -440,6 +445,14 @@ def test_postgresql_role_workspaces_render_responsively_in_chromium(
         ),
         "browser-viewer": ("/dashboard", "/search", "/history"),
     }
+    if target:
+        workspaces.pop("browser-viewer")
+        workspaces["browser-archive"] = tuple(
+            path for path in workspaces["browser-archive"] if path != "/requests"
+        ) + ("/requests/archive/grouped", "/writeoff")
+        workspaces["browser-central"] = tuple(
+            path for path in workspaces["browser-central"] if path != "/requests/new"
+        ) + ("/requests/grouped", "/central/receive/grouped", "/writeoff")
     for username, paths in workspaces.items():
         context = postgres_chromium.new_context(viewport={"width": 1280, "height": 900})
         page = context.new_page()
