@@ -468,7 +468,7 @@ async def archive_add_card_to_internal_box(
         await session.rollback()
         await session.refresh(user)
         return await placement_page(
-            request, error="Нельзя изменить состав размещённой или зарезервированной коробки.",
+            request, error="Не удалось изменить состав коробки.",
             user=user, session=session,
         )
     return RedirectResponse("/placement?message=Карта+добавлена+во+внутреннюю+коробку", status_code=303)

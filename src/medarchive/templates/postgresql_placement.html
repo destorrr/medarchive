@@ -82,6 +82,17 @@
 </section>
 <section class="card operation-panel placement-panel">
     <h2>Перегруппировка карт</h2>
+    {% for item in storage_items if not item.cards and cards %}
+    <form method="post" action="/placement/add-card" class="placement-inline-form">
+        <strong>{{ item.box.box_number }}</strong>
+        <input type="hidden" name="box_id" value="{{ item.box.id }}">
+        <select name="card_id" aria-label="Карта для наполнения" required>
+            <option value="">— Выберите карту —</option>
+            {% for card in cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-secondary" type="submit">Наполнить пустую коробку</button>
+    </form>
+    {% endfor %}
     {% for item in storage_items if item.cards %}
     <form method="post" action="/placement/repack" class="placement-box-item">
         <strong>{{ item.box.box_number }}</strong>

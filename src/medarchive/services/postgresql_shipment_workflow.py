@@ -141,7 +141,7 @@ class PostgreSQLShipmentWorkflow:
         placement = await self.session.scalar(select(BoxPlacement).where(
             BoxPlacement.box_id == box.id, BoxPlacement.removed_at.is_(None)
         ).with_for_update())
-        if placement is not None and location.kind != "archive":
+        if placement is not None:
             raise ShipmentWorkflowError("Сначала снимите коробку с архивной полки")
         now = datetime.now(timezone.utc)
         if cycle is not None:
@@ -171,7 +171,7 @@ class PostgreSQLShipmentWorkflow:
         placement = await self.session.scalar(select(BoxPlacement.id).where(
             BoxPlacement.box_id == box.id, BoxPlacement.removed_at.is_(None)
         ).limit(1))
-        if placement is not None and not (preserve_archive_placement and location.kind == "archive"):
+        if placement is not None and location.kind != "archive":
             raise ShipmentWorkflowError("Сначала снимите коробку с архивной полки")
         if await self._has_active_manifest_box(box.id):
             raise ShipmentWorkflowError("Коробка уже включена в активное отправление")
@@ -235,7 +235,7 @@ class PostgreSQLShipmentWorkflow:
         placement = await self.session.scalar(select(BoxPlacement.id).where(
             BoxPlacement.box_id == box.id, BoxPlacement.removed_at.is_(None)
         ).limit(1))
-        if placement is not None:
+        if placement is not None and not (preserve_archive_placement and location.kind == "archive"):
             raise ShipmentWorkflowError("Сначала снимите коробку с архивной полки")
         if await self._has_active_manifest_box(box.id):
             raise ShipmentWorkflowError("Нельзя менять состав коробки в активном отправлении")

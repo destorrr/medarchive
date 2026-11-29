@@ -609,7 +609,7 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 "source_box_id": str(central_box_id), "target_box_id": str(branch_box_id),
                 "card_ids": [str(card_id), str(second_card_id)],
             })
-            assert response.status_code == 303
+            assert response.status_code == 303, response.text
             await session.refresh(cycle)
             assert cycle.ended_at is not None
             target_cycle = await session.scalar(select(BoxCycle).where(
@@ -624,6 +624,18 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 BoxPlacement.box_id.in_([branch_box_id, central_box_id]),
                 BoxPlacement.removed_at.is_(None),
             ))).all()) == placement_ids
+            # The source is empty after repacking; unplace, then write off.
+            assert (await client.post("/placement/remove-box", data={
+                "box_id": str(central_box_id),
+            })).status_code == 303
+            assert await session.scalar(select(BoxPlacement.id).where(
+                BoxPlacement.box_id == central_box_id, BoxPlacement.removed_at.is_(None)
+            )) is None
+            assert (await client.post("/placement/write-off-box", data={
+                "box_id": str(central_box_id),
+            })).status_code == 303
+            await session.refresh(central_box)
+            assert central_box.status == "written_off"
     finally:
         app.dependency_overrides.clear()
         await session.rollback()

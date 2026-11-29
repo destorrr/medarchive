@@ -341,6 +341,9 @@ class PostgreSQLArchiveWorkflow:
         self, *, box_id: uuid.UUID, actor_id: uuid.UUID
     ) -> BoxPlacement:
         actor = await self._user(actor_id, "archive")
+        box = await self.session.scalar(
+            select(Box).where(Box.id == box_id).with_for_update()
+        )
         placement = await self.session.scalar(
             select(BoxPlacement).where(
                 BoxPlacement.box_id == box_id, BoxPlacement.removed_at.is_(None)
@@ -348,14 +351,17 @@ class PostgreSQLArchiveWorkflow:
         )
         if placement is None:
             raise ArchiveWorkflowError("Активное размещение коробки не найдено")
-        box = await self.session.scalar(
-            select(Box).where(Box.id == box_id).with_for_update()
-        )
         archive = await self.session.scalar(
             select(Location).where(Location.kind == "archive")
         )
         if box is None or archive is None or box.current_location_id != archive.id:
             raise ArchiveWorkflowError("Коробка больше не находится в архиве")
+        if box.status != "active" or box.current_shipment_id is not None:
+            raise ArchiveWorkflowError("Коробка недоступна для снятия")
+        if await self.session.scalar(select(BoxCycle.id).where(
+            BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None)
+        ).limit(1)) is not None:
+            raise ArchiveWorkflowError("Снять с полки можно только пустую коробку")
         now = datetime.now(timezone.utc)
         placement.removed_at = now
         placement.removed_by = actor.id
