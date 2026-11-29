@@ -1,0 +1,49 @@
+"""Protected archive box placement on the committed target schema."""
+from datetime import date
+from uuid import uuid4
+import pytest
+from sqlalchemy import text
+from medarchive.adapters.postgresql.models import ArchiveShelf, Card
+from medarchive.services.postgresql_archive_workflow import ArchiveWorkflowError, PostgreSQLArchiveWorkflow
+from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
+from tests.adapters.test_postgresql_shipment_workflow import pg_session, seed_locations
+
+
+@pytest.mark.asyncio
+async def test_protected_storage(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_storage(uuid,text,uuid[],uuid)') IS NOT NULL")):
+        pytest.skip("Target schema required")
+    branch, _, archive, _, _, actor, other, _ = await seed_locations(pg_session)
+    card=Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+              origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    shelves=[ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True) for _ in range(2)]
+    pg_session.add_all([card,*shelves])
+    await pg_session.flush()
+    uid,oid,loc,cid=actor.id,other.id,archive.id,card.id
+    sid1,sid2=[s.id for s in shelves]
+    packing=PostgreSQLShipmentWorkflow(pg_session)
+    box=await packing.create_box(location_id=loc,actor_id=uid,card_ids=[cid])
+    bid=box.id
+    service=PostgreSQLArchiveWorkflow(pg_session)
+    tables="public.box_placements,public.domain_events"
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON "+tables+" TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        with pytest.raises(ArchiveWorkflowError):
+            await service.place_box(box_id=bid,shelf_id=sid1,actor_id=oid)
+        placement=await service.place_box(box_id=bid,shelf_id=sid1,actor_id=uid)
+        assert placement.shelf_id==sid1
+        moved=(await service.batch_place_boxes(box_ids=[bid],shelf_id=sid2,actor_id=uid,move=True))[0]
+        assert moved.shelf_id==sid2
+        with pytest.raises(ArchiveWorkflowError):
+            await service.remove_box_from_shelf(box_id=bid,actor_id=uid)
+        await pg_session.execute(text("RESET ROLE"))
+    await packing.remove_card_from_box(box_id=bid,card_id=cid,actor_id=uid,preserve_archive_placement=True)
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        removed=await service.remove_box_from_shelf(box_id=bid,actor_id=uid)
+        assert removed.removed_at is not None
+        await pg_session.execute(text("RESET ROLE"))
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
