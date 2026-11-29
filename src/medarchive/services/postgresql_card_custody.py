@@ -34,6 +34,37 @@ class PostgreSQLCardCustodyWorkflow:
     def __init__(self, session: AsyncSession):
         self.session = session
 
+    async def _protected_transition(self, *, card_id, actor_id, state, organization=None, comment=None):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_external_custody(uuid,uuid,text,text,text)') IS NOT NULL"
+        )):
+            if await self.session.scalar(text(
+                "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL"
+            )):
+                raise RuntimeError("I10 custody command migration is required")
+            return None
+        result = await self.session.scalar(text(
+            "SELECT public.medarchive_external_custody(:actor,:card,:state,:organization,:comment)"
+        ), {"actor": actor_id, "card": card_id, "state": state,
+            "organization": organization, "comment": comment})
+        if result == "ok":
+            return await self.session.get(Card, card_id, populate_existing=True)
+        errors = {
+            "forbidden": "Операция доступна только сотруднику центрального офиса",
+            "invalid_state": "Неизвестный тип внешней передачи",
+            "organization": "Укажите суд, страховую или другую организацию",
+            "unavailable": "Карта не найдена или недоступна",
+            "balance": "Карта не находится на балансе центрального офиса",
+            "reserved": "На карту есть незавершённая заявка",
+            "location": "Операция доступна только для карт на балансе ЦО",
+            "writeoff": "На карту есть незавершённый запрос на списание",
+            "already_external": "Карта уже передана во внешнюю организацию",
+            "packed": "Сначала извлеките карту из коробки",
+            "shipment": "Карта включена в активное отправление",
+            "already_available": "Карта не отмечена как находящаяся во внешней организации",
+        }
+        raise CardCustodyWorkflowError(errors.get(result, "Операция отклонена"))
+
     async def mark_external(
         self,
         *,
@@ -43,6 +74,12 @@ class PostgreSQLCardCustodyWorkflow:
         organization: str,
         comment: str | None = None,
     ) -> Card:
+        if custody_status not in self.EXTERNAL_STATES:
+            raise CardCustodyWorkflowError("Неизвестный тип внешней передачи")
+        protected = await self._protected_transition(card_id=card_id, actor_id=actor_id,
+            state=custody_status, organization=organization.strip(), comment=(comment or "").strip())
+        if protected is not None:
+            return protected
         actor = await self._central_office_actor(actor_id)
         if custody_status not in self.EXTERNAL_STATES:
             raise CardCustodyWorkflowError("Неизвестный тип внешней передачи")
@@ -75,6 +112,10 @@ class PostgreSQLCardCustodyWorkflow:
         actor_id: uuid.UUID,
         comment: str | None = None,
     ) -> Card:
+        protected = await self._protected_transition(card_id=card_id, actor_id=actor_id,
+            state="available", comment=(comment or "").strip())
+        if protected is not None:
+            return protected
         actor = await self._central_office_actor(actor_id)
         card = await self._lock_card(card_id)
         await self._assert_available_at_central_office(card, allow_external=True)

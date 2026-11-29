@@ -132,12 +132,12 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
           MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
-          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0029_card_correct_command
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0030_custody_command
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
       - name: Test writeoff execution on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
-        run: pytest -q tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py
+        run: pytest -q tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py
       - name: Verify encrypted PostgreSQL backup and restore
         env:
           MEDARCHIVE_BACKUP_DIR: ${{ runner.temp }}/medarchive-backups
