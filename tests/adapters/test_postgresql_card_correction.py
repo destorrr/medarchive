@@ -3,7 +3,7 @@ from datetime import date
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from medarchive.adapters.postgresql.models import Card, DomainEvent, User
 from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
@@ -29,8 +29,8 @@ async def test_card_correction_requires_grant_and_scope(pg_session):
     with pytest.raises(CardCorrectionError):
         await service.correct(actor_id=co_id, **args)
     permissions = PostgreSQLAdminService(pg_session)
-    await permissions.set_card_correct(branch_id, enabled=True, actor_id=admin_id)
-    await permissions.set_card_correct(co_id, enabled=True, actor_id=admin_id)
+    await permissions.set_permission(branch_id, code="card_correct", enabled=True, actor_id=admin_id)
+    await permissions.set_permission(co_id, code="card_correct", enabled=True, actor_id=admin_id)
     with pytest.raises(CardCorrectionError):
         await service.correct(actor_id=branch_id, **args)
     with pytest.raises(CardCorrectionError):
@@ -47,6 +47,39 @@ async def test_card_correction_requires_grant_and_scope(pg_session):
     assert event.payload["before"]["full_name"] == "Original patient"
     assert event.payload["after"]["date_of_birth"] == "1981-02-03"
     assert event.payload["reason"] == args["reason"]
-    await permissions.set_card_correct(co_id, enabled=False, actor_id=admin_id)
+    await permissions.set_permission(co_id, code="card_correct", enabled=False, actor_id=admin_id)
     with pytest.raises(CardCorrectionError):
         await service.correct(actor_id=co_id, **args)
+
+
+@pytest.mark.asyncio
+async def test_protected_correction_without_direct_dml(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_correct_card(uuid,uuid,text,date,text)') IS NOT NULL")):
+        pytest.skip("Protected correction runs on target schema")
+    branch, _, _, central, branch_user, _, requester, _ = await seed_locations(pg_session)
+    admin = User(username=uuid4().hex,password_hash="x",full_name="Synthetic admin",
+                 role="admin",is_active=True)
+    card = Card(card_number=uuid4().hex,full_name="Before",date_of_birth=date(1980,1,1),
+                origin_branch_id=branch.id,current_location_id=central.id,status="active")
+    pg_session.add_all([admin,card])
+    await pg_session.flush()
+    aid,cid,uid,bid = admin.id,card.id,requester.id,branch_user.id
+    await PostgreSQLAdminService(pg_session).set_permission(uid,code="card_correct",enabled=True,actor_id=aid)
+    await PostgreSQLAdminService(pg_session).set_permission(bid,code="card_correct",enabled=True,actor_id=aid)
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON public.cards,public.domain_events TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON public.cards,public.domain_events FROM medarchive_runtime"))
+    await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+    try:
+        assert not await pg_session.scalar(text("SELECT has_table_privilege(current_user,'public.cards','UPDATE')"))
+        sql = text("SELECT public.medarchive_correct_card(:actor,:card,'After',CAST('1981-02-03' AS date),'Synthetic reason')")
+        async def invoke(actor):
+            return await pg_session.scalar(sql,{"actor":actor,"card":cid})
+        assert await invoke(aid) == "no_grant"
+        assert await invoke(bid) == "unavailable"
+        assert await invoke(uid) == "ok"
+        assert await invoke(uid) == "unchanged"
+        assert await pg_session.scalar(text("SELECT full_name FROM public.cards WHERE id=:id"),{"id":cid}) == "After"
+        assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:id AND event_type='card.corrected'"),{"id":cid}) == 1
+    finally:
+        await pg_session.execute(text("RESET ROLE"))

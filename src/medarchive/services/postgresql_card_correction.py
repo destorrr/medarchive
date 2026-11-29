@@ -2,7 +2,7 @@
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
@@ -69,6 +69,29 @@ class PostgreSQLCardCorrection:
             birthday = date.fromisoformat(birth_date)
         except ValueError as exc:
             raise CardCorrectionError("Укажите корректную дату рождения") from exc
+        if await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_correct_card(uuid,uuid,text,date,text)') IS NOT NULL"
+        )):
+            result = await self.session.scalar(text(
+                "SELECT public.medarchive_correct_card(:actor,:card,:name,:birth,:reason)"
+            ), {"actor": actor_id, "card": card_id, "name": name, "birth": birthday, "reason": reason})
+            if result == "ok":
+                loaded = self.session.identity_map.get(self.session.identity_key(Card, card_id))
+                if loaded is not None:
+                    await self.session.refresh(loaded)
+                return
+            errors = {
+                "invalid": "Укажите ФИО и причину исправления",
+                "forbidden": "Недостаточно прав",
+                "no_grant": "Нет полномочия на исправление данных карты",
+                "unavailable": "Карта недоступна",
+                "unchanged": "Данные карты не изменились",
+            }
+            raise CardCorrectionError(errors.get(result, "Исправление отклонено"))
+        if await self.session.scalar(text(
+            "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL"
+        )):
+            raise RuntimeError("I10 card correction migration is required")
         async with self.session.begin_nested():
             actor, card = await self._authorized_card(actor_id, card_id)
             before = {"full_name": card.full_name,
