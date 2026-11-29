@@ -152,7 +152,7 @@ class PostgreSQLGroupedRequests:
                 if membership is not None:
                     await shipping.remove_card_from_box(
                         box_id=membership.box_id, card_id=item.card_id,
-                        actor_id=actor_id, preserve_archive_placement=True,
+                        actor_id=actor_id, preserve_archive_placement=True, grouped_request_id=request_id,
                     )
                     if await self.session.scalar(text("""
                         SELECT EXISTS (SELECT 1 FROM box_placements p
@@ -224,7 +224,8 @@ class PostgreSQLGroupedRequests:
             if not prior and not comment:
                 raise GroupedRequestError("Укажите комментарий")
             await PostgreSQLShipmentWorkflow(self.session).add_card_to_box(
-                box_id=target_box_id, card_id=item.card_id, actor_id=actor_id)
+                box_id=target_box_id, card_id=item.card_id, actor_id=actor_id,
+                grouped_request_id=request_id)
             await self.session.execute(text("""
                 UPDATE archive_request_items SET status='removed_by_archive',
                     resolved_at=clock_timestamp(),resolved_by=:actor,
@@ -252,7 +253,7 @@ class PostgreSQLGroupedRequests:
                 raise GroupedRequestError("Карта не найдена в указанной коробке")
             await PostgreSQLShipmentWorkflow(self.session).remove_card_from_box(
                 box_id=source_box_id, card_id=item.card_id, actor_id=actor_id,
-                preserve_archive_placement=True)
+                preserve_archive_placement=True, grouped_request_id=request_id)
             if await self.session.scalar(text("""
                 SELECT EXISTS (SELECT 1 FROM box_placements WHERE box_id=:box AND removed_at IS NULL)
                 AND NOT EXISTS (SELECT 1 FROM box_cycles WHERE box_id=:box AND ended_at IS NULL)
@@ -602,7 +603,8 @@ class PostgreSQLGroupedRequests:
                     box_id = (return_boxes or {}).get(item.id, item.source_box_id)
                     if box_id is None:
                         raise GroupedRequestError("Укажите коробку для возврата карты")
-                    await shipping.add_card_to_box(box_id=box_id, card_id=item.card_id, actor_id=actor_id)
+                    await shipping.add_card_to_box(box_id=box_id, card_id=item.card_id, actor_id=actor_id,
+                                                   grouped_request_id=request_id)
                     await self.session.execute(text("""
                         UPDATE archive_request_items SET returned_membership_id=(
                             SELECT id FROM box_card_memberships WHERE card_id=:card AND removed_at IS NULL

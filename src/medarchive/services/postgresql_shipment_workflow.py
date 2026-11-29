@@ -31,6 +31,7 @@ from medarchive.adapters.postgresql.models import (
 
 from medarchive.adapters.postgresql.receipt_correction import resolve_ordinary_box_receipt_correction
 from medarchive.domain.receipt_correction import ReceiptCorrectionPayload
+from medarchive.services.postgresql_reservations import has_grouped_reservation, box_has_grouped_reservation
 
 RECEIPT_CORRECTION_REASONS = {
     "wrong_box": "Ошибочно выбрана коробка",
@@ -77,6 +78,8 @@ class PostgreSQLShipmentWorkflow:
                 or card.current_shipment_id is not None
             ):
                 raise ShipmentWorkflowError("Карта не найдена в указанном месте или недоступна")
+            if await has_grouped_reservation(self.session, card.id):
+                raise ShipmentWorkflowError("На карту есть незавершённая заявка")
             if await self._active_membership(card.id) is not None:
                 raise ShipmentWorkflowError("Карта уже находится в другой активной коробке")
             if await self._active_card_placement(card.id):
@@ -158,7 +161,8 @@ class PostgreSQLShipmentWorkflow:
         return box
 
     async def add_card_to_box(
-        self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID
+        self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID,
+        grouped_request_id: uuid.UUID | None = None,
     ) -> None:
         actor = await self._active_user(actor_id)
         box = await self.session.scalar(
@@ -184,6 +188,8 @@ class PostgreSQLShipmentWorkflow:
             or card.current_shipment_id is not None
         ):
             raise ShipmentWorkflowError("Карта не найдена в месте хранения коробки или недоступна")
+        if await has_grouped_reservation(self.session, card.id, grouped_request_id):
+            raise ShipmentWorkflowError("На карту есть незавершённая заявка")
         if await self._active_membership(card.id) is not None:
             raise ShipmentWorkflowError("Карта уже находится в активной коробке")
         if await self._active_card_placement(card.id):
@@ -222,6 +228,7 @@ class PostgreSQLShipmentWorkflow:
     async def remove_card_from_box(
         self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID,
         preserve_archive_placement: bool = False,
+        grouped_request_id: uuid.UUID | None = None,
     ) -> None:
         """Remove a card from the current box cycle without deleting history."""
         actor = await self._active_user(actor_id)
@@ -260,6 +267,8 @@ class PostgreSQLShipmentWorkflow:
         )
         if card is None or card.current_location_id != location.id or card.current_shipment_id is not None:
             raise ShipmentWorkflowError("Местонахождение карты не совпадает с коробкой")
+        if await has_grouped_reservation(self.session, card.id, grouped_request_id):
+            raise ShipmentWorkflowError("На карту есть незавершённая заявка")
         now = datetime.now(timezone.utc)
         membership.removed_at = now
         membership.removed_by = actor.id
@@ -437,6 +446,8 @@ class PostgreSQLShipmentWorkflow:
         if not members:
             raise ShipmentWorkflowError("Нельзя добавить пустую коробку в отправление")
         member_ids = [member.card_id for member in members]
+        if await box_has_grouped_reservation(self.session, box.id):
+            raise ShipmentWorkflowError("Коробка содержит карту с незавершённой заявкой")
         already_added = await self.session.scalar(
             select(ShipmentCard.card_id)
             .join(Shipment, Shipment.id == ShipmentCard.shipment_id)
@@ -536,6 +547,8 @@ class PostgreSQLShipmentWorkflow:
                 )
                 if card is None or card.status != "active" or card.custody_status != "available" or card.current_location_id != source.id or card.current_shipment_id is not None:
                     raise ShipmentWorkflowError("Карта в коробке изменила местонахождение или недоступна")
+                if await has_grouped_reservation(self.session, card.id):
+                    raise ShipmentWorkflowError("На карту есть незавершённая заявка")
                 if await self._active_card_placement(card.id):
                     raise ShipmentWorkflowError("Нельзя отправить карту, пока она размещена на архивной полке")
                 boxed_cards.append((card, box.id))

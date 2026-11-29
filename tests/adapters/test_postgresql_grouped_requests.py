@@ -369,3 +369,32 @@ async def test_grouped_cancel_returns_cards_and_cancels_draft(pg_session):
         SELECT count(*) FROM box_card_memberships m JOIN box_cycles bc ON bc.id=m.box_cycle_id
         WHERE bc.box_id=:box AND m.removed_at IS NULL AND bc.ended_at IS NULL
     """), {"box": box_id}) == 2
+
+
+@pytest.mark.asyncio
+async def test_grouped_reservation_blocks_ordinary_box_changes(pg_session):
+    connection = await pg_session.connection()
+    await rehearse_grouped_request_constraints(connection)
+    branch, _, archive, _, _, archivist, requester, _ = await seed_locations(pg_session)
+    card = Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                current_location_id=archive.id, status="active")
+    pg_session.add(card)
+    await pg_session.flush()
+    card_id, actor_id, requester_id = card.id, archivist.id, requester.id
+    shipping = PostgreSQLShipmentWorkflow(pg_session)
+    source = await shipping.create_box(location_id=archive.id, actor_id=actor_id,
+                                       card_ids=[card_id])
+    target = await shipping.create_box(location_id=archive.id, actor_id=actor_id)
+    source_id, target_id = source.id, target.id
+    grouped = PostgreSQLGroupedRequests(pg_session)
+    parent = await grouped.create_draft(actor_id=requester_id, card_ids=[card_id])
+    with pytest.raises(ValueError, match="незавершённая заявка"):
+        await shipping.remove_card_from_box(box_id=source_id, card_id=card_id, actor_id=actor_id)
+    with pytest.raises(ValueError, match="незавершённая заявка"):
+        await shipping.repack_archive_cards(source_box_id=source_id, target_box_id=target_id,
+                                            card_ids=[card_id], actor_id=actor_id)
+    await grouped.cancel(request_id=parent, actor_id=requester_id)
+    await shipping.repack_archive_cards(source_box_id=source_id, target_box_id=target_id,
+                                        card_ids=[card_id], actor_id=actor_id)
+    await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from medarchive.services.postgresql_reservations import box_has_grouped_reservation, has_grouped_reservation
 
 from medarchive.adapters.postgresql.models import (
     ArchiveRequest, ArchiveShelf, Box, BoxPlacement, Card, CardPlacement,
@@ -178,6 +179,8 @@ class PostgreSQLArchiveWorkflow:
         )
         if existing is not None:
             raise ArchiveWorkflowError("Коробка уже размещена на архивной полке")
+        if await box_has_grouped_reservation(self.session, box.id):
+            raise ArchiveWorkflowError("Коробка содержит карту с незавершённой заявкой")
         placement = BoxPlacement(box_id=box.id, shelf_id=shelf.id, placed_by=actor.id)
         self.session.add(placement)
         await self.session.flush()
@@ -209,7 +212,7 @@ class PostgreSQLArchiveWorkflow:
             BoxCardMembership.removed_at.is_(None),
             ArchiveRequest.status.in_(("new", "in_progress")),
         ).limit(1))
-        if request_id is not None:
+        if request_id is not None or await box_has_grouped_reservation(self.session, box.id):
             raise ArchiveWorkflowError("Коробка содержит карту с незавершённой заявкой")
         shelf = await self.session.scalar(select(ArchiveShelf).where(
             ArchiveShelf.id == shelf_id, ArchiveShelf.is_active.is_(True)

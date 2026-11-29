@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from medarchive.services.postgresql_reservations import has_grouped_reservation
 
 from medarchive.adapters.postgresql.models import (
     BoxCardMembership,
@@ -122,6 +123,8 @@ class PostgreSQLCardCustodyWorkflow:
     ) -> None:
         if card.current_location_id is None or card.current_shipment_id is not None:
             raise CardCustodyWorkflowError("Карта не находится на балансе центрального офиса")
+        if await has_grouped_reservation(self.session, card.id):
+            raise CardCustodyWorkflowError("На карту есть незавершённая заявка")
         location = await self.session.get(Location, card.current_location_id)
         if location is None or location.kind != "central_office":
             raise CardCustodyWorkflowError("Операция доступна только для карт на балансе ЦО")
