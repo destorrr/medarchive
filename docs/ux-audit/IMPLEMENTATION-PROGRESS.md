@@ -652,3 +652,5 @@ I10 B10-1: Administrative directory/user/permission form keys and card correctio
 I10 B10-1: Target credential reset/change, authentication audit and throttling now fail closed if protected commands are absent (77ea0ae, 90f8d1b); historical regression fallback retained. CI pending; credential ledger contract and final legacy/ACL gates not closed.
 
 I10 B10-1: Owner confirmed all CI green through a8bcbbc; automated push-run lookup unavailable. Migration 0058 adds runtime table DML revocation, read grants excluding private ledger and migration version, and dedicated CI ACL assertion (28d8437, 20542dc, 0b0c12b). New CI pending; credential ledger and runtime workflow compatibility not yet verified.
+
+I10 B10-1: 0059 connects existing password change/reset command to ledger (b882d1a, 465d34c), restricted runtime regression covers replay, changed input and revoked legacy EXECUTE (e3754d2); both CI revision assertions updated (6192832, 1457d07). Credential command IDs generated server-side; HTTP replay not verified. Final CI and runtime compatibility pending; fixed scope unchanged.
