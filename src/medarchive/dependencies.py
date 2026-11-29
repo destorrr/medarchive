@@ -1,12 +1,14 @@
 """Зависимости FastAPI: БД, текущий пользователь, проверка ролей."""
+from __future__ import annotations
+
 import uuid
+from typing import TYPE_CHECKING
 from collections.abc import AsyncIterator
 
 from fastapi import Request, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.config import Config
-from medarchive.adapters.sqlite.database import Database as SQLiteDatabase
 from medarchive.adapters.postgresql.database import Database as PostgreSQLDatabase
 from medarchive.adapters.postgresql.repositories import UserRepository
 from medarchive.adapters.postgresql.models import User as PostgreSQLUser
@@ -15,6 +17,9 @@ from medarchive.services.postgresql_auth_service import PostgreSQLAuthService
 from medarchive.domain.models import User
 from medarchive.domain.statuses import UserRole
 
+if TYPE_CHECKING:
+    from medarchive.adapters.sqlite.database import Database as SQLiteDatabase
+
 _db: SQLiteDatabase | None = None
 _pg_db: PostgreSQLDatabase | None = None
 _auth: AuthService | None = None
@@ -22,7 +27,10 @@ _auth: AuthService | None = None
 
 def init_dependencies(config: Config) -> None:
     global _db, _pg_db, _auth
-    _db = SQLiteDatabase(config) if config.auth_backend == "sqlite" and config.environment == "test" else None
+    _db = None
+    if config.auth_backend == "sqlite" and config.environment == "test":
+        from medarchive.adapters.sqlite.database import Database as SQLiteDatabase
+        _db = SQLiteDatabase(config)
     _pg_db = PostgreSQLDatabase(config.effective_database_url) if config.postgres_enabled else None
     _auth = AuthService(secret_key=config.effective_secret_key)
 

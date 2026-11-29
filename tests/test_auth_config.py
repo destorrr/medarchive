@@ -94,3 +94,24 @@ def test_default_application_has_no_sqlite_adapter_or_legacy_routes():
         "medarchive.routers.transfer","medarchive.routers.admin",
         "medarchive.routers.dashboard",
     } for fn in endpoints)
+
+
+
+def test_postgresql_application_imports_without_sqlite_driver():
+    import subprocess
+    import sys
+    code = """
+import sys
+sys.modules['aiosqlite'] = None
+from medarchive.config import Config
+from medarchive.main import create_app
+app = create_app(Config(auth_backend='postgresql', postgres_enabled=True,
+                        environment='test', secret_key='isolated-import-test'))
+assert not any(name.startswith('medarchive.adapters.sqlite') for name in sys.modules)
+assert not any(name in sys.modules for name in (
+    'medarchive.routers.archive', 'medarchive.routers.packing',
+    'medarchive.routers.transfer', 'medarchive.routers.admin',
+    'medarchive.routers.dashboard'))
+assert app.state.config.auth_backend == 'postgresql'
+"""
+    subprocess.run([sys.executable, "-c", code], check=True)

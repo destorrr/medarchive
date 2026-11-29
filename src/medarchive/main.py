@@ -8,7 +8,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.responses import RedirectResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from medarchive.config import Config
-from medarchive.dependencies import init_dependencies, get_current_user
+from medarchive.dependencies import init_dependencies
 
 
 def _origin_tuple(value: str) -> tuple[str, str, int] | None:
@@ -107,7 +107,7 @@ def create_app(config: Config | None = None) -> FastAPI:
     from medarchive.routers.auth import router as auth_router
     app.include_router(auth_router)
 
-    # Keep the PostgreSQL and legacy SQLite application surfaces separate.
+    # The legacy branch is accessible only to explicit isolated regression tests.
     if config.auth_backend == "postgresql":
         from medarchive.routers.postgresql_dashboard import router as pg_dashboard_router
         from medarchive.routers.postgresql_packing import router as pg_packing_router

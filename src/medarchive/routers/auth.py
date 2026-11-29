@@ -8,7 +8,6 @@ from medarchive.adapters.postgresql.models import User, AdminSecurityAudit
 from medarchive.dependencies import get_pg_current_user, get_pg_session
 from fastapi.responses import RedirectResponse
 from medarchive.dependencies import get_auth, get_pg_database, get_db
-from medarchive.adapters.sqlite.database import Database
 from medarchive.services.auth_service import AuthService
 from medarchive.services.postgresql_auth_service import PostgreSQLAuthService
 from medarchive.adapters.postgresql.repositories import UserRepository
