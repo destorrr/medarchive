@@ -47,3 +47,27 @@ async def test_protected_storage(pg_session):
         assert removed.removed_at is not None
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+
+@pytest.mark.asyncio
+async def test_placement_correction_requires_permission_and_reservation(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_correct_placement(uuid,uuid,uuid,text)') IS NOT NULL")):
+        pytest.skip("Target correction migration required")
+    branch, _, archive, _, _, actor, other, _ = await seed_locations(pg_session)
+    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    shelves = [ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True) for _ in range(2)]
+    pg_session.add_all([card,*shelves])
+    await pg_session.flush()
+    uid, loc, cid = actor.id, archive.id, card.id
+    sid1,sid2 = [s.id for s in shelves]
+    box = await PostgreSQLShipmentWorkflow(pg_session).create_box(location_id=loc,actor_id=uid,card_ids=[cid])
+    bid = box.id
+    service = PostgreSQLArchiveWorkflow(pg_session)
+    await service.place_box(box_id=bid,shelf_id=sid1,actor_id=uid)
+    with pytest.raises(ArchiveWorkflowError,match="полномочия"):
+        await service.correct_placement(box_id=bid,shelf_id=sid2,actor_id=uid,reason_code="wrong_shelf")
+    with pytest.raises(ArchiveWorkflowError):
+        await service.correct_placement(box_id=bid,shelf_id=sid2,actor_id=other.id,reason_code="wrong_shelf")
+    with pytest.raises(ArchiveWorkflowError,match="причину"):
+        await service.correct_placement(box_id=bid,shelf_id=sid2,actor_id=uid,reason_code="invalid")
+    assert await pg_session.scalar(text("SELECT count(*) FROM public.box_placements WHERE box_id=:b AND removed_at IS NULL AND shelf_id=:s"),{"b":bid,"s":sid1}) == 1

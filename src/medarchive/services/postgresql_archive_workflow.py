@@ -172,6 +172,20 @@ class PostgreSQLArchiveWorkflow:
             }.get(row.result_code, "Архивная операция недоступна"))
         return [await self.session.get(BoxPlacement, pid, populate_existing=True) for pid in row.placement_ids]
 
+    async def correct_placement(self, *, box_id: uuid.UUID, shelf_id: uuid.UUID,
+                                actor_id: uuid.UUID, reason_code: str) -> BoxPlacement:
+        row = (await self.session.execute(text(
+            "SELECT * FROM public.medarchive_correct_placement(:actor,:box,:shelf,:reason)"
+        ), {"actor": actor_id, "box": box_id, "shelf": shelf_id, "reason": reason_code})).one()
+        if row.result_code != "ok":
+            raise ArchiveWorkflowError({
+                "grant": "Нет полномочия на исправление размещения",
+                "reason": "Выберите причину исправления",
+                "not_reserved": "Используйте обычное перемещение коробки",
+                "same": "Выберите другую полку",
+            }.get(row.result_code, "Исправление размещения недоступно"))
+        return await self.session.get(BoxPlacement, row.placement_ids[0], populate_existing=True)
+
     async def place_box(
         self, *, box_id: uuid.UUID, shelf_id: uuid.UUID, actor_id: uuid.UUID
     ) -> BoxPlacement:

@@ -402,6 +402,10 @@ async def placement_page(
             )
         ).all()
     target_storage = await _grouped_enabled(session)
+    can_correct_placement = target_storage and bool(await session.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM public.user_permissions
+            WHERE user_id=:actor AND permission_code='placement_correct')
+    """), {"actor": user.id}))
     storage_boxes = boxes + [row[0] for row in placed_boxes]
     storage_items = []
     for box in storage_boxes:
@@ -415,6 +419,7 @@ async def placement_page(
     return await _render_page(
         request, user, session, "postgresql_placement.html",
         storage_boxes=storage_boxes, storage_items=storage_items, target_storage=target_storage,
+        can_correct_placement=can_correct_placement,
         empty_box_ids={item["box"].id for item in storage_items if not item["cards"]},
         boxes=boxes, cards=cards, shelves=shelves, box_items=box_items,
         placed_boxes=placed_boxes, placed_cards=placed_cards,
@@ -556,6 +561,30 @@ async def place_box(
             request, error="Коробка уже размещена или полка занята.", user=user, session=session
         )
     return RedirectResponse("/placement?message=Коробка+размещена", status_code=303)
+
+
+@router.post("/placement/correct-box")
+async def correct_box_placement(
+    request: Request,
+    box_id: uuid.UUID = Form(...),
+    shelf_id: uuid.UUID = Form(...),
+    reason_code: str = Form(...),
+    user: User = Depends(archive_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    if not await session.scalar(text("SELECT to_regprocedure('public.medarchive_correct_placement(uuid,uuid,uuid,text)') IS NOT NULL")):
+        raise HTTPException(404)
+    try:
+        await PostgreSQLArchiveWorkflow(session).correct_placement(
+            box_id=box_id, shelf_id=shelf_id, actor_id=user.id, reason_code=reason_code
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
+                                    else "Исправление заблокировано.", user=user, session=session)
+    return RedirectResponse("/placement?message=" + quote("Размещение исправлено.", safe=""), status_code=303)
 
 
 @router.post("/placement/move-box")
