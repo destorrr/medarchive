@@ -48,6 +48,7 @@ async def test_login_throttle_returns_none_when_not_blocked():
 @pytest.mark.asyncio
 async def test_login_throttle_records_ip_and_identity_failures_atomically():
     session = AsyncMock()
+    session.scalar.return_value = False
     throttle = PostgreSQLLoginThrottle(session, "a-test-secret")
 
     await throttle.record_failure("user", "192.0.2.10")
@@ -63,6 +64,7 @@ async def test_login_throttle_records_ip_and_identity_failures_atomically():
 @pytest.mark.asyncio
 async def test_success_clears_only_username_ip_bucket():
     session = AsyncMock()
+    session.scalar.return_value = False
     throttle = PostgreSQLLoginThrottle(session, "a-test-secret")
 
     await throttle.clear_identity_failures("user", "192.0.2.10")

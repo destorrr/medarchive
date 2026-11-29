@@ -95,6 +95,7 @@ async def test_postgresql_login_audit_commits_before_session(monkeypatch):
                            password_hash=credentials.hash_password("correct-password"),
                            session_version=0, password_change_required=False)
     session = Mock()
+    session.scalar = AsyncMock(return_value=False)
     session.add = Mock()
     context = AsyncMock()
     context.__aenter__.return_value = session
