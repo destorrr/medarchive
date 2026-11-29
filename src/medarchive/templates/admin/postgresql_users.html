@@ -15,6 +15,7 @@
         <div><p class="eyebrow">Новая учётная запись</p><h2>Добавить пользователя</h2><p class="page-description">Для роли «Филиал» обязательно укажите действующий филиал.</p></div>
     </div>
     <form class="admin-create-grid" method="post" action="/admin/users">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
         <div class="form-group"><label for="new-username">Логин</label><input id="new-username" type="text" name="username" maxlength="128" autocomplete="off" required></div>
         <div class="form-group"><label for="new-full-name">ФИО сотрудника</label><input id="new-full-name" type="text" name="full_name" maxlength="255" required></div>
         <div class="form-group"><label for="new-password">Пароль</label><input id="new-password" type="password" name="password" minlength="4" autocomplete="new-password" required><span class="field-hint">Не менее 4 символов</span></div>
@@ -38,6 +39,7 @@
                     <td><select aria-label="Филиал пользователя {{ u.username }}" name="branch_id" form="user-{{ u.id }}"><option value="">— Без филиала —</option>{% for b in branches %}{% if b.is_active or b.id == u.branch_id %}<option value="{{ b.id }}" {% if b.id == u.branch_id %}selected{% endif %}>{{ b.code }} — {{ b.name }}{% if not b.is_active %} (отключён){% endif %}</option>{% endif %}{% endfor %}</select></td>
                     <td>
                         <form id="user-{{ u.id }}" class="admin-user-edit-form" method="post" action="/admin/users/{{ u.id }}/edit">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                             <input aria-label="ФИО пользователя {{ u.username }}" type="hidden" name="full_name" value="{{ u.full_name }}">
 
                             {% if u.id != user.id %}<label>Ваш пароль (для назначения или активации администратора)<input type="password" name="admin_password" autocomplete="current-password"></label>{% endif %}
@@ -58,6 +60,7 @@
                         </form></details>
                         {% set can_correct = 'card_correct' in permissions.get(u.id, []) %}
                         <form method="post" action="/admin/users/{{ u.id }}/permissions/card_correct">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                             <input type="hidden" name="enabled" value="{{ 'false' if can_correct else 'true' }}">
                             <span>Исправление данных карты: {{ 'разрешено' if can_correct else 'не разрешено' }}</span>
                             <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_correct else 'Назначить' }}</button>
@@ -65,6 +68,7 @@
                         {% if u.role == 'archive' or 'card_writeoff_execute' in permissions.get(u.id, []) %}
                         {% set can_writeoff = 'card_writeoff_execute' in permissions.get(u.id, []) %}
                         <form method="post" action="/admin/users/{{ u.id }}/permissions/card_writeoff_execute">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                             <input type="hidden" name="enabled" value="{{ 'false' if can_writeoff else 'true' }}">
                             <span>Исполнение списания карт: {{ 'разрешено' if can_writeoff else 'не разрешено' }}</span>
                             <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_writeoff else 'Назначить' }}</button>
@@ -73,6 +77,7 @@
                         {% if u.role == 'archive' or 'placement_correct' in permissions.get(u.id, []) %}
                         {% set can_placement_correct = 'placement_correct' in permissions.get(u.id, []) %}
                         <form method="post" action="/admin/users/{{ u.id }}/permissions/placement_correct">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                             <input type="hidden" name="enabled" value="{{ 'false' if can_placement_correct else 'true' }}">
                             <span>Исправление размещения: {{ 'разрешено' if can_placement_correct else 'не разрешено' }}</span>
                             <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_placement_correct else 'Назначить' }}</button>
@@ -81,6 +86,7 @@
                         {% if u.role in ['central_office', 'archive'] %}
                         {% set can_dashboard = 'dashboard_view' in permissions.get(u.id, []) %}
                         <form method="post" action="/admin/users/{{ u.id }}/permissions/dashboard_view">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                             <input type="hidden" name="enabled" value="{{ 'false' if can_dashboard else 'true' }}">
                             <span>Аналитика: {{ 'разрешена' if can_dashboard else 'не разрешена' }}</span>
                             <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_dashboard else 'Назначить' }}</button>
