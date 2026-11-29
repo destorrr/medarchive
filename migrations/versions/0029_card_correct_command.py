@@ -10,11 +10,22 @@ SIGNATURE = "public.medarchive_correct_card(uuid, uuid, text, date, text)"
 
 
 def upgrade():
+    # Existing trigger functions resolve unqualified application relations.
+    # public must be trusted before adding it to the fixed search path.
+    op.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+    op.execute("""DO $guard$ BEGIN
+        IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname=\'medarchive_runtime\') THEN
+            REVOKE CREATE ON SCHEMA public FROM medarchive_runtime;
+            IF pg_catalog.has_schema_privilege(\'medarchive_runtime\',\'public\',\'CREATE\') THEN
+                RAISE EXCEPTION \'Unsafe runtime schema CREATE privilege\';
+            END IF;
+        END IF;
+    END $guard$""")
     op.execute("""
         CREATE FUNCTION public.medarchive_correct_card(
             p_actor uuid, p_card uuid, p_name text, p_birth date, p_reason text
         ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER
-        SET search_path = pg_catalog, pg_temp
+        SET search_path = pg_catalog, public, pg_temp
         AS $fn$
         DECLARE
             actor public.users%ROWTYPE;

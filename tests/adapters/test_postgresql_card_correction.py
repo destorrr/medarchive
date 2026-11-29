@@ -69,8 +69,8 @@ async def test_protected_correction_without_direct_dml(pg_session):
     await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
     await pg_session.execute(text("GRANT SELECT ON public.cards,public.domain_events TO medarchive_runtime"))
     await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON public.cards,public.domain_events FROM medarchive_runtime"))
-    await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
-    try:
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
         assert not await pg_session.scalar(text("SELECT has_table_privilege(current_user,'public.cards','UPDATE')"))
         sql = text("SELECT public.medarchive_correct_card(:actor,:card,'After',CAST('1981-02-03' AS date),'Synthetic reason')")
         async def invoke(actor):
@@ -81,5 +81,4 @@ async def test_protected_correction_without_direct_dml(pg_session):
         assert await invoke(uid) == "unchanged"
         assert await pg_session.scalar(text("SELECT full_name FROM public.cards WHERE id=:id"),{"id":cid}) == "After"
         assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:id AND event_type='card.corrected'"),{"id":cid}) == 1
-    finally:
         await pg_session.execute(text("RESET ROLE"))
