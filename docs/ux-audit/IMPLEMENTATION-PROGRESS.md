@@ -666,3 +666,5 @@ I10 B10-1: d1e9ae6 both CI successful (Foundation #1955 / 46277114450; Dedicated
 875e9f3 both CI successful (Foundation #1956 / 46277507749; Dedicated #342 / 46277507720). B10-1 implementation closed: PostgreSQL-only, protected command families and form keys, legacy runtime writes denied, final ACL and compatibility fixes verified by existing CI. Historical migration fixtures retained. I10 complete in isolated target environment; external database, browser/HID, full HTTP and deployment acceptance remain in existing I11 backlog. No production authorization.
 
 I11 B11-2: added grouped P09 HTTP lifecycle test with three synthetic cards, actual role-authenticated routes, restricted runtime identity, draft/submit/start/full handover, individual then bulk receipt, completed parent and released reserves. Included in target Foundation CI. Test not yet executed; CI pending.
+
+B11-2: be8b51f Dedicated #343 passed; Foundation #1957 failed only grouped HTTP test (35 passed, 1 failed): Jinja entry.items resolved to dict method in archive queue. Use explicit item key in template; no business logic changes. Repeat CI pending.
