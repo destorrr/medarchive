@@ -73,12 +73,27 @@ async def test_protected_correction_without_direct_dml(pg_session):
         await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
         assert not await pg_session.scalar(text("SELECT has_table_privilege(current_user,'public.cards','UPDATE')"))
         sql = text("SELECT public.medarchive_correct_card(:actor,:card,'After',CAST('1981-02-03' AS date),'Synthetic reason')")
-        async def invoke(actor):
+        ledger = await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_correct_card_command(uuid,uuid,text,date,text,uuid,uuid)') IS NOT NULL"))
+        key = uuid4()
+        if ledger:
+            assert not await pg_session.scalar(text("SELECT has_function_privilege(current_user,'public.medarchive_correct_card(uuid,uuid,text,date,text)','EXECUTE')"))
+            sql = text("SELECT public.medarchive_correct_card_command(:actor,:card,'After',CAST('1981-02-03' AS date),'Synthetic reason',:key,:key)")
+        async def invoke(actor, command=None):
+            if ledger:
+                return await pg_session.scalar(sql,{"actor":actor,"card":cid,"key":command or uuid4()})
             return await pg_session.scalar(sql,{"actor":actor,"card":cid})
-        assert await invoke(aid) == "no_grant"
-        assert await invoke(bid) == "unavailable"
-        assert await invoke(uid) == "ok"
-        assert await invoke(uid) == "unchanged"
+        if ledger:
+            assert (await invoke(aid))["result_code"] == "no_grant"
+            assert (await invoke(bid))["result_code"] == "unavailable"
+            first = await invoke(uid,key)
+            assert first["result_code"] == "success"
+            assert await invoke(uid,key) == first
+            assert (await invoke(uid))["result_code"] == "unchanged"
+        else:
+            assert await invoke(aid) == "no_grant"
+            assert await invoke(bid) == "unavailable"
+            assert await invoke(uid) == "ok"
+            assert await invoke(uid) == "unchanged"
         assert await pg_session.scalar(text("SELECT full_name FROM public.cards WHERE id=:id"),{"id":cid}) == "After"
         assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:id AND event_type='card.corrected'"),{"id":cid}) == 1
         await pg_session.execute(text("RESET ROLE"))
