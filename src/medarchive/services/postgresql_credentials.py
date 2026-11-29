@@ -11,6 +11,8 @@ async def protected_credential(session, *, actor, target_id, action, password_ha
     if not await session.scalar(text(
         "SELECT to_regprocedure('public.medarchive_credential(uuid,uuid,text,text,integer)') IS NOT NULL"
     )):
+        if await session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
+            raise RuntimeError("I10 credential command migration is required")
         return False
     code = await session.scalar(text(
         "SELECT public.medarchive_credential(:actor,:target,:action,:hash,:version)"
@@ -31,6 +33,8 @@ async def audit_auth(session, user_id, action):
         if code != "ok":
             raise HTTPException(403, "Учётная запись недоступна")
         return
+    if await session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
+        raise RuntimeError("I10 auth audit command migration is required")
     session.add(AdminSecurityAudit(event_type="authn.login_succeeded" if action == "login" else "authn.logout",
         actor_user_id=user_id, target_user_id=user_id,
         payload={"method": "password"} if action == "login" else {}))
