@@ -5,9 +5,6 @@ from dataclasses import dataclass, field
 
 @dataclass
 class Config:
-    db_path: str = field(
-        default_factory=lambda: os.environ.get("MEDARCHIVE_DB_PATH", "medarchive.db")
-    )
     database_url: str = field(
         default_factory=lambda: os.environ.get(
             "MEDARCHIVE_DATABASE_URL",
@@ -33,12 +30,10 @@ class Config:
     )
 
     def __post_init__(self) -> None:
-        if self.auth_backend not in {"sqlite", "postgresql"}:
-            raise ValueError("MEDARCHIVE_AUTH_BACKEND must be sqlite or postgresql")
+        if self.auth_backend != "postgresql":
+            raise ValueError("MEDARCHIVE_AUTH_BACKEND must be postgresql; SQLite is retired")
         if self.environment not in {"development", "test", "production"}:
             raise ValueError("MEDARCHIVE_ENVIRONMENT must be development, test or production")
-        if self.auth_backend == "sqlite" and self.environment != "test":
-            raise ValueError("SQLite is retired; MEDARCHIVE_AUTH_BACKEND must be postgresql outside isolated tests")
         if self.auth_backend == "postgresql" and not self.postgres_enabled:
             raise ValueError(
                 "MEDARCHIVE_POSTGRES_ENABLED=true is required for PostgreSQL authentication"

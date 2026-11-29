@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from medarchive.adapters.postgresql.models import User, AdminSecurityAudit
 from medarchive.dependencies import get_pg_current_user, get_pg_session
 from fastapi.responses import RedirectResponse
-from medarchive.dependencies import get_auth, get_pg_database, get_db
+from medarchive.dependencies import get_auth, get_pg_database
 from medarchive.services.auth_service import AuthService
 from medarchive.services.postgresql_auth_service import PostgreSQLAuthService
 from medarchive.adapters.postgresql.repositories import UserRepository
@@ -28,62 +28,48 @@ async def login(
     auth: AuthService = Depends(get_auth),
 ):
     config = request.app.state.config
-    if config.auth_backend == "postgresql":
-        pg_db = await get_pg_database()
-        client_ip = request.client.host if request.client is not None else "unknown"
-        from medarchive.services.postgresql_login_throttle import PostgreSQLLoginThrottle
+    pg_db = await get_pg_database()
+    client_ip = request.client.host if request.client is not None else "unknown"
+    from medarchive.services.postgresql_login_throttle import PostgreSQLLoginThrottle
 
-        retry_after = None
-        async with pg_db.session_factory() as pg_session:
-            async with pg_session.begin():
-                throttle = PostgreSQLLoginThrottle(
-                    pg_session, config.effective_secret_key
-                )
-                await throttle.lock_buckets(username, client_ip)
-                retry_after = await throttle.retry_after(username, client_ip)
-                if retry_after is None:
-                    pg_auth = PostgreSQLAuthService(UserRepository(pg_session), auth)
-                    user = await pg_auth.authenticate(username, password)
-                    if user is None:
-                        await throttle.record_failure(username, client_ip)
-                    else:
-                        await throttle.clear_identity_failures(username, client_ip)
-                        pg_session.add(AdminSecurityAudit(
-                            event_type="authn.login_succeeded", actor_user_id=user.id,
-                            target_user_id=user.id, payload={"method": "password"},
-                        ))
-        if retry_after is not None:
-            return request.app.state.templates.TemplateResponse(
-                request,
-                "login.html",
-                {"error": "Слишком много попыток входа. Повторите позже."},
-                status_code=429,
-                headers={"Retry-After": str(retry_after)},
+    retry_after = None
+    async with pg_db.session_factory() as pg_session:
+        async with pg_session.begin():
+            throttle = PostgreSQLLoginThrottle(
+                pg_session, config.effective_secret_key
             )
-        if user is None:
-            return request.app.state.templates.TemplateResponse(
-                request,
-                "login.html",
-                {"error": "Неверный логин или пароль"},
-                status_code=200,
-            )
-    else:
-        db = await get_db()
-        row = await db.fetch_one("SELECT * FROM users WHERE username = ?", (username,))
-        if row is None or not auth.verify_password(password, row["password_hash"]):
-            return request.app.state.templates.TemplateResponse(
-                request,
-                "login.html",
-                {"error": "Неверный логин или пароль"},
-                status_code=200,
-            )
-
-        from medarchive.domain.models import User
-        user = User.from_row(row)
+            await throttle.lock_buckets(username, client_ip)
+            retry_after = await throttle.retry_after(username, client_ip)
+            if retry_after is None:
+                pg_auth = PostgreSQLAuthService(UserRepository(pg_session), auth)
+                user = await pg_auth.authenticate(username, password)
+                if user is None:
+                    await throttle.record_failure(username, client_ip)
+                else:
+                    await throttle.clear_identity_failures(username, client_ip)
+                    pg_session.add(AdminSecurityAudit(
+                        event_type="authn.login_succeeded", actor_user_id=user.id,
+                        target_user_id=user.id, payload={"method": "password"},
+                    ))
+    if retry_after is not None:
+        return request.app.state.templates.TemplateResponse(
+            request,
+            "login.html",
+            {"error": "Слишком много попыток входа. Повторите позже."},
+            status_code=429,
+            headers={"Retry-After": str(retry_after)},
+        )
+    if user is None:
+        return request.app.state.templates.TemplateResponse(
+            request,
+            "login.html",
+            {"error": "Неверный логин или пароль"},
+            status_code=200,
+        )
 
     token = auth.create_session_token(user)
-    destination = "/admin" if config.auth_backend == "postgresql" and user.role == "admin" else "/dashboard"
-    if config.auth_backend == "postgresql" and user.password_change_required:
+    destination = "/admin" if user.role == "admin" else "/dashboard"
+    if user.password_change_required:
         destination = "/password/change"
     response = RedirectResponse(url=destination, status_code=303)
     response.set_cookie(
@@ -111,7 +97,7 @@ async def _audit_logout(request: Request):
 
 @router.post("/logout")
 async def logout(request: Request):
-    if request.app.state.config.auth_backend == "postgresql" and request.cookies.get("session"):
+    if request.cookies.get("session"):
         try:
             await asyncio.wait_for(_audit_logout(request), timeout=0.25)
         except HTTPException:

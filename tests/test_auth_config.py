@@ -66,15 +66,11 @@ def test_unknown_environment_is_rejected():
         Config(environment="staging")
 
 
-@pytest.mark.parametrize("environment", ["development", "production"])
+@pytest.mark.parametrize("environment", ["development", "test", "production"])
 def test_sqlite_rejected_outside_isolated_tests(environment):
     with pytest.raises(ValueError, match="SQLite is retired"):
         Config(auth_backend="sqlite", environment=environment, postgres_enabled=False)
 
-
-def test_legacy_regression_configuration_requires_explicit_test_environment():
-    config = Config(auth_backend="sqlite", postgres_enabled=False, environment="test")
-    assert config.auth_backend == "sqlite"
 
 
 def test_invalid_postgresql_url_fails_at_configuration():
@@ -86,7 +82,7 @@ def test_default_application_has_no_sqlite_adapter_or_legacy_routes():
     from medarchive.main import create_app
     import medarchive.dependencies as deps
     app = create_app(Config(secret_key="test-secret"))
-    assert deps._db is None
+    assert not hasattr(deps, '_db')
     assert app.state.config.auth_backend == "postgresql"
     endpoints = [getattr(route,"endpoint",None) for route in app.routes]
     assert not any(getattr(fn,"__module__","") in {

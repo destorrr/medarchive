@@ -8,7 +8,7 @@
 - **Приложение:** Python 3.11+, FastAPI, SQLAlchemy 2.x (async), Jinja2/HTMX.
 - **Аутентификация:** PostgreSQL-пользователи и подписанные HTTP-only session cookies.
 - **Эксплуатация:** systemd, отдельный ежечасный PostgreSQL backup service/timer.
-- **PostgreSQL:** единственный поддерживаемый режим запуска приложения. SQLite допускается временно только для изолированных регрессионных тестов с явным `MEDARCHIVE_ENVIRONMENT=test`.
+- **PostgreSQL:** единственный поддерживаемый режим запуска приложения. SQLite удалён, включая тестовый режим.
 
 PostgreSQL-режим подключает PostgreSQL-маршруты операционного и административного контуров. Для подробностей реализации, схемы и тестов см. [руководство PostgreSQL](docs/development/postgresql.md).
 
@@ -46,7 +46,7 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -e '.[dev]'
 docker compose up -d postgres
- # PostgreSQL включён по умолчанию; переключение на SQLite вне тестов запрещено.
+# PostgreSQL — единственная поддерживаемая БД.
 export MEDARCHIVE_DATABASE_URL='postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive'
 alembic upgrade head
 ```
