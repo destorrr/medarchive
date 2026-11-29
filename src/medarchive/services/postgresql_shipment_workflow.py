@@ -31,7 +31,7 @@ from medarchive.adapters.postgresql.models import (
 
 from medarchive.adapters.postgresql.receipt_correction import resolve_ordinary_box_receipt_correction
 from medarchive.domain.receipt_correction import ReceiptCorrectionPayload
-from medarchive.services.postgresql_reservations import has_grouped_reservation, box_has_grouped_reservation
+from medarchive.services.postgresql_reservations import has_grouped_reservation, box_has_grouped_reservation, has_writeoff_request
 
 RECEIPT_CORRECTION_REASONS = {
     "wrong_box": "Ошибочно выбрана коробка",
@@ -78,6 +78,8 @@ class PostgreSQLShipmentWorkflow:
                 or card.current_shipment_id is not None
             ):
                 raise ShipmentWorkflowError("Карта не найдена в указанном месте или недоступна")
+            if await has_writeoff_request(self.session, card.id):
+                raise ShipmentWorkflowError("На карту есть незавершённый запрос на списание")
             if await has_grouped_reservation(self.session, card.id):
                 raise ShipmentWorkflowError("На карту есть незавершённая заявка")
             if await self._active_membership(card.id) is not None:
@@ -188,6 +190,8 @@ class PostgreSQLShipmentWorkflow:
             or card.current_shipment_id is not None
         ):
             raise ShipmentWorkflowError("Карта не найдена в месте хранения коробки или недоступна")
+        if await has_writeoff_request(self.session, card.id):
+            raise ShipmentWorkflowError("На карту есть незавершённый запрос на списание")
         if await has_grouped_reservation(self.session, card.id, grouped_request_id):
             raise ShipmentWorkflowError("На карту есть незавершённая заявка")
         if await self._active_membership(card.id) is not None:
@@ -267,6 +271,8 @@ class PostgreSQLShipmentWorkflow:
         )
         if card is None or card.current_location_id != location.id or card.current_shipment_id is not None:
             raise ShipmentWorkflowError("Местонахождение карты не совпадает с коробкой")
+        if await has_writeoff_request(self.session, card.id):
+            raise ShipmentWorkflowError("На карту есть незавершённый запрос на списание")
         if await has_grouped_reservation(self.session, card.id, grouped_request_id):
             raise ShipmentWorkflowError("На карту есть незавершённая заявка")
         now = datetime.now(timezone.utc)
@@ -480,6 +486,8 @@ class PostgreSQLShipmentWorkflow:
             raise ShipmentWorkflowError("Карта не найдена или недоступна для отправки")
         if card.current_location_id != shipment.from_location_id or card.current_shipment_id is not None:
             raise ShipmentWorkflowError("Карта не находится в месте отправления")
+        if await has_writeoff_request(self.session, card.id):
+            raise ShipmentWorkflowError("На карту есть незавершённый запрос на списание")
         membership = await self._active_membership(card.id)
         if membership is not None:
             raise ShipmentWorkflowError("Карта находится в коробке; отправьте коробку целиком")
@@ -549,6 +557,8 @@ class PostgreSQLShipmentWorkflow:
                 )
                 if card is None or card.status != "active" or card.custody_status != "available" or card.current_location_id != source.id or card.current_shipment_id is not None:
                     raise ShipmentWorkflowError("Карта в коробке изменила местонахождение или недоступна")
+                if await has_writeoff_request(self.session, card.id):
+                    raise ShipmentWorkflowError("На карту есть незавершённый запрос на списание")
                 if await has_grouped_reservation(self.session, card.id):
                     raise ShipmentWorkflowError("На карту есть незавершённая заявка")
                 if await self._active_card_placement(card.id):
@@ -561,6 +571,8 @@ class PostgreSQLShipmentWorkflow:
             )
             if card is None or card.status != "active" or card.custody_status != "available" or card.current_location_id != source.id or card.current_shipment_id is not None:
                 raise ShipmentWorkflowError("Отдельная карта изменила местонахождение или недоступна")
+            if await has_writeoff_request(self.session, card.id):
+                raise ShipmentWorkflowError("На карту есть незавершённый запрос на списание")
             if await self._active_membership(card.id) is not None:
                 raise ShipmentWorkflowError("Нельзя отправить отдельно карту, находящуюся в коробке")
             if await self._active_card_placement(card.id):

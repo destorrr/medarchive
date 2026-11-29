@@ -76,6 +76,8 @@ class PostgreSQLCardWriteoffRequests:
                     AND s.status IN ('draft','in_transit','partially_received'))
                 OR EXISTS (SELECT 1 FROM box_card_memberships m
                     WHERE m.card_id=:card AND m.removed_at IS NULL)
+                OR EXISTS (SELECT 1 FROM card_placements
+                    WHERE card_id=:card AND removed_at IS NULL)
             """), {"card": card_id}):
                 raise CardWriteoffError("Карта участвует в другой операции или находится в коробке")
             comment = (comment or "").strip() or None

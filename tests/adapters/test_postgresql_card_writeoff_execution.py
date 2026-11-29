@@ -76,3 +76,37 @@ async def test_writeoff_execution_requires_grant_and_preserves_card(pg_session):
     """), {"card": card_id}) == 1
     with pytest.raises(CardWriteoffError):
         await workflow.restore(card_id=card_id, actor_id=admin_id, reason="Повтор")
+
+
+@pytest.mark.asyncio
+async def test_writeoff_blocks_packing_and_grouped_reservation(pg_session):
+    from medarchive.services.postgresql_shipment_workflow import (
+        PostgreSQLShipmentWorkflow, ShipmentWorkflowError,
+    )
+    from medarchive.services.postgresql_grouped_requests import (
+        PostgreSQLGroupedRequests, GroupedRequestError,
+    )
+    if await pg_session.scalar(text("SELECT version_num FROM alembic_version")) == "0024i_archive_repack":
+        pytest.skip("Target integration runs in active schema CI step")
+    branch, _, archive, central, _, archivist, requester, _ = await seed_locations(pg_session)
+    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                  date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                  current_location_id=loc.id, status="active") for loc in (central, archive)]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    co_card, archive_card = [card.id for card in cards]
+    co_id, central_id = requester.id, central.id
+    workflow = PostgreSQLCardWriteoffRequests(pg_session)
+    first = await workflow.submit(actor_id=co_id, card_id=co_card, reason_code="lost")
+    second = await workflow.submit(actor_id=co_id, card_id=archive_card, reason_code="lost")
+    shipping = PostgreSQLShipmentWorkflow(pg_session)
+    with pytest.raises(ShipmentWorkflowError):
+        async with pg_session.begin_nested():
+            await shipping.create_box(location_id=central_id, actor_id=co_id, card_ids=[co_card])
+    grouped = PostgreSQLGroupedRequests(pg_session)
+    with pytest.raises(GroupedRequestError):
+        await grouped.create_draft(actor_id=co_id, card_ids=[archive_card])
+    await workflow.cancel(request_id=first, actor_id=co_id, role="central_office", reason="Ошибка")
+    await workflow.cancel(request_id=second, actor_id=co_id, role="central_office", reason="Ошибка")
+    await shipping.create_box(location_id=central_id, actor_id=co_id, card_ids=[co_card])
+    await grouped.create_draft(actor_id=co_id, card_ids=[archive_card])

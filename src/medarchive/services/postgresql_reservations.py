@@ -34,3 +34,11 @@ async def box_has_grouped_reservation(session: AsyncSession, box_id: UUID) -> bo
             AND m.removed_at IS NULL AND i.reservation_active
         )
     """), {"box": box_id}))
+
+
+async def has_writeoff_request(session: AsyncSession, card_id: UUID) -> bool:
+    """Caller holds the card lock, shared with writeoff submission."""
+    return bool(await session.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM card_writeoff_requests
+            WHERE card_id=:card AND status IN ('submitted','processing'))
+    """), {"card": card_id}))

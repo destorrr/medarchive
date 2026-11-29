@@ -3,6 +3,7 @@
 The caller owns the transaction. Do not wire to legacy request routes.
 """
 import json
+from medarchive.services.postgresql_reservations import has_writeoff_request
 from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -63,6 +64,8 @@ class PostgreSQLGroupedRequests:
                     or card.kind != "archive" or not card.is_active
                     or card.current_shipment_id is not None):
                 raise GroupedRequestError("Карта недоступна в архиве")
+            if await has_writeoff_request(self.session, card_id):
+                raise GroupedRequestError("На карту есть незавершённый запрос на списание")
             if await self.session.scalar(text("""
                 SELECT EXISTS (SELECT 1 FROM archive_request_items
                 WHERE card_id=:card AND reservation_active AND request_id<>:id)
