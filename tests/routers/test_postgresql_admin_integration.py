@@ -733,6 +733,17 @@ async def test_shelf_with_active_box_placement_cannot_be_deactivated():
             assert persisted_shelf is not None and persisted_shelf.is_active is True
             assert placement is not None
 
+            from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
+            with pytest.raises(ValueError, match="только пустую коробку"):
+                await PostgreSQLArchiveWorkflow(session).remove_box_from_shelf(
+                    box_id=box.id, actor_id=actor.id
+                )
+            shipping = PostgreSQLShipmentWorkflow(session)
+            target = await shipping.create_box(location_id=archive.id, actor_id=actor.id)
+            await shipping.repack_archive_cards(
+                source_box_id=box.id, target_box_id=target.id,
+                card_ids=[card.id], actor_id=actor.id,
+            )
             removed = await PostgreSQLArchiveWorkflow(session).remove_box_from_shelf(
                 box_id=box.id, actor_id=actor.id
             )

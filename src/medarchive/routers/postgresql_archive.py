@@ -418,6 +418,7 @@ async def placement_page(
     return await _render_page(
         request, user, session, "postgresql_placement.html",
         storage_boxes=storage_boxes, storage_items=storage_items,
+        empty_box_ids={item["box"].id for item in storage_items if not item["cards"]},
         boxes=boxes, cards=cards, shelves=shelves, box_items=box_items,
         placed_boxes=placed_boxes, placed_cards=placed_cards,
         error=error, success=message,

@@ -428,27 +428,40 @@ async def test_central_office_can_request_archive_cards_and_archive_can_repack_t
     )
     assert placement.removed_at is None
 
-    # A stored box is not an active packing surface: its contents are frozen
-    # until the archive operator explicitly removes it from the shelf.
+    # Ordinary extraction remains separate from archive repacking.
+    # Duplicate membership is forbidden even when a box is on a shelf.
     with pytest.raises(ShipmentWorkflowError, match="снимите коробку с архивной полки"):
         await shipping.remove_card_from_box(
             box_id=original_box.id, card_id=card.id, actor_id=archive_user.id,
         )
-    with pytest.raises(ShipmentWorkflowError, match="снимите коробку с архивной полки"):
+    with pytest.raises(ShipmentWorkflowError, match="уже находится в активной коробке"):
         await shipping.add_card_to_box(
             box_id=original_box.id, card_id=card.id, actor_id=archive_user.id,
         )
-
+    with pytest.raises(ArchiveWorkflowError, match="только пустую коробку"):
+        await archive.remove_box_from_shelf(box_id=original_box.id, actor_id=archive_user.id)
+    target = await shipping.create_box(location_id=archive_loc.id, actor_id=archive_user.id)
+    with pytest.raises(ShipmentWorkflowError, match="незавершённая заявка"):
+        await shipping.repack_archive_cards(
+            source_box_id=original_box.id, target_box_id=target.id,
+            card_ids=[card.id], actor_id=archive_user.id,
+        )
+    # Cancel the reservation before ordinary storage operations.
+    await archive.mark_not_found(request_id=requests[0].id, actor_id=archive_user.id,
+                                 note="Тест завершения заявки")
+    await shipping.repack_archive_cards(
+        source_box_id=original_box.id, target_box_id=target.id,
+        card_ids=[card.id], actor_id=archive_user.id,
+    )
+    await shipping.remove_card_from_box(box_id=target.id, card_id=card.id, actor_id=archive_user.id)
+    await shipping.add_card_to_box(box_id=original_box.id, card_id=card.id, actor_id=archive_user.id)
+    assert placement.removed_at is None
+    await shipping.repack_archive_cards(
+        source_box_id=original_box.id, target_box_id=target.id,
+        card_ids=[card.id], actor_id=archive_user.id,
+    )
     await archive.remove_box_from_shelf(box_id=original_box.id, actor_id=archive_user.id)
-    await shipping.remove_card_from_box(
-        box_id=original_box.id, card_id=card.id, actor_id=archive_user.id,
-    )
-    await shipping.add_card_to_box(
-        box_id=original_box.id, card_id=card.id, actor_id=archive_user.id,
-    )
-    await shipping.remove_card_from_box(
-        box_id=original_box.id, card_id=card.id, actor_id=archive_user.id,
-    )
+    await shipping.remove_card_from_box(box_id=target.id, card_id=card.id, actor_id=archive_user.id)
     cycles = list((await pg_session.scalars(
         select(BoxCycle).where(BoxCycle.box_id == original_box.id).order_by(BoxCycle.cycle_number)
     )).all())
@@ -461,7 +474,7 @@ async def test_central_office_can_request_archive_cards_and_archive_can_repack_t
     )
     assert new_box.id != original_box.id
     await pg_session.refresh(requests[0])
-    assert requests[0].status == "new"
+    assert requests[0].status == "not_found"
     assert requests[0].fulfillment_shipment_id is None
 
 
