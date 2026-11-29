@@ -47,10 +47,36 @@ class PostgreSQLCardWriteoffRequests:
         ))
         await self.session.flush()
 
+    async def _protected(self, *, actor_id, action, request_id=None, card_id=None, reason=None, comment=None, role=None):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_writeoff(uuid,text,uuid,uuid,text,text,text)') IS NOT NULL"
+        )):
+            return None
+        row = (await self.session.execute(text(
+            "SELECT * FROM public.medarchive_writeoff(:actor,:action,:request,:card,:reason,:comment,:role)"
+        ), {"actor": actor_id, "action": action, "request": request_id, "card": card_id,
+            "reason": reason, "comment": comment, "role": role})).one()
+        if row.result_code != "ok":
+            raise CardWriteoffError({
+                "scope": "Недостаточно прав",
+                "grant": "Нет полномочия на исполнение списания",
+                "reason": "Укажите причину",
+                "request": "Запрос на списание не найден",
+                "state": "Запрос недоступен для операции",
+                "card": "Карта недоступна для операции",
+                "reserved": "На карту есть незавершённая заявка",
+                "conflict": "Карта участвует в другой операции или размещена",
+                "original": "Не найден исходный факт списания",
+            }.get(row.result_code, "Операция недоступна"))
+        return row.request_id
+
     async def submit(self, *, actor_id: UUID, card_id: UUID,
                      reason_code: str, comment: str | None = None) -> UUID:
         if reason_code not in self.REASONS:
             raise CardWriteoffError("Укажите причину списания")
+        protected = await self._protected(actor_id=actor_id, action="submit", card_id=card_id, reason=reason_code, comment=comment)
+        if protected is not None:
+            return protected
         async with self.session.begin_nested():
             actor = await self._actor(actor_id, "central_office")
             card = (await self.session.execute(text("""
@@ -91,6 +117,8 @@ class PostgreSQLCardWriteoffRequests:
         return request_id
 
     async def start_processing(self, *, request_id: UUID, actor_id: UUID):
+        if await self._protected(actor_id=actor_id, action="start", request_id=request_id) is not None:
+            return
         async with self.session.begin_nested():
             actor = await self._actor(actor_id, "archive")
             row = await self._request(request_id)
@@ -108,6 +136,8 @@ class PostgreSQLCardWriteoffRequests:
         reason = reason.strip()
         if not reason or role not in ("central_office", "archive"):
             raise CardWriteoffError("Укажите причину отмены и проверьте полномочия")
+        if await self._protected(actor_id=actor_id, action="cancel", request_id=request_id, reason=reason, role=role) is not None:
+            return
         async with self.session.begin_nested():
             actor = await self._actor(actor_id, role)
             row = await self._request(request_id)
@@ -128,6 +158,8 @@ class PostgreSQLCardWriteoffRequests:
                      reason_code: str, comment: str | None = None):
         if reason_code not in self.REJECTION_REASONS:
             raise CardWriteoffError("Укажите причину отказа")
+        if await self._protected(actor_id=actor_id, action="reject", request_id=request_id, reason=reason_code, comment=comment) is not None:
+            return
         async with self.session.begin_nested():
             actor = await self._actor(actor_id, "archive")
             row = await self._request(request_id)
@@ -145,6 +177,8 @@ class PostgreSQLCardWriteoffRequests:
                               reason_code=reason_code, comment=comment)
 
     async def execute(self, *, request_id: UUID, actor_id: UUID):
+        if await self._protected(actor_id=actor_id, action="execute", request_id=request_id) is not None:
+            return
         async with self.session.begin_nested():
             actor = await self._actor(actor_id, "archive")
             grant = await self.session.scalar(text("""
@@ -202,6 +236,8 @@ class PostgreSQLCardWriteoffRequests:
         reason = reason.strip()
         if not reason:
             raise CardWriteoffError("Укажите причину восстановления")
+        if await self._protected(actor_id=actor_id, action="restore", card_id=card_id, reason=reason) is not None:
+            return
         async with self.session.begin_nested():
             actor = await self._actor(actor_id, "admin")
             card = (await self.session.execute(text("""

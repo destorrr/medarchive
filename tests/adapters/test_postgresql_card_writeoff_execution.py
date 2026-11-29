@@ -110,3 +110,37 @@ async def test_writeoff_blocks_packing_and_grouped_reservation(pg_session):
     await workflow.cancel(request_id=second, actor_id=co_id, role="central_office", reason="Ошибка")
     await shipping.create_box(location_id=central_id, actor_id=co_id, card_ids=[co_card])
     await grouped.create_draft(actor_id=co_id, card_ids=[archive_card])
+
+
+@pytest.mark.asyncio
+async def test_protected_writeoff_runtime(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_writeoff(uuid,text,uuid,uuid,text,text,text)') IS NOT NULL")):
+        pytest.skip("Target schema required")
+    branch, _, _, central, _, archivist, requester, _ = await seed_locations(pg_session)
+    admin=User(username=uuid4().hex,password_hash="x",full_name="Admin",role="admin",is_active=True)
+    card=Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+              origin_branch_id=branch.id,current_location_id=central.id,status="active")
+    pg_session.add_all([admin,card])
+    await pg_session.flush()
+    cid,uid,rid,aid=card.id,archivist.id,requester.id,admin.id
+    await PostgreSQLAdminService(pg_session).set_permission(uid,code="card_writeoff_execute",enabled=True,actor_id=aid)
+    service=PostgreSQLCardWriteoffRequests(pg_session)
+    tables="public.cards,public.card_writeoff_requests,public.domain_events,public.admin_security_audit"
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON "+tables+" TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        first=await service.submit(actor_id=rid,card_id=cid,reason_code="lost")
+        await service.cancel(request_id=first,actor_id=rid,role="central_office",reason="Test")
+        second=await service.submit(actor_id=rid,card_id=cid,reason_code="damaged")
+        await service.start_processing(request_id=second,actor_id=uid)
+        await service.reject(request_id=second,actor_id=uid,reason_code="basis_not_confirmed")
+        third=await service.submit(actor_id=rid,card_id=cid,reason_code="damaged")
+        await service.start_processing(request_id=third,actor_id=uid)
+        await service.execute(request_id=third,actor_id=uid)
+        assert await pg_session.scalar(text("SELECT status FROM public.cards WHERE id=:id"),{"id":cid})=="written_off"
+        await service.restore(card_id=cid,actor_id=aid,reason="Test")
+        assert await pg_session.scalar(text("SELECT status FROM public.cards WHERE id=:id"),{"id":cid})=="active"
+        await pg_session.execute(text("RESET ROLE"))
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
