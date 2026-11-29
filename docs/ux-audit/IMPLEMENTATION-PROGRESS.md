@@ -10,7 +10,9 @@
 | I01 | Accepted for isolated implementation; workstation check deferred to I11 |
 | I02 | Isolated E4 candidate verified; E3 retained-data clearance, coordinated activation and I02.3/I02.4 downgrade gates remain open |
 | I03 | Started: target administration role boundary (isolated implementation) |
-| I04–I11 | Planned |
+| I04–I09 | Implemented; remaining acceptance in I11 backlog |
+| I10 | Complete in isolated target CI (875e9f3) |
+| I11 | Started: B11-2 grouped P09 HTTP test |
 
 ## I00 — исходный baseline
 
@@ -658,3 +660,9 @@ I10 B10-1: 0059 connects existing password change/reset command to ledger (b882d
 I10 B10-1: 238becd both CI successful (Foundation #1954 / 46276421494, Dedicated #340 / 46276421473). 0058 and 0059 confirmed; intermediate revision assertion failures superseded. Password change/reset HTML forms now propagate command UUID to existing credential ledger; repeated reset with regenerated hash is rejected rather than returning a different temporary password; no plaintext password persisted. CI pending. Final restricted-runtime workflow compatibility remains to be verified.
 
 I10 B10-1: d1e9ae6 both CI successful (Foundation #1955 / 46277114450; Dedicated #341 / 46277114454). Final runtime compatibility review identified direct SELECT FOR UPDATE in credential HTTP paths and card correction GET; runtime has no UPDATE privilege. Removed redundant credential row locks (existing transaction advisory lock and protected SQL mutation checks retained); card correction inspection now read-only while historical mutation retains locks. Restricted runtime inspection regression added. CI pending; no scope expansion.
+
+## I10 closure and I11 start
+
+875e9f3 both CI successful (Foundation #1956 / 46277507749; Dedicated #342 / 46277507720). B10-1 implementation closed: PostgreSQL-only, protected command families and form keys, legacy runtime writes denied, final ACL and compatibility fixes verified by existing CI. Historical migration fixtures retained. I10 complete in isolated target environment; external database, browser/HID, full HTTP and deployment acceptance remain in existing I11 backlog. No production authorization.
+
+I11 B11-2: added grouped P09 HTTP lifecycle test with three synthetic cards, actual role-authenticated routes, restricted runtime identity, draft/submit/start/full handover, individual then bulk receipt, completed parent and released reserves. Included in target Foundation CI. Test not yet executed; CI pending.
