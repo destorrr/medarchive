@@ -5,9 +5,9 @@ from __future__ import annotations
 import uuid
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, Request, HTTPException
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,8 @@ from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.postgresql_card_custody import PostgreSQLCardCustodyWorkflow
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 from medarchive.services.postgresql_receive_queries import exception_shipments
+from medarchive.services.postgresql_grouped_requests import PostgreSQLGroupedRequests
+from medarchive.routers.postgresql_archive import _grouped_enabled
 
 
 router = APIRouter()
@@ -143,6 +145,8 @@ async def central_receive_page(
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        return await grouped_receive_page(request, message=message, error=error, user=user, session=session)
     location = await _central_location(session)
     incoming = await _incoming_shipments(session, location.id) if location else []
     incidents = await exception_shipments(session, location.id) if location else []
@@ -160,6 +164,8 @@ async def central_receive_confirm(
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        raise HTTPException(409, "Подтвердите получение отдельных карт в новом интерфейсе")
     if not confirmed:
         return await central_receive_page(
             request, error="Подтвердите проверку всего отправления без расхождений.",
@@ -633,3 +639,55 @@ async def central_receive_resolve(
         return await central_receive_page(request, error="Разрешение инцидента заблокировано: проверьте манифест и состав отправления.", user=user, session=session)
     message = f"Инцидент по отправлению № {number} разрешён, отправление принято полностью."
     return RedirectResponse(url=f"/central/receive?message={quote(message, safe='')}", status_code=303)
+
+
+@router.get("/central/receive/grouped")
+async def grouped_receive_page(
+    request: Request, message: str | None = None, error: str | None = None,
+    user: User = Depends(central_only), session: AsyncSession = Depends(get_pg_session),
+):
+    if not await _grouped_enabled(session):
+        raise HTTPException(404)
+    shipments = (await session.execute(text("""
+        SELECT s.id,s.shipment_number,s.status,s.handed_over_at,
+               cs.courier_name,s.request_id
+        FROM shipments s JOIN locations l ON l.id=s.to_location_id
+        JOIN archive_requests r ON r.id=s.request_id
+        LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
+        WHERE l.kind='central_office' AND l.is_active
+        AND s.status IN ('in_transit','partially_received') AND r.status='processing'
+        ORDER BY s.handed_over_at,s.shipment_number
+    """))).mappings().all()
+    incoming = []
+    for shipment in shipments:
+        cards = (await session.execute(text("""
+            SELECT i.id,c.card_number,c.full_name,sc.received_at
+            FROM shipment_cards sc JOIN archive_request_items i
+                ON i.id=sc.request_item_id AND i.card_id=sc.card_id
+            JOIN cards c ON c.id=sc.card_id
+            WHERE sc.shipment_id=:shipment AND i.request_id=:parent
+            ORDER BY c.full_name,c.card_number
+        """), {"shipment": shipment["id"], "parent": shipment["request_id"]})).mappings().all()
+        incoming.append({"shipment": shipment, "cards": cards,
+                         "received_count": sum(c["received_at"] is not None for c in cards)})
+    return await _render(request, user, session, "postgresql_grouped_receive.html",
+                         incoming=incoming, error=error, success=message)
+
+
+@router.post("/central/receive/grouped/confirm")
+async def grouped_receive_confirm(
+    shipment_id: uuid.UUID = Form(...),
+    item_ids: list[uuid.UUID] = Form(default=[]),
+    user: User = Depends(central_only), session: AsyncSession = Depends(get_pg_session),
+):
+    if not await _grouped_enabled(session):
+        raise HTTPException(404)
+    try:
+        await PostgreSQLGroupedRequests(session).confirm_bulk_receipt(
+            shipment_id=shipment_id, actor_id=user.id, item_ids=item_ids)
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        return RedirectResponse("/central/receive?error=" + quote(
+            str(exc) if isinstance(exc, ValueError) else "Приёмка не выполнена.", safe=""), status_code=303)
+    return RedirectResponse("/central/receive?message=" + quote("Получение карт подтверждено.", safe=""), status_code=303)

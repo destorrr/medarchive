@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header operation-page-header">
+<div><h1>Приёмка карт из архива</h1><p class="page-description">Отметьте фактически полученные карты. Можно подтвердить одну или несколько карт.</p></div>
+</header>
+{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+{% for entry in incoming %}
+<section class="card operation-panel">
+<h2>Отправление № {{ entry.shipment.shipment_number }}</h2>
+<p>Курьер: {{ entry.shipment.courier_name or '—' }} · Получено {{ entry.received_count }} из {{ entry.cards|length }}</p>
+<form method="post" action="/central/receive/grouped/confirm">
+<input type="hidden" name="shipment_id" value="{{ entry.shipment.id }}">
+<div class="table-wrap"><table class="data">
+<thead><tr><th>Выбор</th><th>Номер карты</th><th>ФИО</th><th>Получение</th></tr></thead>
+<tbody>
+{% for card in entry.cards %}
+<tr><td>{% if not card.received_at %}<input type="checkbox" name="item_ids" value="{{ card.id }}" aria-label="Получена карта {{ card.card_number }}">{% else %}—{% endif %}</td>
+<td>{{ card.card_number }}</td><td>{{ card.full_name }}</td>
+<td>{% if card.received_at %}Получена{% else %}Ожидается{% endif %}</td></tr>
+{% endfor %}
+</tbody></table></div>
+<button class="btn btn-primary" type="submit">Подтвердить получение выбранных карт</button>
+</form>
+</section>
+{% else %}
+<section class="card operation-panel"><p>Нет отправлений, ожидающих получения.</p></section>
+{% endfor %}
+{% endblock %}
