@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header"><div><h1>Исправление данных карты</h1><p>Карта № {{ card.card_number }}</p></div></header>
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+<section class="card operation-panel">
+<form method="post" action="/cards/{{ card.id }}/correct">
+<p><label>ФИО пациента <input name="full_name" value="{{ card.full_name }}" required></label></p>
+<p><label>Дата рождения <input type="date" name="birth_date" value="{{ card.date_of_birth.isoformat() }}" required></label></p>
+<p>Телефон: {{ card.phone or '—' }}</p>
+<p><label>Причина исправления <input name="reason" required></label></p>
+<button class="btn btn-primary">Сохранить исправление</button> <a href="/search">Вернуться к поиску</a>
+</form>
+</section>
+{% endblock %}

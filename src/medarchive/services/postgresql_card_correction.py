@@ -1,0 +1,87 @@
+"""I08 explicit correction of patient name and date of birth."""
+from datetime import date
+from uuid import UUID
+
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from medarchive.adapters.postgresql.models import (
+    Card, DomainEvent, Location, Shipment, User, UserPermission,
+)
+
+
+class CardCorrectionError(ValueError):
+    pass
+
+
+class PostgreSQLCardCorrection:
+    ROLES = ("branch", "central_office", "archive", "admin")
+
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def _authorized_card(self, actor_id: UUID, card_id: UUID):
+        actor = await self.session.scalar(select(User).where(
+            User.id == actor_id, User.is_active.is_(True),
+            User.role.in_(self.ROLES),
+        ).with_for_update().execution_options(populate_existing=True))
+        if actor is None:
+            raise CardCorrectionError("Недостаточно прав")
+        grant = await self.session.scalar(select(UserPermission.user_id).where(
+            UserPermission.user_id == actor.id,
+            UserPermission.permission_code == "card_correct",
+        ).with_for_update())
+        if grant is None:
+            raise CardCorrectionError("Нет полномочия на исправление данных карты")
+        statement = select(Card).where(Card.id == card_id)
+        if actor.role != "admin":
+            locations = select(Location.id).where(
+                Location.kind == actor.role, Location.is_active.is_(True))
+            if actor.role == "branch":
+                if actor.branch_id is None:
+                    raise CardCorrectionError("Недостаточно прав")
+                locations = locations.where(Location.branch_id == actor.branch_id)
+            shipments = select(Shipment.id).where(
+                Shipment.status.in_(("in_transit", "partially_received")),
+                or_(Shipment.from_location_id.in_(locations),
+                    Shipment.to_location_id.in_(locations)),
+            )
+            statement = statement.where(or_(
+                Card.current_location_id.in_(locations),
+                Card.current_shipment_id.in_(shipments),
+            ))
+        card = await self.session.scalar(statement.with_for_update().execution_options(
+            populate_existing=True))
+        if card is None:
+            raise CardCorrectionError("Карта недоступна")
+        return actor, card
+
+    async def inspect(self, *, actor_id: UUID, card_id: UUID) -> Card:
+        _, card = await self._authorized_card(actor_id, card_id)
+        return card
+
+    async def correct(self, *, actor_id: UUID, card_id: UUID, full_name: str,
+                      birth_date: str, reason: str):
+        name, reason = " ".join(full_name.split()), reason.strip()
+        if not name or not reason:
+            raise CardCorrectionError("Укажите ФИО и причину исправления")
+        try:
+            birthday = date.fromisoformat(birth_date)
+        except ValueError as exc:
+            raise CardCorrectionError("Укажите корректную дату рождения") from exc
+        async with self.session.begin_nested():
+            actor, card = await self._authorized_card(actor_id, card_id)
+            before = {"full_name": card.full_name,
+                      "date_of_birth": card.date_of_birth.isoformat()}
+            after = {"full_name": name, "date_of_birth": birthday.isoformat()}
+            if before == after:
+                raise CardCorrectionError("Данные карты не изменились")
+            card.full_name = name
+            card.date_of_birth = birthday
+            self.session.add(DomainEvent(
+                event_type="card.corrected", aggregate_type="card",
+                aggregate_id=card.id, actor_user_id=actor.id,
+                payload={"before": before, "after": after,
+                         "reason": reason, "actor_name": actor.full_name},
+            ))
+            await self.session.flush()

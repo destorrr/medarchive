@@ -5,10 +5,11 @@ from __future__ import annotations
 import uuid
 from markupsafe import Markup, escape
 import re
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from medarchive.adapters.postgresql.models import (
@@ -67,6 +68,9 @@ EVENT_LABELS = {
     "shipment.exception_resolved": "Инцидент отправления разрешён",
     "card.external_custody_started": "Карта передана внешней организации",
     "card.external_custody_returned": "Карта возвращена в ЦО",
+    "card.corrected": "Исправлены данные карты",
+    "card.written_off": "Карта списана",
+    "card.restored": "Карта восстановлена",
 }
 
 
@@ -321,6 +325,8 @@ async def postgresql_dashboard(
 
 
 def _card_status(card: Card, location_kind: str | None) -> tuple[str, str]:
+    if card.status == "written_off":
+        return "Списана", "badge-pending_return"
     if card.custody_status != "available":
         labels = {
             "at_court": ("В суде", "badge-pending_return"),
@@ -461,6 +467,10 @@ async def _search_context(
             for placement, shelf in rows
         }
 
+    can_correct = user.role in {"branch", "central_office", "archive", "admin"} and bool(await session.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM user_permissions
+            WHERE user_id=:actor AND permission_code='card_correct')
+    """), {"actor": user.id}))
     responsibilities = await current_responsibilities(session, Card, card_ids)
     for card in matched_cards:
         responsibility = responsibilities[card.id]
@@ -471,6 +481,7 @@ async def _search_context(
         membership = memberships_by_card.get(card.id, {})
         cards_out.append({
             "id": str(card.id),
+            "can_correct": can_correct,
             "full_name": _highlight_patient_name(card.full_name, parts),
             "card_number": card.card_number,
             "birth_date": card.date_of_birth,
@@ -710,3 +721,42 @@ async def postgresql_history_page(
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_history.html", context=ctx
     )
+
+
+@router.get("/cards/{card_id}/correct")
+async def card_correct_page(
+    request: Request, card_id: uuid.UUID, error: str | None = None,
+    message: str | None = None,
+    user: User = Depends(require_pg_role("branch", "central_office", "archive", "admin")),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    from medarchive.services.postgresql_card_correction import PostgreSQLCardCorrection, CardCorrectionError
+    try:
+        card = await PostgreSQLCardCorrection(session).inspect(actor_id=user.id, card_id=card_id)
+    except CardCorrectionError as exc:
+        raise HTTPException(403, detail=str(exc)) from exc
+    ctx = _dashboard_context(request, user, None)
+    ctx.update(card=card, error=error, success=message)
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="postgresql_card_correct.html", context=ctx)
+
+
+@router.post("/cards/{card_id}/correct")
+async def card_correct_action(
+    card_id: uuid.UUID, full_name: str = Form(...), birth_date: str = Form(...),
+    reason: str = Form(...),
+    user: User = Depends(require_pg_role("branch", "central_office", "archive", "admin")),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    from urllib.parse import urlencode
+    from medarchive.services.postgresql_card_correction import PostgreSQLCardCorrection
+    path = f"/cards/{card_id}/correct"
+    try:
+        await PostgreSQLCardCorrection(session).correct(actor_id=user.id, card_id=card_id,
+            full_name=full_name, birth_date=birth_date, reason=reason)
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        return RedirectResponse(path + "?" + urlencode({"error": str(exc) if isinstance(exc, ValueError)
+            else "Операция не выполнена."}), status_code=303)
+    return RedirectResponse(path + "?" + urlencode({"message": "Данные карты исправлены."}), status_code=303)
