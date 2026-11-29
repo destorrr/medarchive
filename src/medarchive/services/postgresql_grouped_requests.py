@@ -160,17 +160,27 @@ class PostgreSQLGroupedRequests:
             """), {"id": request_id})
             await self._event(request_id, actor_id, "archive_request.submitted")
 
-    async def _protected_process(self, *, actor_id, action, request_id, item_id=None, box_id=None, comment=""):
+    async def _protected_process(self, *, actor_id, action, request_id, item_id=None, box_id=None, comment="", command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_grouped_process(uuid,text,uuid,uuid,uuid,text)') IS NOT NULL"
         )):
             return False
         try:
             async with self.session.begin_nested():
-                code = await self.session.scalar(text(
-                    "SELECT public.medarchive_grouped_process(:actor,:action,:request,:item,:box,:comment)"
-                ), {"actor": actor_id, "action": action, "request": request_id,
-                    "item": item_id, "box": box_id, "comment": comment})
+                params = {"actor": actor_id, "action": action, "request": request_id,
+                          "item": item_id, "box": box_id, "comment": comment}
+                if await self.session.scalar(text(
+                    "SELECT to_regprocedure('public.medarchive_grouped_process_command(uuid,text,uuid,uuid,uuid,text,uuid,uuid)') IS NOT NULL"
+                )):
+                    key = command_id or uuid4()
+                    result = await self.session.scalar(text(
+                        "SELECT public.medarchive_grouped_process_command(:actor,:action,:request,:item,:box,:comment,:key,:key)"
+                    ), {**params, "key": key})
+                    code = "ok" if result["result_code"] == "success" else result["result_code"]
+                else:
+                    code = await self.session.scalar(text(
+                        "SELECT public.medarchive_grouped_process(:actor,:action,:request,:item,:box,:comment)"
+                    ), params)
         except DBAPIError as exc:
             if getattr(exc.orig, "sqlstate", None) == "P0001":
                 raise GroupedRequestError("Карта недоступна для обработки") from exc
@@ -186,9 +196,9 @@ class PostgreSQLGroupedRequests:
             }.get(code, "Операция недоступна"))
         return True
 
-    async def start_processing(self, *, request_id: UUID, actor_id: UUID):
+    async def start_processing(self, *, request_id: UUID, actor_id: UUID, command_id: UUID | None = None):
         """Extract all submitted positions in one transaction; no dispatch yet."""
-        if await self._protected_process(actor_id=actor_id, action="start", request_id=request_id):
+        if await self._protected_process(actor_id=actor_id, action="start", request_id=request_id, command_id=command_id):
             return
         async with self.session.begin_nested():
             await self._actor(actor_id, "archive")
@@ -284,8 +294,8 @@ class PostgreSQLGroupedRequests:
             await self._event(request_id, actor_id, "archive_request.completed")
 
     async def remove_item(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
-                          target_box_id: UUID, comment: str = ""):
-        if await self._protected_process(actor_id=actor_id, action="remove", request_id=request_id, item_id=item_id, box_id=target_box_id, comment=comment):
+                          target_box_id: UUID, comment: str = "", command_id: UUID | None = None):
+        if await self._protected_process(actor_id=actor_id, action="remove", request_id=request_id, item_id=item_id, box_id=target_box_id, comment=comment, command_id=command_id):
             return
         async with self.session.begin_nested():
             item = await self._processing_item(request_id, item_id, actor_id, ("extracted",))
@@ -314,8 +324,8 @@ class PostgreSQLGroupedRequests:
             await self._finish_if_no_extracted(request_id, actor_id)
 
     async def restore_item(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
-                           source_box_id: UUID):
-        if await self._protected_process(actor_id=actor_id, action="restore", request_id=request_id, item_id=item_id, box_id=source_box_id):
+                           source_box_id: UUID, command_id: UUID | None = None):
+        if await self._protected_process(actor_id=actor_id, action="restore", request_id=request_id, item_id=item_id, box_id=source_box_id, command_id=command_id):
             return
         async with self.session.begin_nested():
             item = await self._processing_item(request_id, item_id, actor_id,
@@ -646,9 +656,9 @@ class PostgreSQLGroupedRequests:
                 await self._event(parent, actor_id, "archive_request.completed")
 
     async def mark_not_found(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
-                             comment: str = ""):
+                             comment: str = "", command_id: UUID | None = None):
         """Record a missing card without requiring a reason catalog or changing storage."""
-        if await self._protected_process(actor_id=actor_id, action="not_found", request_id=request_id, item_id=item_id, comment=comment):
+        if await self._protected_process(actor_id=actor_id, action="not_found", request_id=request_id, item_id=item_id, comment=comment, command_id=command_id):
             return
         async with self.session.begin_nested():
             item = await self._processing_item(request_id, item_id, actor_id, ("extracted",))

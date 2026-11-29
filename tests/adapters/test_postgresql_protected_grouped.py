@@ -72,7 +72,11 @@ async def test_protected_grouped_processing(pg_session):
         assert not await pg_session.scalar(text("SELECT has_function_privilege(current_user,'public.medarchive_grouped_pack(uuid,uuid,uuid,uuid[],text,boolean,uuid)','EXECUTE')"))
         with pytest.raises(GroupedRequestError):
             await service.start_processing(request_id=parent,actor_id=rid)
-        await service.start_processing(request_id=parent,actor_id=uid)
+        key=uuid4()
+        await service.start_processing(request_id=parent,actor_id=uid,command_id=key)
+        if await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_process_command(uuid,text,uuid,uuid,uuid,text,uuid,uuid)') IS NOT NULL")):
+            await service.start_processing(request_id=parent,actor_id=uid,command_id=key)
+            assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:id AND event_type='archive_request.processing_started'"),{"id":parent})==1
         items=list((await pg_session.scalars(text("SELECT id FROM public.archive_request_items WHERE request_id=:id ORDER BY card_id"),{"id":parent})).all())
         assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_cycles WHERE box_id=:box AND ended_at IS NULL)"),{"box":bid})
         args={"request_id":parent,"actor_id":uid}

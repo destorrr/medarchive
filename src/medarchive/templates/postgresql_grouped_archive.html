@@ -13,7 +13,8 @@
 <h2>{{ parent.requester }} · {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }}</h2>
 <p>{{ states.get(parent.status,parent.status) }} · {{ entry.items|length }} карт</p>
 {% if parent.status == 'submitted' %}
-<form method="post" action="/requests/archive/grouped/start">{{ hidden(parent) }}<button class="btn btn-primary">Начать обработку всей заявки</button></form>
+<form method="post" action="/requests/archive/grouped/start">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Начать обработку всей заявки</button></form>
 {% endif %}
 <div class="table-wrap"><table class="data"><thead><tr><th>Карта</th><th>Результат</th><th>Размещение / действие</th></tr></thead><tbody>
 {% for item in entry.items %}
@@ -21,10 +22,13 @@
 {% if item.box_number %}<p>Коробка {{ item.box_number }}{% if item.shelf_name %} · {{ item.section_name }} / {{ item.shelf_name }}{% endif %}</p>{% endif %}
 {% if parent.status == 'processing' and not parent.shipment_id %}
 {% if item.status == 'extracted' %}
-<form method="post" action="/requests/archive/grouped/not-found">{{ hidden(parent,item) }}<input name="comment" aria-label="Комментарий" placeholder="Комментарий (необязательно)"><button class="btn btn-secondary">Не найдена</button></form>
-<form method="post" action="/requests/archive/grouped/remove">{{ hidden(parent,item) }}{{ box_select('box_id') }}<input name="comment" aria-label="Комментарий исключения" placeholder="Комментарий при первом исключении"><button class="btn btn-secondary">Исключить и вернуть</button></form>
+<form method="post" action="/requests/archive/grouped/not-found">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}<input name="comment" aria-label="Комментарий" placeholder="Комментарий (необязательно)"><button class="btn btn-secondary">Не найдена</button></form>
+<form method="post" action="/requests/archive/grouped/remove">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}{{ box_select('box_id') }}<input name="comment" aria-label="Комментарий исключения" placeholder="Комментарий при первом исключении"><button class="btn btn-secondary">Исключить и вернуть</button></form>
 {% elif item.status in ['not_found','removed_by_archive'] %}
-<form method="post" action="/requests/archive/grouped/restore">{{ hidden(parent,item) }}{{ box_select('box_id') }}<button class="btn btn-secondary">Вернуть в состав выдачи</button></form>
+<form method="post" action="/requests/archive/grouped/restore">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}{{ box_select('box_id') }}<button class="btn btn-secondary">Вернуть в состав выдачи</button></form>
 {% endif %}
 {% endif %}
 </td></tr>

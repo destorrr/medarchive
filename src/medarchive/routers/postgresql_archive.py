@@ -1085,9 +1085,9 @@ async def grouped_requests_page(
             ORDER BY c.full_name,c.card_number
         """), {"query": "%" + query + "%"})).mappings().all()
     return request.app.state.templates.TemplateResponse(
-        request=request, name="postgresql_grouped_central.html", command_key=uuid.uuid4,
+        request=request, name="postgresql_grouped_central.html",
         context=_central_requests_context(request, user, requests=requests,
-            cards=cards, query=query, error=error, success=message),
+            cards=cards, query=query, error=error, success=message, command_key=uuid.uuid4),
     )
 
 
@@ -1166,7 +1166,7 @@ async def grouped_archive_page(
         ORDER BY b.box_number
     """))).mappings().all()
     return await _render_page(request, user, session, "postgresql_grouped_archive.html",
-        entries=entries, couriers=couriers, boxes=boxes, actor_id=user.id,
+        command_key=uuid.uuid4, entries=entries, couriers=couriers, boxes=boxes, actor_id=user.id,
         error=error, success=message)
 
 
@@ -1174,6 +1174,7 @@ async def grouped_archive_page(
 async def grouped_archive_action(
     request: Request, action: str,
     request_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     item_id: uuid.UUID | None = Form(None),
     shipment_id: uuid.UUID | None = Form(None),
     box_id: uuid.UUID | None = Form(None),
@@ -1187,13 +1188,13 @@ async def grouped_archive_action(
     args = {"request_id": request_id, "actor_id": user.id}
     try:
         if action == "start":
-            await workflow.start_processing(**args)
+            await workflow.start_processing(**args, command_id=command_id)
         elif action == "not-found" and item_id:
-            await workflow.mark_not_found(**args, item_id=item_id, comment=comment)
+            await workflow.mark_not_found(**args, item_id=item_id, comment=comment, command_id=command_id)
         elif action == "remove" and item_id and box_id:
-            await workflow.remove_item(**args, item_id=item_id, target_box_id=box_id, comment=comment)
+            await workflow.remove_item(**args, item_id=item_id, target_box_id=box_id, comment=comment, command_id=command_id)
         elif action == "restore" and item_id and box_id:
-            await workflow.restore_item(**args, item_id=item_id, source_box_id=box_id)
+            await workflow.restore_item(**args, item_id=item_id, source_box_id=box_id, command_id=command_id)
         elif action == "draft" and courier_id:
             await workflow.create_fulfillment_draft(**args, courier_id=courier_id)
         elif action == "courier" and shipment_id and courier_id:
