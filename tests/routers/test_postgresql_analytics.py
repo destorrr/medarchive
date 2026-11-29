@@ -48,6 +48,10 @@ async def test_analytics_role_grant_and_filters(pg_session):
             await PostgreSQLAdminService(session).set_permission(
                 co_user.id, code="dashboard_view", enabled=True, actor_id=admin.id)
             await session.commit()
+            # Permission changes revoke previously issued sessions.
+            client.cookies.set("session", get_auth().create_session_token(co_user))
+            assert (await client.get("/analytics")).status_code == 401
+            await pg_session.refresh(co_user)
             client.cookies.set("session", get_auth().create_session_token(co_user))
             page = await client.get("/analytics?days=30&route=branch_archive")
             assert page.status_code == 200
@@ -56,6 +60,9 @@ async def test_analytics_role_grant_and_filters(pg_session):
             await PostgreSQLAdminService(session).set_permission(
                 co_user.id, code="dashboard_view", enabled=False, actor_id=admin.id)
             await session.commit()
+            assert (await client.get("/analytics")).status_code == 401
+            await pg_session.refresh(co_user)
+            client.cookies.set("session", get_auth().create_session_token(co_user))
             assert (await client.get("/analytics")).status_code == 403
     series = await movement_series(pg_session, 30, "all")
     assert len(series) == 3 and all(len(item["points"]) == 5 for item in series)
