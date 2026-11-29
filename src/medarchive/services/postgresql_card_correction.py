@@ -1,6 +1,6 @@
 """I08 explicit correction of patient name and date of birth."""
 from datetime import date
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -61,7 +61,7 @@ class PostgreSQLCardCorrection:
         return card
 
     async def correct(self, *, actor_id: UUID, card_id: UUID, full_name: str,
-                      birth_date: str, reason: str):
+                      birth_date: str, reason: str, command_id: UUID | None = None):
         name, reason = " ".join(full_name.split()), reason.strip()
         if not name or not reason:
             raise CardCorrectionError("Укажите ФИО и причину исправления")
@@ -72,9 +72,13 @@ class PostgreSQLCardCorrection:
         if await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_correct_card(uuid,uuid,text,date,text)') IS NOT NULL"
         )):
-            result = await self.session.scalar(text(
-                "SELECT public.medarchive_correct_card(:actor,:card,:name,:birth,:reason)"
-            ), {"actor": actor_id, "card": card_id, "name": name, "birth": birthday, "reason": reason})
+            params = {"actor":actor_id,"card":card_id,"name":name,"birth":birthday,"reason":reason}
+            if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_correct_card_command(uuid,uuid,text,date,text,uuid,uuid)') IS NOT NULL")):
+                key = command_id or uuid4()
+                envelope = await self.session.scalar(text("SELECT public.medarchive_correct_card_command(:actor,:card,:name,:birth,:reason,:key,:key)"),{**params,"key":key})
+                result = "ok" if envelope["result_code"] == "success" else envelope["result_code"]
+            else:
+                result = await self.session.scalar(text("SELECT public.medarchive_correct_card(:actor,:card,:name,:birth,:reason)"),params)
             if result == "ok":
                 loaded = self.session.identity_map.get(self.session.identity_key(Card, card_id))
                 if loaded is not None:

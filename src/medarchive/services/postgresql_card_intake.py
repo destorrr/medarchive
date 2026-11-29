@@ -107,7 +107,7 @@ class PostgreSQLCardIntakeService:
                 )
         return data, existing
 
-    async def _protected_registration(self, data: dict, actor_id: uuid.UUID, source: str, confirmed: bool = False):
+    async def _protected_registration(self, data: dict, actor_id: uuid.UUID, source: str, confirmed: bool = False, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_register_card(uuid,text,text,date,text,text,boolean)') IS NOT NULL"
         )):
@@ -116,12 +116,20 @@ class PostgreSQLCardIntakeService:
             )):
                 raise RuntimeError("I10 intake command migration is required")
             return None
-        row = (await self.session.execute(text(
-            "SELECT * FROM public.medarchive_register_card(:actor,:number,:name,:birth,:phone,:source,:confirmed)"
-        ), {"actor":actor_id,"number":data["card_number"],"name":data["full_name"],
-            "birth":data["birth_date"],"phone":data["phone"],"source":source,"confirmed":confirmed})).one()
-        if row.result_code in ("created", "existing"):
-            return await self.session.get(Card,row.card_id,populate_existing=True), row.result_code == "created"
+        params = {"actor":actor_id,"number":data["card_number"],"name":data["full_name"],
+                  "birth":data["birth_date"],"phone":data["phone"],"source":source,"confirmed":confirmed}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_register_card_command(uuid,text,text,date,text,text,boolean,uuid,uuid)') IS NOT NULL")):
+            key = command_id or uuid.uuid4()
+            result = await self.session.scalar(text("SELECT public.medarchive_register_card_command(:actor,:number,:name,:birth,:phone,:source,:confirmed,:key,:key)"),{**params,"key":key})
+            code = result["result_code"]
+            if code == "success":
+                payload = result["result_payload"]
+                return await self.session.get(Card,uuid.UUID(payload["card_id"]),populate_existing=True), payload["registration_code"] == "created"
+        else:
+            row = (await self.session.execute(text("SELECT * FROM public.medarchive_register_card(:actor,:number,:name,:birth,:phone,:source,:confirmed)"),params)).one()
+            code = row.result_code
+            if code in ("created", "existing"):
+                return await self.session.get(Card,row.card_id,populate_existing=True), code == "created"
         errors = {
             "invalid": "Укажите номер карты и ФИО пациента",
             "forbidden": "Регистрировать медицинские карты может только сотрудник филиала",
@@ -131,14 +139,14 @@ class PostgreSQLCardIntakeService:
             "unavailable": "Карта с таким номером уже зарегистрирована и не находится на балансе этого филиала",
             "confirm": "Подтвердите создание отдельной медицинской карты",
         }
-        raise CardIntakeError(errors.get(row.result_code, "Регистрация отклонена"))
+        raise CardIntakeError(errors.get(code, "Регистрация отклонена"))
 
     async def register_from_qr(
-        self, *, payload: str, actor_id: uuid.UUID
+        self, *, payload: str, actor_id: uuid.UUID, command_id: uuid.UUID | None = None
     ) -> tuple[Card, bool]:
         """Register a QR card or return an existing available card."""
         data = self.parse_payload(payload)
-        protected = await self._protected_registration(data, actor_id, "medical_system_qr")
+        protected = await self._protected_registration(data, actor_id, "medical_system_qr", command_id=command_id)
         if protected is not None:
             return protected
         actor, location = await self._actor_and_location(actor_id)
@@ -168,10 +176,19 @@ class PostgreSQLCardIntakeService:
 
     async def register_manual(
         self, *, actor_id: uuid.UUID, card_number: str, full_name: str,
-        birth_date: str, phone: str = "", confirmed: bool = False,
+        birth_date: str, phone: str = "", confirmed: bool = False, command_id: uuid.UUID | None = None,
     ) -> tuple[Card | None, list[Card]]:
         """Check visible name matches before creating a separate medical card."""
-        actor, location = await self._actor_and_location(actor_id)
+        target_ledger = await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_register_card_command(uuid,text,text,date,text,text,boolean,uuid,uuid)') IS NOT NULL"))
+        if target_ledger:
+            actor = await self.session.get(User, actor_id)
+            if actor is None or not actor.is_active or actor.role != "branch":
+                raise CardIntakeError("Регистрировать медицинские карты может только сотрудник филиала")
+            location = await self.session.scalar(select(Location).where(Location.kind=="branch",Location.branch_id==actor.branch_id,Location.is_active.is_(True)))
+            if location is None:
+                raise CardIntakeError("Для филиала не настроено активное место хранения")
+        else:
+            actor, location = await self._actor_and_location(actor_id)
         card_number, full_name = card_number.strip(), full_name.strip()
         if not card_number or not full_name:
             raise CardIntakeError("Укажите номер карты и ФИО пациента")
@@ -179,7 +196,7 @@ class PostgreSQLCardIntakeService:
             birthday = date.fromisoformat(birth_date.strip())
         except ValueError as exc:
             raise CardIntakeError("Укажите корректную дату рождения") from exc
-        if await self.session.scalar(select(Card.id).where(Card.card_number == card_number)):
+        if not target_ledger and await self.session.scalar(select(Card.id).where(Card.card_number == card_number)):
             raise CardIntakeError("Карта с таким номером уже зарегистрирована")
         visible_shipments = select(Shipment.id).where(
             Shipment.status == "in_transit",
@@ -192,11 +209,16 @@ class PostgreSQLCardIntakeService:
         def normalized(value: str) -> str:
             return " ".join(value.casefold().replace("ё", "е").split())
         matches = [card for card in candidates if normalized(card.full_name) == normalized(full_name)]
-        if matches and not confirmed:
+        if matches and not confirmed and not target_ledger:
             return None, matches
         data = {"card_number": card_number, "full_name": full_name,
                 "birth_date": birthday, "phone": phone.strip() or None}
-        protected = await self._protected_registration(data, actor_id, "manual", confirmed)
+        try:
+            protected = await self._protected_registration(data, actor_id, "manual", confirmed, command_id=command_id)
+        except CardIntakeError as exc:
+            if target_ledger and not confirmed and str(exc) == "Подтвердите создание отдельной медицинской карты":
+                return None, matches
+            raise
         if protected is not None:
             return protected[0], []
         return await self._create_card(data, actor, location, "manual"), []

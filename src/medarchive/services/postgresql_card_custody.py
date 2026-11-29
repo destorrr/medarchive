@@ -34,7 +34,7 @@ class PostgreSQLCardCustodyWorkflow:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def _protected_transition(self, *, card_id, actor_id, state, organization=None, comment=None):
+    async def _protected_transition(self, *, card_id, actor_id, state, organization=None, comment=None, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_external_custody(uuid,uuid,text,text,text)') IS NOT NULL"
         )):
@@ -43,10 +43,13 @@ class PostgreSQLCardCustodyWorkflow:
             )):
                 raise RuntimeError("I10 custody command migration is required")
             return None
-        result = await self.session.scalar(text(
-            "SELECT public.medarchive_external_custody(:actor,:card,:state,:organization,:comment)"
-        ), {"actor": actor_id, "card": card_id, "state": state,
-            "organization": organization, "comment": comment})
+        params = {"actor":actor_id,"card":card_id,"state":state,"organization":organization,"comment":comment}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_external_custody_command(uuid,uuid,text,text,text,uuid,uuid)') IS NOT NULL")):
+            key = command_id or uuid.uuid4()
+            envelope = await self.session.scalar(text("SELECT public.medarchive_external_custody_command(:actor,:card,:state,:organization,:comment,:key,:key)"),{**params,"key":key})
+            result = "ok" if envelope["result_code"] == "success" else envelope["result_code"]
+        else:
+            result = await self.session.scalar(text("SELECT public.medarchive_external_custody(:actor,:card,:state,:organization,:comment)"),params)
         if result == "ok":
             return await self.session.get(Card, card_id, populate_existing=True)
         errors = {
@@ -73,11 +76,12 @@ class PostgreSQLCardCustodyWorkflow:
         custody_status: str,
         organization: str,
         comment: str | None = None,
+        command_id: uuid.UUID | None = None,
     ) -> Card:
         if custody_status not in self.EXTERNAL_STATES:
             raise CardCustodyWorkflowError("Неизвестный тип внешней передачи")
         protected = await self._protected_transition(card_id=card_id, actor_id=actor_id,
-            state=custody_status, organization=organization.strip(), comment=(comment or "").strip())
+            state=custody_status, organization=organization.strip(), comment=(comment or "").strip(), command_id=command_id)
         if protected is not None:
             return protected
         actor = await self._central_office_actor(actor_id)
@@ -111,9 +115,10 @@ class PostgreSQLCardCustodyWorkflow:
         card_id: uuid.UUID,
         actor_id: uuid.UUID,
         comment: str | None = None,
+        command_id: uuid.UUID | None = None,
     ) -> Card:
         protected = await self._protected_transition(card_id=card_id, actor_id=actor_id,
-            state="available", comment=(comment or "").strip())
+            state="available", comment=(comment or "").strip(), command_id=command_id)
         if protected is not None:
             return protected
         actor = await self._central_office_actor(actor_id)
