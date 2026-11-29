@@ -405,7 +405,7 @@ class PostgreSQLShipmentWorkflow:
                 )
                 await self.add_card_to_box(box_id=target_box_id, card_id=card_id, actor_id=actor.id)
 
-    async def _protected_draft(self, *, actor_id, action, shipment_id=None, source=None, target=None, courier=None, boxes=None):
+    async def _protected_draft(self, *, actor_id, action, shipment_id=None, source=None, target=None, courier=None, boxes=None, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_shipment_draft(uuid,text,uuid,uuid,uuid,uuid,uuid[])') IS NOT NULL"
         )):
@@ -413,12 +413,19 @@ class PostgreSQLShipmentWorkflow:
             if revision != "0024i_archive_repack" and await self._target_box_manifest():
                 raise RuntimeError("I10 shipment draft command migration is required")
             return None
-        row = (await self.session.execute(text(
-            "SELECT * FROM public.medarchive_shipment_draft(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]))"
-        ), {"actor":actor_id,"action":action,"shipment":shipment_id,"source":source,
-            "target":target,"courier":courier,"boxes":list(boxes or [])})).one()
-        if row.result_code == "ok":
-            return row.shipment_id
+        params = {"actor":actor_id,"action":action,"shipment":shipment_id,"source":source,
+                  "target":target,"courier":courier,"boxes":list(boxes or [])}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_shipment_draft_command(uuid,text,uuid,uuid,uuid,uuid,uuid[],uuid,uuid)') IS NOT NULL")):
+            key = command_id or uuid.uuid4()
+            result = await self.session.scalar(text("SELECT public.medarchive_shipment_draft_command(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]),:key,:key)"), {**params,"key":key})
+            code = result["result_code"]
+            if code == "success":
+                return uuid.UUID(result["result_payload"]["shipment_id"])
+        else:
+            row = (await self.session.execute(text("SELECT * FROM public.medarchive_shipment_draft(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]))"),params)).one()
+            code = row.result_code
+            if code == "ok":
+                return row.shipment_id
         errors = {
             "actor":"Пользователь не найден или неактивен",
             "draft":"Черновик отправления не найден или уже передан курьеру",
@@ -434,7 +441,7 @@ class PostgreSQLShipmentWorkflow:
             "empty":"Нельзя добавить пустую коробку в отправление",
             "card":"Коробка содержит недоступную карту или карту с незавершённой заявкой",
         }
-        raise ShipmentWorkflowError(errors.get(row.result_code,"Операция отклонена"))
+        raise ShipmentWorkflowError(errors.get(code,"Операция отклонена"))
 
     async def create_draft(
         self,
@@ -442,9 +449,8 @@ class PostgreSQLShipmentWorkflow:
         from_location_id: uuid.UUID,
         to_location_id: uuid.UUID,
         courier_id: uuid.UUID,
-        issued_by: uuid.UUID,
-    ) -> Shipment:
-        protected = await self._protected_draft(actor_id=issued_by,action="create",source=from_location_id,target=to_location_id,courier=courier_id)
+        issued_by: uuid.UUID, command_id: uuid.UUID | None = None) -> Shipment:
+        protected = await self._protected_draft(actor_id=issued_by,action="create",source=from_location_id,target=to_location_id,courier=courier_id, command_id=command_id)
         if protected is not None:
             return await self.session.get(Shipment,protected,populate_existing=True)
         actor = await self._active_user(issued_by)
@@ -488,9 +494,8 @@ class PostgreSQLShipmentWorkflow:
 
     async def edit_box_draft(
         self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID,
-        box_ids: list[uuid.UUID], courier_id: uuid.UUID,
-    ) -> Shipment:
-        protected = await self._protected_draft(actor_id=actor_id,action="edit",shipment_id=shipment_id,courier=courier_id,boxes=box_ids)
+        box_ids: list[uuid.UUID], courier_id: uuid.UUID, command_id: uuid.UUID | None = None) -> Shipment:
+        protected = await self._protected_draft(actor_id=actor_id,action="edit",shipment_id=shipment_id,courier=courier_id,boxes=box_ids, command_id=command_id)
         if protected is not None:
             return await self.session.get(Shipment,protected,populate_existing=True)
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
@@ -520,8 +525,8 @@ class PostgreSQLShipmentWorkflow:
             await self.add_box(shipment_id=shipment.id, box_id=box_id, actor_id=actor.id)
         return shipment
 
-    async def cancel_draft(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
-        protected = await self._protected_draft(actor_id=actor_id,action="cancel",shipment_id=shipment_id)
+    async def cancel_draft(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> Shipment:
+        protected = await self._protected_draft(actor_id=actor_id,action="cancel",shipment_id=shipment_id, command_id=command_id)
         if protected is not None:
             return await self.session.get(Shipment,protected,populate_existing=True)
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
@@ -533,8 +538,8 @@ class PostgreSQLShipmentWorkflow:
         await self._event("shipment.cancelled", "shipment", shipment.id, actor.id, {})
         return shipment
 
-    async def add_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID, actor_id: uuid.UUID) -> None:
-        protected = await self._protected_draft(actor_id=actor_id,action="add",shipment_id=shipment_id,boxes=[box_id])
+    async def add_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> None:
+        protected = await self._protected_draft(actor_id=actor_id,action="add",shipment_id=shipment_id,boxes=[box_id], command_id=command_id)
         if protected is not None:
             return
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
@@ -629,14 +634,18 @@ class PostgreSQLShipmentWorkflow:
         self.session.add(ShipmentCard(shipment_id=shipment.id, card_id=card.id, box_id=None))
         await self.session.flush()
 
-    async def _protected_transport(self, *, shipment_id, actor_id, action, box_id=None):
+    async def _protected_transport(self, *, shipment_id, actor_id, action, box_id=None, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_shipment_transport(uuid,text,uuid,uuid)') IS NOT NULL"
         )):
             return None
-        code = await self.session.scalar(text(
-            "SELECT public.medarchive_shipment_transport(:actor,:action,:ship,:box)"
-        ), {"actor": actor_id, "action": action, "ship": shipment_id, "box": box_id})
+        params = {"actor":actor_id,"action":action,"ship":shipment_id,"box":box_id}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_shipment_transport_command(uuid,text,uuid,uuid,uuid,uuid)') IS NOT NULL")):
+            key = command_id or uuid.uuid4()
+            result = await self.session.scalar(text("SELECT public.medarchive_shipment_transport_command(:actor,:action,:ship,:box,:key,:key)"),{**params,"key":key})
+            code = "ok" if result["result_code"] == "success" else result["result_code"]
+        else:
+            code = await self.session.scalar(text("SELECT public.medarchive_shipment_transport(:actor,:action,:ship,:box)"),params)
         if code != "ok":
             raise ShipmentWorkflowError({
                 "actor": "Пользователь не найден или неактивен",
@@ -656,8 +665,8 @@ class PostgreSQLShipmentWorkflow:
                 await self.session.refresh(obj)
         return shipment
 
-    async def hand_over(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
-        protected = await self._protected_transport(shipment_id=shipment_id, actor_id=actor_id, action="handover")
+    async def hand_over(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> Shipment:
+        protected = await self._protected_transport(shipment_id=shipment_id, actor_id=actor_id, action="handover", command_id=command_id)
         if protected is not None:
             return protected
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
@@ -872,15 +881,19 @@ class PostgreSQLShipmentWorkflow:
         return shipment
 
     async def _protected_discrepancy(self, *, actor_id, shipment_id, action, box_id=None,
-                                     discrepancy_id=None, reason=None, event_id=None):
+                                     discrepancy_id=None, reason=None, event_id=None, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_shipment_discrepancy(uuid,text,uuid,uuid,uuid,text,bigint)') IS NOT NULL"
         )):
             return False
-        code = await self.session.scalar(text(
-            "SELECT public.medarchive_shipment_discrepancy(:actor,:action,:ship,:box,:discrepancy,:reason,:event)"
-        ), {"actor": actor_id, "action": action, "ship": shipment_id, "box": box_id,
-            "discrepancy": discrepancy_id, "reason": reason, "event": event_id})
+        params = {"actor":actor_id,"action":action,"ship":shipment_id,"box":box_id,
+                  "discrepancy":discrepancy_id,"reason":reason,"event":event_id}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_shipment_discrepancy_command(uuid,text,uuid,uuid,uuid,text,bigint,uuid,uuid)') IS NOT NULL")):
+            key = command_id or uuid.uuid4()
+            result = await self.session.scalar(text("SELECT public.medarchive_shipment_discrepancy_command(:actor,:action,:ship,:box,:discrepancy,:reason,:event,:key,:key)"),{**params,"key":key})
+            code = "ok" if result["result_code"] == "success" else result["result_code"]
+        else:
+            code = await self.session.scalar(text("SELECT public.medarchive_shipment_discrepancy(:actor,:action,:ship,:box,:discrepancy,:reason,:event)"),params)
         if code != "ok":
             raise ShipmentWorkflowError({
                 "scope": "Недостаточно прав для операции в этом месте",
@@ -895,8 +908,8 @@ class PostgreSQLShipmentWorkflow:
         return True
 
     async def record_box_discrepancy(self, *, shipment_id: uuid.UUID,
-                                     box_id: uuid.UUID | None, kind: str, actor_id: uuid.UUID) -> None:
-        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="record", box_id=box_id, reason=kind):
+                                     box_id: uuid.UUID | None, kind: str, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> None:
+        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="record", box_id=box_id, reason=kind, command_id=command_id):
             return
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
@@ -927,8 +940,8 @@ class PostgreSQLShipmentWorkflow:
                "observed": observed, "actor": actor.id})
 
     async def resolve_box_discrepancy(self, *, shipment_id: uuid.UUID,
-                                      discrepancy_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
-        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="resolve", discrepancy_id=discrepancy_id):
+                                      discrepancy_id: uuid.UUID, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> Shipment:
+        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="resolve", discrepancy_id=discrepancy_id, command_id=command_id):
             return await self.session.get(Shipment, shipment_id, populate_existing=True)
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
@@ -963,8 +976,8 @@ class PostgreSQLShipmentWorkflow:
         return shipment
 
     async def correct_box_receipt(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
-                                  original_event_id: int, reason_code: str, actor_id: uuid.UUID) -> None:
-        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="correct", box_id=box_id, reason=reason_code, event_id=original_event_id):
+                                  original_event_id: int, reason_code: str, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> None:
+        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="correct", box_id=box_id, reason=reason_code, event_id=original_event_id, command_id=command_id):
             return
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
@@ -1012,8 +1025,8 @@ class PostgreSQLShipmentWorkflow:
         # receipt, custody, location or shelf placement.
 
     async def reconfirm_box_receipt(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
-                                    actor_id: uuid.UUID) -> None:
-        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="reconfirm", box_id=box_id):
+                                    actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> None:
+        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="reconfirm", box_id=box_id, command_id=command_id):
             return
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
@@ -1044,8 +1057,8 @@ class PostgreSQLShipmentWorkflow:
         })
 
     async def receive_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
-                          actor_id: uuid.UUID) -> Shipment:
-        protected = await self._protected_transport(shipment_id=shipment_id, actor_id=actor_id, action="receive_box", box_id=box_id)
+                          actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> Shipment:
+        protected = await self._protected_transport(shipment_id=shipment_id, actor_id=actor_id, action="receive_box", box_id=box_id, command_id=command_id)
         if protected is not None:
             return protected
         actor = await self._active_user(actor_id)
@@ -1146,9 +1159,9 @@ class PostgreSQLShipmentWorkflow:
                 AND tgname='trg_shipment_boxes_rehearsal_manifest' AND tgenabled='O')
         """)))
 
-    async def receive(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
+    async def receive(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> Shipment:
         """Receive an ordinary in-transit shipment after full manifest validation."""
-        protected = await self._protected_transport(shipment_id=shipment_id, actor_id=actor_id, action="receive")
+        protected = await self._protected_transport(shipment_id=shipment_id, actor_id=actor_id, action="receive", command_id=command_id)
         if protected is not None:
             return protected
         if await self._target_box_manifest():

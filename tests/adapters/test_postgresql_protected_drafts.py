@@ -67,7 +67,11 @@ async def test_protected_ordinary_transport(pg_session):
         await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
         with pytest.raises(ShipmentWorkflowError):
             await service.hand_over(shipment_id=sid,actor_id=rid)
-        result=await service.hand_over(shipment_id=sid,actor_id=uid)
+        key=uuid4()
+        result=await service.hand_over(shipment_id=sid,actor_id=uid,command_id=key)
+        if await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_shipment_transport_command(uuid,text,uuid,uuid,uuid,uuid)') IS NOT NULL")):
+            await service.hand_over(shipment_id=sid,actor_id=uid,command_id=key)
+            assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:sid AND event_type='shipment.handed_over'"),{"sid":sid})==1
         assert result.status=="in_transit"
         with pytest.raises(ShipmentWorkflowError):
             await service.receive_box(shipment_id=sid,box_id=bids[0],actor_id=uid)

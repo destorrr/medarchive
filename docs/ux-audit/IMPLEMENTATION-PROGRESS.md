@@ -626,3 +626,5 @@ I10 B10-1: f302dd3 both CI successful (Foundation 46267588502, Dedicated 4626758
 I10 B10-1 CI correction: b4431a7 both workflows failed during target migration 0051 (Foundation 46268053064, Dedicated 46268053438). Missing uuid in REVOKE EXECUTE signature; align with existing 0037 function signature. No business logic changes. Repeat CI pending; P09 fulfillment/cancellation ledger and final ACL remain open.
 
 I10 B10-1: 41a361b both CI successful (Foundation 46268301042, Dedicated 46268301079). Migration 0052 connects remaining P09 fulfillment and cancellation operations to ledger and stable form keys; revoke previous runtime entrypoints. CI pending; other command families and final ACL remain open.
+
+I10 B10-1: f9b64eb both CI successful (Foundation 46268616761, Dedicated 46268616767). Migration 0053 connects ordinary shipment draft, handover, receipt and discrepancy families to command ledger and revokes prior runtime entrypoints; service accepts optional command UUID; handover replay regression. Stable keys in ordinary shipment HTTP forms still pending. CI pending; remaining command families and final ACL open.
