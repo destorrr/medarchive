@@ -648,3 +648,5 @@ I10 B10-1: 3141403 both CI successful (46272327399, 46272327363). Migration 0057
 I10 B10-1 CI correction: 438c69c Foundation failed at committed target schema regression (46272867262); permission test switched to 0057 ledger interface, retains historical interface, verifies revoked legacy EXECUTE and same-key replay (ea7bda6). Repeat CI pending. Fixed scope unchanged.
 
 I10 B10-1: Administrative directory/user/permission form keys and card correction form key wired (cf5eeba, 8e4b621); credential operations and final legacy/ACL gates remain; CI not yet confirmed.
+
+I10 B10-1: Target credential reset/change, authentication audit and throttling now fail closed if protected commands are absent (77ea0ae, 90f8d1b); historical regression fallback retained. CI pending; credential ledger contract and final legacy/ACL gates not closed.
