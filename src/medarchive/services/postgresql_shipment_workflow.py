@@ -598,7 +598,37 @@ class PostgreSQLShipmentWorkflow:
         self.session.add(ShipmentCard(shipment_id=shipment.id, card_id=card.id, box_id=None))
         await self.session.flush()
 
+    async def _protected_transport(self, *, shipment_id, actor_id, action, box_id=None):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_shipment_transport(uuid,text,uuid,uuid)') IS NOT NULL"
+        )):
+            return None
+        code = await self.session.scalar(text(
+            "SELECT public.medarchive_shipment_transport(:actor,:action,:ship,:box)"
+        ), {"actor": actor_id, "action": action, "ship": shipment_id, "box": box_id})
+        if code != "ok":
+            raise ShipmentWorkflowError({
+                "actor": "Пользователь не найден или неактивен",
+                "scope": "Недостаточно прав для операции в этом месте",
+                "author": "Операция доступна только автору черновика",
+                "draft": "Черновик отправления не найден или уже передан курьеру",
+                "box": "Коробка изменила местонахождение или недоступна",
+                "empty": "Нельзя отправить пустую коробку",
+                "card": "Карта в коробке изменила местонахождение или недоступна",
+                "shelf": "Нельзя отправить коробку, пока она размещена на архивной полке",
+                "manifest": "Коробка не входит в отправление",
+                "location": "Место хранения не найдено или неактивно",
+            }.get(code, "Отправление недоступно для операции"))
+        shipment = await self.session.get(Shipment, shipment_id, populate_existing=True)
+        for obj in list(self.session.identity_map.values()):
+            if isinstance(obj, (Box, Card, ShipmentBox)):
+                await self.session.refresh(obj)
+        return shipment
+
     async def hand_over(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
+        protected = await self._protected_transport(shipment_id=shipment_id, actor_id=actor_id, action="handover")
+        if protected is not None:
+            return protected
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
         source, target = await self._locations(
             shipment.from_location_id, shipment.to_location_id
@@ -953,6 +983,9 @@ class PostgreSQLShipmentWorkflow:
 
     async def receive_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
                           actor_id: uuid.UUID) -> Shipment:
+        protected = await self._protected_transport(shipment_id=shipment_id, actor_id=actor_id, action="receive_box", box_id=box_id)
+        if protected is not None:
+            return protected
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
             Shipment.id == shipment_id
@@ -1053,6 +1086,9 @@ class PostgreSQLShipmentWorkflow:
 
     async def receive(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
         """Receive an ordinary in-transit shipment after full manifest validation."""
+        protected = await self._protected_transport(shipment_id=shipment_id, actor_id=actor_id, action="receive")
+        if protected is not None:
+            return protected
         if await self._target_box_manifest():
             async with self.session.begin_nested():
                 shipment = await self.session.scalar(select(Shipment).where(
