@@ -90,6 +90,7 @@ async def _packing_context(
         initials = user.username[:1].upper()
     return {
         "request": request,
+        "command_key": uuid.uuid4,
         "username": user.username,
         "user_login": user.username,
         "user_full_name": user.full_name or user.username,
@@ -176,6 +177,7 @@ async def packing_page(
 @router.post("/packing/new-box")
 async def create_box(
     request: Request,
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -190,7 +192,7 @@ async def create_box(
         if location is None:
             raise ValueError("Для филиала не настроено активное место хранения")
         box = await PostgreSQLShipmentWorkflow(session).create_box(
-            location_id=location.id, actor_id=user.id
+            location_id=location.id, actor_id=user.id, command_id=command_id
         )
         box_id = box.id
         await session.commit()
@@ -213,6 +215,7 @@ async def scan_card(
     request: Request,
     box_id: uuid.UUID = Form(...),
     qr_payload: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -244,7 +247,7 @@ async def scan_card(
         already_packed = membership_box == box_id
         if not already_packed:
             await PostgreSQLShipmentWorkflow(session).add_card_to_box(
-                box_id=box_id, card_id=card.id, actor_id=user.id
+                box_id=box_id, card_id=card.id, actor_id=user.id, command_id=command_id
             )
         await session.commit()
     except ValueError as exc:
@@ -281,6 +284,7 @@ async def manual_card(
     birth_date: str = Form(...),
     phone: str = Form(""),
     confirmed: bool = Form(False),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -297,7 +301,7 @@ async def manual_card(
             return await _render_packing(request, user, session, box_id=box_id,
                                          manual=manual, matches=matches)
         await PostgreSQLShipmentWorkflow(session).add_card_to_box(
-            box_id=box_id, card_id=card.id, actor_id=user.id
+            box_id=box_id, card_id=card.id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:
@@ -329,6 +333,7 @@ async def add_existing_card(
     request: Request,
     box_id: uuid.UUID = Form(...),
     card_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -337,7 +342,7 @@ async def add_existing_card(
         if context["box"] is None:
             raise ValueError("Коробка недоступна")
         await PostgreSQLShipmentWorkflow(session).add_card_to_box(
-            box_id=box_id, card_id=card_id, actor_id=user.id
+            box_id=box_id, card_id=card_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:
@@ -358,12 +363,13 @@ async def remove_card(
     request: Request,
     box_id: uuid.UUID = Form(...),
     card_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLShipmentWorkflow(session).remove_card_from_box(
-            box_id=box_id, card_id=card_id, actor_id=user.id
+            box_id=box_id, card_id=card_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except ValueError as exc:
@@ -381,10 +387,11 @@ async def remove_card(
 @router.post("/packing/write-off-box")
 async def write_off_box(
     request: Request, box_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only), session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        box = await PostgreSQLShipmentWorkflow(session).write_off_box(box_id=box_id, actor_id=user.id)
+        box = await PostgreSQLShipmentWorkflow(session).write_off_box(box_id=box_id, actor_id=user.id, command_id=command_id)
         number = box.box_number
         await session.commit()
     except ValueError as exc:

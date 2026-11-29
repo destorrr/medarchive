@@ -266,7 +266,7 @@ async def central_packing_page(
             box_items.append({"box": box, "cards": box_cards})
     return await _render(
         request, user, session, "postgresql_central_packing.html",
-        boxes=boxes, cards=cards, box_items=box_items, error=error, success=message,
+        boxes=boxes, cards=cards, box_items=box_items, error=error, success=message, command_key=uuid.uuid4,
     )
 
 
@@ -274,6 +274,7 @@ async def central_packing_page(
 async def central_create_box(
     request: Request,
     card_ids: list[uuid.UUID] = Form(default=[]),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -282,7 +283,7 @@ async def central_create_box(
         if location is None:
             raise ValueError("Локация центрального офиса не настроена")
         box = await PostgreSQLShipmentWorkflow(session).create_box(
-            location_id=location.id, actor_id=user.id, card_ids=card_ids
+            location_id=location.id, actor_id=user.id, card_ids=card_ids, command_id=command_id
         )
         number = box.box_number
         await session.commit()
@@ -308,12 +309,13 @@ async def central_add_card(
     request: Request,
     box_id: uuid.UUID = Form(...),
     card_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLShipmentWorkflow(session).add_card_to_box(
-            box_id=box_id, card_id=card_id, actor_id=user.id
+            box_id=box_id, card_id=card_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except ValueError as exc:
@@ -328,12 +330,13 @@ async def central_remove_card(
     request: Request,
     box_id: uuid.UUID = Form(...),
     card_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLShipmentWorkflow(session).remove_card_from_box(
-            box_id=box_id, card_id=card_id, actor_id=user.id
+            box_id=box_id, card_id=card_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except ValueError as exc:
@@ -346,10 +349,11 @@ async def central_remove_card(
 @router.post("/central/packing/write-off-box")
 async def central_write_off_box(
     request: Request, box_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(central_only), session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        box = await PostgreSQLShipmentWorkflow(session).write_off_box(box_id=box_id, actor_id=user.id)
+        box = await PostgreSQLShipmentWorkflow(session).write_off_box(box_id=box_id, actor_id=user.id, command_id=command_id)
         number = box.box_number
         await session.commit()
     except ValueError as exc:

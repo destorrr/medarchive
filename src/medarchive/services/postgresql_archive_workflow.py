@@ -281,9 +281,9 @@ class PostgreSQLArchiveWorkflow:
 
     async def batch_place_boxes(
         self, *, box_ids: list[uuid.UUID], shelf_id: uuid.UUID,
-        actor_id: uuid.UUID, move: bool = False,
+        actor_id: uuid.UUID, move: bool = False, command_id: uuid.UUID | None = None,
     ) -> list[BoxPlacement]:
-        protected = await self._protected_storage(actor_id=actor_id, action="move" if move else "place", box_ids=box_ids, shelf_id=shelf_id)
+        protected = await self._protected_storage(actor_id=actor_id, action="move" if move else "place", box_ids=box_ids, shelf_id=shelf_id, command_id=command_id)
         if protected is not None:
             return protected
         if not box_ids or len(box_ids) != len(set(box_ids)):

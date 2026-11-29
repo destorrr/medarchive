@@ -422,7 +422,7 @@ async def placement_page(
         storage_items.append({"box": box, "cards": members})
     return await _render_page(
         request, user, session, "postgresql_placement.html",
-        storage_boxes=storage_boxes, storage_items=storage_items, target_storage=target_storage,
+        storage_boxes=storage_boxes, storage_items=storage_items, target_storage=target_storage, command_key=uuid.uuid4,
         can_correct_placement=can_correct_placement,
         empty_box_ids={item["box"].id for item in storage_items if not item["cards"]},
         boxes=boxes, cards=cards, shelves=shelves, box_items=box_items,
@@ -459,12 +459,13 @@ async def archive_add_card_to_internal_box(
     request: Request,
     box_id: uuid.UUID = Form(...),
     card_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLShipmentWorkflow(session).add_card_to_box(
-            box_id=box_id, card_id=card_id, actor_id=user.id
+            box_id=box_id, card_id=card_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except ValueError as exc:
@@ -486,12 +487,13 @@ async def archive_remove_card_from_internal_box(
     request: Request,
     box_id: uuid.UUID = Form(...),
     card_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLShipmentWorkflow(session).remove_card_from_box(
-            box_id=box_id, card_id=card_id, actor_id=user.id
+            box_id=box_id, card_id=card_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except ValueError as exc:
@@ -512,6 +514,7 @@ async def archive_remove_card_from_internal_box(
 async def create_internal_box(
     request: Request,
     card_ids: list[uuid.UUID] = Form(default=[]),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -520,7 +523,7 @@ async def create_internal_box(
         if archive is None:
             raise ValueError("Архивная локация не настроена")
         box = await PostgreSQLShipmentWorkflow(session).create_box(
-            location_id=archive.id, actor_id=user.id, card_ids=card_ids
+            location_id=archive.id, actor_id=user.id, card_ids=card_ids, command_id=command_id
         )
         number = box.box_number
         await session.commit()
@@ -546,12 +549,13 @@ async def place_box(
     request: Request,
     box_id: uuid.UUID = Form(...),
     shelf_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLArchiveWorkflow(session).place_box(
-            box_id=box_id, shelf_id=shelf_id, actor_id=user.id
+            box_id=box_id, shelf_id=shelf_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except ValueError as exc:
@@ -596,12 +600,13 @@ async def move_box(
     request: Request,
     box_id: uuid.UUID = Form(...),
     shelf_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLArchiveWorkflow(session).move_box(
-            box_id=box_id, shelf_id=shelf_id, actor_id=user.id
+            box_id=box_id, shelf_id=shelf_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:
@@ -618,6 +623,7 @@ async def batch_place_boxes(
     shelf_id: uuid.UUID = Form(...),
     box_ids: list[uuid.UUID] = Form(default=[]),
     operation: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -626,7 +632,7 @@ async def batch_place_boxes(
             raise ValueError("Неизвестная операция")
         await PostgreSQLArchiveWorkflow(session).batch_place_boxes(
             box_ids=box_ids, shelf_id=shelf_id, actor_id=user.id,
-            move=operation == "move",
+            move=operation == "move", command_id=command_id
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:
@@ -671,12 +677,13 @@ async def place_card(
 async def remove_box_from_shelf(
     request: Request,
     box_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLArchiveWorkflow(session).remove_box_from_shelf(
-            box_id=box_id, actor_id=user.id
+            box_id=box_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
     except ValueError as exc:
@@ -689,10 +696,11 @@ async def remove_box_from_shelf(
 @router.post("/placement/write-off-box")
 async def archive_write_off_box(
     request: Request, box_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        box = await PostgreSQLShipmentWorkflow(session).write_off_box(box_id=box_id, actor_id=user.id)
+        box = await PostgreSQLShipmentWorkflow(session).write_off_box(box_id=box_id, actor_id=user.id, command_id=command_id)
         number = box.box_number
         await session.commit()
     except ValueError as exc:

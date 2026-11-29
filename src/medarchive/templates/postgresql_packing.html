@@ -23,6 +23,7 @@
     <h2>Начните с новой коробки</h2>
     <p>Создайте коробку, чтобы зарегистрировать карты и сформировать её состав.</p>
     <form method="post" action="/packing/new-box">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
         <button class="btn btn-primary" type="submit">Создать коробку</button>
     </form>
 </section>
@@ -50,6 +51,7 @@
             </div>
         </div>
         <form method="post" action="/packing/scan-card" class="operation-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
             <input type="hidden" name="box_id" value="{{ box.id }}">
             <div class="form-group">
                 <label for="qr_payload">Данные QR-кода (JSON UTF-8)</label>
@@ -72,6 +74,7 @@
             <li>
                 <strong>{{ result.full_name }}</strong> — {{ result.card_number }} — {{ result.date_of_birth }} — {{ result.phone or '—' }}
                 <form method="post" action="/packing/add-existing">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                     <input type="hidden" name="box_id" value="{{ box.id }}">
                     <input type="hidden" name="card_id" value="{{ result.id }}">
                     <button class="btn btn-secondary" type="submit">Добавить в коробку</button>
@@ -86,6 +89,7 @@
         <details {% if manual %}open{% endif %}>
             <summary>Создать карту вручную</summary>
             <form method="post" action="/packing/manual-card" class="operation-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                 <input type="hidden" name="box_id" value="{{ box.id }}">
                 <label for="manual-number">Номер карты</label>
                 <input id="manual-number" name="card_number" required value="{{ manual.card_number if manual else '' }}">
@@ -125,6 +129,7 @@
                     <td>{{ card.full_name }}</td>
                     <td class="act">
                         <form method="post" action="/packing/remove-card">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
                             <input type="hidden" name="box_id" value="{{ box.id }}">
                             <input type="hidden" name="card_id" value="{{ card.id }}">
                             <button class="btn btn-danger-ghost" type="submit">Извлечь</button>
@@ -141,6 +146,7 @@
             <span>Добавьте карту или спишите коробку, если она больше не нужна.</span>
         </div>
         <form method="post" action="/packing/write-off-box" class="operation-actions" onsubmit="return confirm('Списать пустую коробку? Повторное использование будет запрещено.');">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
             <input type="hidden" name="box_id" value="{{ box.id }}">
             <button class="btn btn-danger-ghost" type="submit">Списать пустую коробку</button>
         </form>
