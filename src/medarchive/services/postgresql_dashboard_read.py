@@ -157,3 +157,49 @@ async def storage_detail(session, box_id):
         FROM box_cycles bc WHERE bc.box_id=:id ORDER BY bc.cycle_number DESC
     """), {"id":box_id})).mappings().all()
     return {"box":dict(box),"cards":cards,"cycles":cycles}
+
+
+# Management drilldowns expose only operational identifiers, no patient data.
+QUEUE_SQL = {
+    "incoming": """
+        SELECT s.shipment_number::text AS reference, b.box_number AS detail,
+               f.name AS source, t.name AS destination
+        FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id
+        JOIN boxes b ON b.id=sb.box_id JOIN locations f ON f.id=s.from_location_id
+        JOIN locations t ON t.id=s.to_location_id
+        WHERE t.kind='archive' AND s.status IN ('in_transit','partially_received')
+          AND sb.received_at IS NULL
+    """,
+    "unplaced": """
+        SELECT b.box_number AS reference, 'Без размещения' AS detail,
+               l.name AS source, NULL::text AS destination
+        FROM boxes b JOIN locations l ON l.id=b.current_location_id
+        WHERE l.kind='archive' AND b.status='active' AND b.current_shipment_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM box_placements p WHERE p.box_id=b.id
+            AND p.removed_at IS NULL)
+    """,
+    "requests": """
+        SELECT r.id::text AS reference, r.status AS detail,
+               'Центральный офис' AS source, 'Архив' AS destination
+        FROM archive_requests r WHERE r.status IN ('submitted','processing')
+    """,
+    "awaiting_co": """
+        SELECT s.shipment_number::text AS reference, 'Медицинская карта' AS detail,
+               f.name AS source,t.name AS destination
+        FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
+        JOIN locations f ON f.id=s.from_location_id JOIN locations t ON t.id=s.to_location_id
+        WHERE f.kind='archive' AND t.kind='central_office'
+          AND s.status IN ('in_transit','partially_received') AND sc.received_at IS NULL
+    """,
+}
+
+
+async def queue_detail(session, queue, page=1):
+    if queue not in QUEUE_SQL:
+        raise ValueError("Недопустимая очередь")
+    sql = QUEUE_SQL[queue]
+    total = int(await session.scalar(text("SELECT count(*) FROM ("+sql+") q")) or 0)
+    rows = (await session.execute(text(
+        "SELECT * FROM ("+sql+") q ORDER BY reference,detail,source,destination LIMIT 50 OFFSET :offset"
+    ), {"offset": (max(1,page)-1)*50})).mappings().all()
+    return total, rows

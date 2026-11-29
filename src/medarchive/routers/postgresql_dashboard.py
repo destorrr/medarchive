@@ -820,11 +820,11 @@ async def target_role_home(request, user, session):
 
 @router.get("/analytics")
 async def analytics_page(
-    request: Request, days: int = 7, route: str = "all",
+    request: Request, days: int = 7, route: str = "all", queue: str = "", page: int = 1,
     user: User = Depends(require_pg_role("branch", "central_office", "archive", "admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
-    from medarchive.services.postgresql_dashboard_read import analytics_allowed, queue_summary, movement_series
+    from medarchive.services.postgresql_dashboard_read import analytics_allowed, queue_summary, movement_series, queue_detail
     if not await analytics_allowed(session, user):
         raise HTTPException(403)
     if not await session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
@@ -835,11 +835,22 @@ async def analytics_page(
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
     q = await queue_summary(session)
+    labels = {"incoming":"Коробки ожидают приёмки архивом",
+              "unplaced":"Коробки без размещения",
+              "requests":"Заявки ЦО в работе",
+              "awaiting_co":"Карты ожидают приёмки ЦО"}
+    page = max(1,page)
+    total, rows = 0, []
+    if queue:
+        try:
+            total, rows = await queue_detail(session,queue,page)
+        except ValueError as exc:
+            raise HTTPException(422, detail=str(exc)) from exc
     ctx = _dashboard_context(request, user, None)
-    ctx.update(days=days, route=route, series=series, tiles=[("Коробки ожидают приёмки архивом", q["incoming"]),
-                      ("Коробки без размещения", q["unplaced"]),
-                      ("Заявки ЦО в работе", q["requests"]),
-                      ("Карты ожидают приёмки ЦО", q["awaiting_co"])])
+    ctx.update(days=days, route=route, series=series,
+               tiles=[(key,label,q[key]) for key,label in labels.items()],
+               queue=queue, queue_label=labels.get(queue), queue_total=total,
+               queue_rows=rows, page=page, queue_has_next=page*50<total)
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_analytics.html", context=ctx)
 

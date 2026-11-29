@@ -133,3 +133,18 @@ async def test_context_history_scope(pg_session):
             landing = await client.get("/history")
             assert landing.status_code == 200
             assert "Synthetic history patient" not in landing.text
+
+
+
+@pytest.mark.asyncio
+async def test_analytics_queue_totals_match_detail(pg_session):
+    from medarchive.services.postgresql_dashboard_read import queue_summary, queue_detail
+    if await pg_session.scalar(text("SELECT version_num FROM alembic_version")) == "0024i_archive_repack":
+        pytest.skip("Target analytics test runs on committed target schema")
+    summary = await queue_summary(pg_session)
+    for key, count in summary.items():
+        total, rows = await queue_detail(pg_session,key)
+        assert total == count
+        assert len(rows) == min(total,50)
+    with pytest.raises(ValueError):
+        await queue_detail(pg_session,"unknown")

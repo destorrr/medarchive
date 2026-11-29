@@ -2,7 +2,17 @@
 {% block content %}
 <header class="page-header dashboard-header"><div><h1>Аналитика движения</h1><p>Текущие рабочие очереди организации. Коробки, карты и заявки учитываются отдельно.</p></div></header>
 <h2>Требуют действия</h2>
-<section class="dashboard-stats">{% for label,count in tiles %}<article class="stat-card"><div class="stat-label">{{ label }}</div><div class="stat-value">{{ count }}</div></article>{% endfor %}</section>
+<section class="dashboard-stats">{% for key,label,count in tiles %}<a class="stat-card" href="/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ key }}#queue"><div class="stat-label">{{ label }}</div><div class="stat-value">{{ count }}</div></a>{% endfor %}</section>
+{% if queue %}
+<section class="card" id="queue"><h2>{{ queue_label }}</h2><p>Всего: {{ queue_total }}</p>
+<div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Номер / идентификатор</th><th>Состояние / объект</th><th>Откуда</th><th>Куда</th></tr></thead><tbody>
+{% for r in queue_rows %}<tr><td>{{ r.reference }}</td><td>{{ {'submitted':'Новая','processing':'В работе'}.get(r.detail,r.detail) }}</td><td>{{ r.source }}</td><td>{{ r.destination or '—' }}</td></tr>{% else %}<tr><td colspan="4">Очередь пуста.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if page>1 %}<a href="/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ queue }}&amp;page={{ page-1 }}#queue">Назад</a>{% endif %}
+{% if queue_has_next %}<a href="/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ queue }}&amp;page={{ page+1 }}#queue">Далее</a>{% endif %}
+<a href="/analytics?days={{ days }}&amp;route={{ route }}">Закрыть</a>
+</section>
+{% endif %}
 <section class="card operation-panel">
 <h2>Движение за период</h2>
 <form method="get" action="/analytics">
