@@ -70,6 +70,13 @@ jobs:
             SELECT count(*) INTO n FROM pg_proc p JOIN pg_namespace s ON s.oid=p.pronamespace
               WHERE s.nspname='public' AND pg_get_userbyid(p.proowner) <> 'medarchive_owner';
             IF n <> 0 THEN RAISE EXCEPTION 'Non-owner routines: %', n; END IF;
+            IF EXISTS (
+              SELECT 1 FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace
+              WHERE s.nspname='public' AND c.relkind IN ('r','p','v')
+                AND has_table_privilege('medarchive_runtime',c.oid,'INSERT,UPDATE,DELETE,TRUNCATE')
+            ) OR has_table_privilege('medarchive_runtime','public.command_ledger','SELECT') THEN
+              RAISE EXCEPTION 'Runtime direct write or ledger access';
+            END IF;
             IF has_schema_privilege('medarchive_runtime','public','CREATE')
               OR pg_has_role('medarchive_runtime','medarchive_owner','SET') THEN
               RAISE EXCEPTION 'Runtime privilege escalation';
@@ -228,7 +235,7 @@ jobs:
           psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $cutover$
           BEGIN
-            IF (SELECT version_num FROM public.alembic_version) <> '0057_admin_ledger'
+            IF (SELECT version_num FROM public.alembic_version) <> '0058_runtime_acl'
               OR to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
               OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard' AND tgenabled='O')
               OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
