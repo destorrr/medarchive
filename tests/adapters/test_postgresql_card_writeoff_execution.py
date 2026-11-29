@@ -1,0 +1,55 @@
+"""Writeoff execution against the committed I08 schema."""
+from datetime import date
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import text
+
+from medarchive.adapters.postgresql.models import Card, User
+from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
+from medarchive.services.postgresql_card_writeoff import (
+    CardWriteoffError, PostgreSQLCardWriteoffRequests,
+)
+from tests.adapters.test_postgresql_shipment_workflow import pg_session, seed_locations
+
+
+@pytest.mark.asyncio
+async def test_writeoff_execution_requires_grant_and_preserves_card(pg_session):
+    # Foundation runs historical regressions on 0024i and this test again
+    # against the independent clean database upgraded to active head.
+    revision = await pg_session.scalar(text("SELECT version_num FROM alembic_version"))
+    if revision == "0024i_archive_repack":
+        pytest.skip("Execution requires committed I08 schema; run in target CI step")
+    branch, _, _, central, _, archivist, requester, _ = await seed_locations(pg_session)
+    admin = User(username=uuid4().hex, password_hash="x", full_name="Admin",
+                 role="admin", is_active=True)
+    card = Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                current_location_id=central.id, status="active")
+    pg_session.add_all([admin, card])
+    await pg_session.flush()
+    card_id, co_id, archive_id, admin_id = card.id, requester.id, archivist.id, admin.id
+    workflow = PostgreSQLCardWriteoffRequests(pg_session)
+    first = await workflow.submit(actor_id=co_id, card_id=card_id, reason_code="lost")
+    await workflow.start_processing(request_id=first, actor_id=archive_id)
+    await workflow.reject(request_id=first, actor_id=archive_id, reason_code="basis_not_confirmed")
+    second = await workflow.submit(actor_id=co_id, card_id=card_id, reason_code="damaged")
+    await workflow.start_processing(request_id=second, actor_id=archive_id)
+    with pytest.raises(CardWriteoffError):
+        await workflow.execute(request_id=second, actor_id=archive_id)
+    permissions = PostgreSQLAdminService(pg_session)
+    with pytest.raises(ValueError):
+        await permissions.set_permission(co_id, code="card_writeoff_execute", enabled=True, actor_id=admin_id)
+    await permissions.set_permission(archive_id, code="card_writeoff_execute", enabled=True, actor_id=admin_id)
+    await workflow.execute(request_id=second, actor_id=archive_id)
+    with pytest.raises(CardWriteoffError):
+        await workflow.execute(request_id=second, actor_id=archive_id)
+    await pg_session.refresh(card)
+    assert card.status == "written_off"
+    assert card.current_location_id == central.id and card.current_shipment_id is None
+    assert card.custody_status == "available"
+    assert await pg_session.scalar(text("SELECT status FROM card_writeoff_requests WHERE id=:id"), {"id": first}) == "rejected"
+    assert await pg_session.scalar(text("SELECT status FROM card_writeoff_requests WHERE id=:id"), {"id": second}) == "completed"
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM domain_events WHERE aggregate_id=:card AND event_type='card.written_off'
+    """), {"card": card_id}) == 1

@@ -111,7 +111,7 @@ class Courier(Base):
 class Card(Base):
     __tablename__ = "cards"
     __table_args__ = (
-        CheckConstraint("status IN ('active', 'inactive', 'under_review')", name="cards_status_check"),
+        CheckConstraint("status IN ('active', 'inactive', 'under_review', 'written_off')", name="cards_status_check"),
         CheckConstraint(
             "custody_status IN ('available', 'at_court', 'at_insurance', 'at_external_organization')",
             name="cards_custody_status_check",

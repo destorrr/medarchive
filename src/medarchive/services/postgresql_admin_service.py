@@ -377,7 +377,7 @@ class PostgreSQLAdminService:
     async def set_permission(
         self, user_id: uuid.UUID, *, code: str, enabled: bool, actor_id: uuid.UUID
     ) -> bool:
-        if code not in {"card_correct", "dashboard_view"}:
+        if code not in {"card_correct", "dashboard_view", "card_writeoff_execute"}:
             raise ValueError("Неизвестное полномочие")
         if actor_id == user_id:
             raise ValueError("Нельзя изменять собственные полномочия")
@@ -392,6 +392,8 @@ class PostgreSQLAdminService:
             raise ValueError("Полномочие доступно только активной учётной записи")
         if code == "dashboard_view" and user.role not in {"central_office", "archive"}:
             raise ValueError("Полномочие доступно сотрудникам ЦО и архива")
+        if code == "card_writeoff_execute" and enabled and user.role != "archive":
+            raise ValueError("Полномочие доступно только сотрудникам архива")
         key = (user_id, code)
         grant = await self.session.get(UserPermission, key)
         if enabled == (grant is not None):

@@ -118,3 +118,79 @@ class PostgreSQLCardWriteoffRequests:
                 WHERE id=:id
             """), {"id": request_id, "actor": actor.id, "reason": reason})
             await self._event(request_id, row.card_id, actor, "cancelled", reason=reason)
+
+    # Minimal closed refusal catalog based on the two approved refusal grounds.
+    REJECTION_REASONS = frozenset({"basis_not_confirmed", "operation_conflict"})
+
+    async def reject(self, *, request_id: UUID, actor_id: UUID,
+                     reason_code: str, comment: str | None = None):
+        if reason_code not in self.REJECTION_REASONS:
+            raise CardWriteoffError("Укажите причину отказа")
+        async with self.session.begin_nested():
+            actor = await self._actor(actor_id, "archive")
+            row = await self._request(request_id)
+            if row.status != "processing":
+                raise CardWriteoffError("Запрос недоступен для отказа")
+            comment = (comment or "").strip() or None
+            await self.session.execute(text("""
+                UPDATE card_writeoff_requests SET status='rejected',
+                    resolved_by=:actor, resolved_at=now(),
+                    resolution_reason_code=:reason, resolution_comment=:comment
+                WHERE id=:id
+            """), {"id": request_id, "actor": actor.id,
+                   "reason": reason_code, "comment": comment})
+            await self._event(request_id, row.card_id, actor, "rejected",
+                              reason_code=reason_code, comment=comment)
+
+    async def execute(self, *, request_id: UUID, actor_id: UUID):
+        async with self.session.begin_nested():
+            actor = await self._actor(actor_id, "archive")
+            grant = await self.session.scalar(text("""
+                SELECT user_id FROM user_permissions
+                WHERE user_id=:actor AND permission_code='card_writeoff_execute'
+                FOR UPDATE
+            """), {"actor": actor.id})
+            if grant is None:
+                raise CardWriteoffError("Нет полномочия на исполнение списания")
+            row = await self._request(request_id)
+            if row.status != "processing":
+                raise CardWriteoffError("Запрос недоступен для исполнения")
+            card = (await self.session.execute(text("""
+                SELECT c.status, c.custody_status, c.current_shipment_id,
+                       l.kind, l.is_active
+                FROM cards c LEFT JOIN locations l ON l.id=c.current_location_id
+                WHERE c.id=:card FOR UPDATE OF c
+            """), {"card": row.card_id})).one_or_none()
+            if (card is None or card.status != "active"
+                    or card.custody_status != "available"
+                    or card.current_shipment_id is not None
+                    or card.kind not in ("central_office", "archive")
+                    or not card.is_active):
+                raise CardWriteoffError("Карта недоступна для списания")
+            if await has_grouped_reservation(self.session, row.card_id):
+                raise CardWriteoffError("На карту есть незавершённая заявка")
+            if await self.session.scalar(text("""
+                SELECT EXISTS (SELECT 1 FROM shipment_cards sc
+                    JOIN shipments s ON s.id=sc.shipment_id
+                    WHERE sc.card_id=:card AND sc.received_at IS NULL
+                    AND s.status IN ('draft','in_transit','partially_received'))
+                OR EXISTS (SELECT 1 FROM box_card_memberships
+                    WHERE card_id=:card AND removed_at IS NULL)
+                OR EXISTS (SELECT 1 FROM card_placements
+                    WHERE card_id=:card AND removed_at IS NULL)
+            """), {"card": row.card_id}):
+                raise CardWriteoffError("Карта участвует в другой операции или размещена")
+            await self.session.execute(text("""
+                UPDATE cards SET status='written_off', updated_at=now()
+                WHERE id=:card
+            """), {"card": row.card_id})
+            await self.session.execute(text("""
+                UPDATE card_writeoff_requests SET status='completed',
+                    resolved_by=:actor, resolved_at=now() WHERE id=:id
+            """), {"id": request_id, "actor": actor.id})
+            self.session.add(DomainEvent(
+                event_type="card.written_off", aggregate_type="card",
+                aggregate_id=row.card_id, actor_user_id=actor.id,
+                payload={"request_id": str(request_id), "actor_name": actor.full_name},
+            ))
+            await self._event(request_id, row.card_id, actor, "completed")
