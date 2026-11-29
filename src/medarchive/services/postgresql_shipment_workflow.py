@@ -840,8 +840,33 @@ class PostgreSQLShipmentWorkflow:
         })
         return shipment
 
+    async def _protected_discrepancy(self, *, actor_id, shipment_id, action, box_id=None,
+                                     discrepancy_id=None, reason=None, event_id=None):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_shipment_discrepancy(uuid,text,uuid,uuid,uuid,text,bigint)') IS NOT NULL"
+        )):
+            return False
+        code = await self.session.scalar(text(
+            "SELECT public.medarchive_shipment_discrepancy(:actor,:action,:ship,:box,:discrepancy,:reason,:event)"
+        ), {"actor": actor_id, "action": action, "ship": shipment_id, "box": box_id,
+            "discrepancy": discrepancy_id, "reason": reason, "event": event_id})
+        if code != "ok":
+            raise ShipmentWorkflowError({
+                "scope": "Недостаточно прав для операции в этом месте",
+                "missing": "Коробка не ожидается или ещё не принята",
+                "extra": "Укажите существующую коробку вне состава отправления",
+                "reason": "Неизвестный тип или причина",
+                "original": "Выберите последнее подтверждение приёмки",
+                "receipt": "Первоначальная приёмка отсутствует",
+                "box": "Коробка не находится в архиве",
+                "discrepancy": "Расхождение не найдено",
+            }.get(code, "Отправление недоступно для операции"))
+        return True
+
     async def record_box_discrepancy(self, *, shipment_id: uuid.UUID,
                                      box_id: uuid.UUID | None, kind: str, actor_id: uuid.UUID) -> None:
+        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="record", box_id=box_id, reason=kind):
+            return
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
             Shipment.id == shipment_id
@@ -872,6 +897,8 @@ class PostgreSQLShipmentWorkflow:
 
     async def resolve_box_discrepancy(self, *, shipment_id: uuid.UUID,
                                       discrepancy_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
+        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="resolve", discrepancy_id=discrepancy_id):
+            return await self.session.get(Shipment, shipment_id, populate_existing=True)
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
             Shipment.id == shipment_id
@@ -906,6 +933,8 @@ class PostgreSQLShipmentWorkflow:
 
     async def correct_box_receipt(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
                                   original_event_id: int, reason_code: str, actor_id: uuid.UUID) -> None:
+        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="correct", box_id=box_id, reason=reason_code, event_id=original_event_id):
+            return
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
             Shipment.id == shipment_id
@@ -953,6 +982,8 @@ class PostgreSQLShipmentWorkflow:
 
     async def reconfirm_box_receipt(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID,
                                     actor_id: uuid.UUID) -> None:
+        if await self._protected_discrepancy(actor_id=actor_id, shipment_id=shipment_id, action="reconfirm", box_id=box_id):
+            return
         actor = await self._active_user(actor_id)
         shipment = await self.session.scalar(select(Shipment).where(
             Shipment.id == shipment_id
