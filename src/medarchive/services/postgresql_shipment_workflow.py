@@ -374,6 +374,37 @@ class PostgreSQLShipmentWorkflow:
                 )
                 await self.add_card_to_box(box_id=target_box_id, card_id=card_id, actor_id=actor.id)
 
+    async def _protected_draft(self, *, actor_id, action, shipment_id=None, source=None, target=None, courier=None, boxes=None):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_shipment_draft(uuid,text,uuid,uuid,uuid,uuid,uuid[])') IS NOT NULL"
+        )):
+            revision = await self.session.scalar(text("SELECT version_num FROM public.alembic_version"))
+            if revision != "0024i_archive_repack" and await self._target_box_manifest():
+                raise RuntimeError("I10 shipment draft command migration is required")
+            return None
+        row = (await self.session.execute(text(
+            "SELECT * FROM public.medarchive_shipment_draft(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]))"
+        ), {"actor":actor_id,"action":action,"shipment":shipment_id,"source":source,
+            "target":target,"courier":courier,"boxes":list(boxes or [])})).one()
+        if row.result_code == "ok":
+            return row.shipment_id
+        errors = {
+            "actor":"Пользователь не найден или неактивен",
+            "draft":"Черновик отправления не найден или уже передан курьеру",
+            "author":"Операция доступна только автору черновика",
+            "location":"Место хранения не найдено или неактивно",
+            "route":"Такой маршрут отправления не разрешён",
+            "scope":"Недостаточно прав для операции в этом месте",
+            "courier":"Курьер не найден или неактивен",
+            "selection":"Выберите хотя бы одну коробку",
+            "box":"Коробка не находится в месте отправления",
+            "shelf":"Сначала снимите коробку с архивной полки",
+            "manifest":"Коробка уже включена в другое активное отправление",
+            "empty":"Нельзя добавить пустую коробку в отправление",
+            "card":"Коробка содержит недоступную карту или карту с незавершённой заявкой",
+        }
+        raise ShipmentWorkflowError(errors.get(row.result_code,"Операция отклонена"))
+
     async def create_draft(
         self,
         *,
@@ -382,6 +413,9 @@ class PostgreSQLShipmentWorkflow:
         courier_id: uuid.UUID,
         issued_by: uuid.UUID,
     ) -> Shipment:
+        protected = await self._protected_draft(actor_id=issued_by,action="create",source=from_location_id,target=to_location_id,courier=courier_id)
+        if protected is not None:
+            return await self.session.get(Shipment,protected,populate_existing=True)
         actor = await self._active_user(issued_by)
         source, target = await self._locations(from_location_id, to_location_id)
         if source.id == target.id:
@@ -425,6 +459,9 @@ class PostgreSQLShipmentWorkflow:
         self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID,
         box_ids: list[uuid.UUID], courier_id: uuid.UUID,
     ) -> Shipment:
+        protected = await self._protected_draft(actor_id=actor_id,action="edit",shipment_id=shipment_id,courier=courier_id,boxes=box_ids)
+        if protected is not None:
+            return await self.session.get(Shipment,protected,populate_existing=True)
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
         source, target = await self._locations(shipment.from_location_id, shipment.to_location_id)
         await self._authorize_location(actor, source)
@@ -453,6 +490,9 @@ class PostgreSQLShipmentWorkflow:
         return shipment
 
     async def cancel_draft(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID) -> Shipment:
+        protected = await self._protected_draft(actor_id=actor_id,action="cancel",shipment_id=shipment_id)
+        if protected is not None:
+            return await self.session.get(Shipment,protected,populate_existing=True)
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
         await self._authorize_location(actor, await self._location(shipment.from_location_id))
         shipment.status = "cancelled"
@@ -463,6 +503,9 @@ class PostgreSQLShipmentWorkflow:
         return shipment
 
     async def add_box(self, *, shipment_id: uuid.UUID, box_id: uuid.UUID, actor_id: uuid.UUID) -> None:
+        protected = await self._protected_draft(actor_id=actor_id,action="add",shipment_id=shipment_id,boxes=[box_id])
+        if protected is not None:
+            return
         shipment, actor = await self._draft_and_actor(shipment_id, actor_id)
         source, target = await self._locations(
             shipment.from_location_id, shipment.to_location_id

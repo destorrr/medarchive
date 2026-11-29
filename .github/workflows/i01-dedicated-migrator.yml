@@ -228,7 +228,7 @@ jobs:
           psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $cutover$
           BEGIN
-            IF (SELECT version_num FROM public.alembic_version) <> '0032_packing_commands'
+            IF (SELECT version_num FROM public.alembic_version) <> '0033_shipment_drafts'
               OR to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
               OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard' AND tgenabled='O')
               OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
