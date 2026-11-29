@@ -34,3 +34,33 @@ async def test_protected_packing(pg_session):
         assert await pg_session.scalar(text("SELECT count(*) FROM public.box_cycles WHERE box_id=:id"),{"id":bid})==2
         assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:id AND event_type='card.added_to_box'"),{"id":cid})==2
         await pg_session.execute(text("RESET ROLE"))
+
+
+@pytest.mark.asyncio
+async def test_protected_box_writeoff_ledger(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_box_writeoff(uuid,uuid,uuid,uuid)') IS NOT NULL")):
+        pytest.skip("Target ledger migration required")
+    _, loc, _, _, actor, _, co, _ = await seed_locations(pg_session)
+    uid,oid,lid = actor.id,co.id,loc.id
+    service = PostgreSQLShipmentWorkflow(pg_session)
+    box = await service.create_box(location_id=lid,actor_id=uid)
+    bid = box.id
+    command, correlation = uuid4(), uuid4()
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON public.boxes,public.domain_events TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON public.boxes,public.domain_events FROM medarchive_runtime"))
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        with pytest.raises(ShipmentWorkflowError):
+            await service.write_off_box(box_id=bid,actor_id=oid)
+        result = await service.write_off_box(box_id=bid,actor_id=uid,command_id=command,correlation_id=correlation)
+        assert result.status == "written_off"
+        replay = await service.write_off_box(box_id=bid,actor_id=uid,command_id=command,correlation_id=correlation)
+        assert replay.id == bid
+        with pytest.raises(ShipmentWorkflowError):
+            await service.write_off_box(box_id=bid,actor_id=oid,command_id=command)
+        assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:b AND event_type='box.written_off'"),{"b":bid}) == 1
+        assert not await pg_session.scalar(text("SELECT has_table_privilege(current_user,'public.command_ledger','INSERT')"))
+        await pg_session.execute(text("RESET ROLE"))
+    assert await pg_session.scalar(text("SELECT count(*) FROM public.command_ledger WHERE command_id=:c"),{"c":command}) == 1
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))

@@ -158,8 +158,21 @@ class PostgreSQLShipmentWorkflow:
             })
         return box
 
-    async def write_off_box(self, *, box_id: uuid.UUID, actor_id: uuid.UUID) -> Box:
+    async def write_off_box(self, *, box_id: uuid.UUID, actor_id: uuid.UUID,
+                            command_id: uuid.UUID | None = None,
+                            correlation_id: uuid.UUID | None = None) -> Box:
         """Write off an empty, stationary box while preserving its lifecycle history."""
+        if await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_box_writeoff(uuid,uuid,uuid,uuid)') IS NOT NULL"
+        )):
+            command_id = command_id or uuid.uuid4()
+            result = await self.session.scalar(text(
+                "SELECT public.medarchive_box_writeoff(:actor,:box,:command,:correlation)"
+            ), {"actor":actor_id,"box":box_id,"command":command_id,
+                "correlation":correlation_id or command_id})
+            if result["result_code"] != "success":
+                raise ShipmentWorkflowError("Коробка недоступна для списания")
+            return await self.session.get(Box, box_id, populate_existing=True)
         actor = await self._active_user(actor_id)
         box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
         if box is None or box.status != "active":
