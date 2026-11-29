@@ -551,3 +551,75 @@ class PostgreSQLGroupedRequests:
                 payload["comment"] = comment.strip()
             await self._event(request_id, actor_id, "archive_request.item_marked_not_found", payload)
             await self._finish_if_no_extracted(request_id, actor_id)
+
+    async def cancel(self, *, request_id: UUID, actor_id: UUID, reason: str = "",
+                     return_boxes: dict[UUID, UUID] | None = None):
+        """Cancel the whole request before handover, returning extracted cards."""
+        async with self.session.begin_nested():
+            params = {"id": request_id, "actor": actor_id}
+            role = await self.session.scalar(text("""
+                SELECT role FROM users WHERE id=:actor AND is_active FOR UPDATE
+            """), params)
+            parent = (await self.session.execute(text("""
+                SELECT status,requested_by FROM archive_requests WHERE id=:id FOR UPDATE
+            """), params)).one_or_none()
+            if parent is None or parent.status not in ("draft","submitted","processing"):
+                raise GroupedRequestError("Заявка недоступна для отмены")
+            if parent.status == "draft":
+                if role != "central_office" or parent.requested_by != actor_id:
+                    raise GroupedRequestError("Отменить черновик может только автор")
+            elif role != "archive" or not reason.strip():
+                raise GroupedRequestError("Отмена доступна архиву с указанием причины")
+            shipment = (await self.session.execute(text("""
+                SELECT id,status,handed_over_at FROM shipments WHERE request_id=:id FOR UPDATE
+            """), params)).one_or_none()
+            if shipment is not None and (shipment.status != "draft" or shipment.handed_over_at is not None):
+                raise GroupedRequestError("После передачи отмена невозможна")
+            items = (await self.session.execute(text("""
+                SELECT i.id,i.card_id,i.status,bc.box_id AS source_box_id
+                FROM archive_request_items i
+                LEFT JOIN box_card_memberships m ON m.id=i.source_membership_id
+                LEFT JOIN box_cycles bc ON bc.id=m.box_cycle_id
+                WHERE i.request_id=:id AND i.reservation_active
+                ORDER BY i.card_id FOR UPDATE OF i
+            """), params)).all()
+            # Cancel the draft first within the same savepoint so the existing
+            # packing service does not reject its own active manifest.
+            if shipment is not None:
+                await self.session.execute(text("""
+                    UPDATE shipments SET status='cancelled',cancelled_by=:actor,
+                        cancelled_at=clock_timestamp() WHERE id=:shipment
+                """), {**params, "shipment": shipment.id})
+                await self.session.execute(text("""
+                    INSERT INTO domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,payload)
+                    VALUES ('shipment.cancelled','shipment',:shipment,:actor,CAST(:payload AS jsonb))
+                """), {**params, "shipment": shipment.id,
+                       "payload": json.dumps({"request_id": str(request_id), "reason": reason.strip()})})
+            shipping = PostgreSQLShipmentWorkflow(self.session)
+            for item in items:
+                if item.status == "extracted":
+                    box_id = (return_boxes or {}).get(item.id, item.source_box_id)
+                    if box_id is None:
+                        raise GroupedRequestError("Укажите коробку для возврата карты")
+                    await shipping.add_card_to_box(box_id=box_id, card_id=item.card_id, actor_id=actor_id)
+                    await self.session.execute(text("""
+                        UPDATE archive_request_items SET returned_membership_id=(
+                            SELECT id FROM box_card_memberships WHERE card_id=:card AND removed_at IS NULL
+                        ) WHERE id=:item
+                    """), {"card": item.card_id, "item": item.id})
+                if item.status in ("pending","extracted"):
+                    await self.session.execute(text("""
+                        UPDATE archive_request_items SET status='cancelled',
+                            resolved_at=clock_timestamp(),resolved_by=:actor,updated_at=clock_timestamp()
+                        WHERE id=:item
+                    """), {**params, "item": item.id})
+            await self.session.execute(text("""
+                UPDATE archive_requests SET status='cancelled',updated_at=clock_timestamp()
+                WHERE id=:id
+            """), params)
+            await self.session.execute(text("""
+                UPDATE archive_request_items SET reservation_active=false,updated_at=clock_timestamp()
+                WHERE request_id=:id AND reservation_active
+            """), params)
+            await self._event(request_id, actor_id, "archive_request.cancelled",
+                              {"reason": reason.strip()} if parent.status != "draft" else {})

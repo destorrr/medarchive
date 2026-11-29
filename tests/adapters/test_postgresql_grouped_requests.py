@@ -318,3 +318,44 @@ async def test_grouped_not_found_without_reason(pg_session):
         SELECT count(*) FROM domain_events WHERE aggregate_id=:id
         AND event_type='archive_request.item_marked_not_found' AND payload->>'comment'='Тест'
     """), {"id": parent}) == 1
+
+
+@pytest.mark.asyncio
+async def test_grouped_cancel_returns_cards_and_cancels_draft(pg_session):
+    connection = await pg_session.connection()
+    await rehearse_grouped_request_constraints(connection)
+    branch, _, archive, _, _, archivist, requester, courier = await seed_locations(pg_session)
+    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                  date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                  current_location_id=archive.id, status="active") for _ in range(2)]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    ids = [card.id for card in cards]
+    actor_id, requester_id = archivist.id, requester.id
+    box = await PostgreSQLShipmentWorkflow(pg_session).create_box(
+        location_id=archive.id, actor_id=actor_id, card_ids=ids)
+    box_id = box.id
+    workflow = PostgreSQLGroupedRequests(pg_session)
+    draft = await workflow.create_draft(actor_id=requester_id, card_ids=ids)
+    await workflow.cancel(request_id=draft, actor_id=requester_id)
+    parent = await workflow.create_draft(actor_id=requester_id, card_ids=ids)
+    await workflow.submit(request_id=parent, actor_id=requester_id)
+    await workflow.start_processing(request_id=parent, actor_id=actor_id)
+    shipment = await workflow.create_fulfillment_draft(
+        request_id=parent, actor_id=actor_id, courier_id=courier.id)
+    with pytest.raises(GroupedRequestError):
+        await workflow.cancel(request_id=parent, actor_id=actor_id)
+    await workflow.cancel(request_id=parent, actor_id=actor_id, reason="Тест")
+    await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "cancelled"
+    assert await pg_session.scalar(text("SELECT status FROM shipments WHERE id=:id"),
+                                   {"id": shipment}) == "cancelled"
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM archive_request_items WHERE request_id=:id
+        AND status='cancelled' AND NOT reservation_active AND returned_membership_id IS NOT NULL
+    """), {"id": parent}) == 2
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM box_card_memberships m JOIN box_cycles bc ON bc.id=m.box_cycle_id
+        WHERE bc.box_id=:box AND m.removed_at IS NULL AND bc.ended_at IS NULL
+    """), {"box": box_id}) == 2
