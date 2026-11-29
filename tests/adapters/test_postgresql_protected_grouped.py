@@ -84,3 +84,43 @@ async def test_protected_grouped_processing(pg_session):
         assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.archive_request_items WHERE request_id=:id AND reservation_active)"),{"id":parent})
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+
+@pytest.mark.asyncio
+async def test_protected_grouped_fulfillment(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_fulfill(uuid,text,uuid,uuid,uuid,uuid[])') IS NOT NULL")):
+        pytest.skip("Target schema required")
+    branch, _, archive, _, _, archivist, requester, courier = await seed_locations(pg_session)
+    cards=[Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+                origin_branch_id=branch.id,current_location_id=archive.id,status="active") for _ in range(2)]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    ids=[c.id for c in cards]
+    uid,rid,courier_id=archivist.id,requester.id,courier.id
+    service=PostgreSQLGroupedRequests(pg_session)
+    parent=await service.create_draft(actor_id=rid,card_ids=ids)
+    await service.submit(request_id=parent,actor_id=rid)
+    await service.start_processing(request_id=parent,actor_id=uid)
+    tables="public.archive_requests,public.archive_request_items,public.shipments,public.shipment_cards,public.cards,public.grouped_fulfillment_courier_snapshot,public.domain_events"
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON "+tables+" TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        with pytest.raises(GroupedRequestError):
+            await service.create_fulfillment_draft(request_id=parent,actor_id=rid,courier_id=courier_id)
+        sid=await service.create_fulfillment_draft(request_id=parent,actor_id=uid,courier_id=courier_id)
+        await service.change_fulfillment_courier(shipment_id=sid,actor_id=uid,courier_id=courier_id)
+        await service.handover(shipment_id=sid,actor_id=uid)
+        items=list((await pg_session.scalars(text("SELECT request_item_id FROM public.shipment_cards WHERE shipment_id=:sid ORDER BY card_id"),{"sid":sid})).all())
+        assert len(items)==2
+        with pytest.raises(GroupedRequestError):
+            await service.confirm_item_receipt(shipment_id=sid,actor_id=uid,item_id=items[0])
+        await service.confirm_item_receipt(shipment_id=sid,actor_id=rid,item_id=items[0])
+        assert await pg_session.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),{"sid":sid})=="partially_received"
+        assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="processing"
+        await service.confirm_bulk_receipt(shipment_id=sid,actor_id=rid,item_ids=items[1:])
+        assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="completed"
+        assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.archive_request_items WHERE request_id=:id AND reservation_active)"),{"id":parent})
+        await pg_session.execute(text("RESET ROLE"))
+    await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))

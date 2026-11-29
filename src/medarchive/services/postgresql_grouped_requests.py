@@ -336,9 +336,33 @@ class PostgreSQLGroupedRequests:
                                "previous_status": item.status, "new_status": "extracted",
                                "membership_id": str(membership_id)})
 
+    async def _protected_fulfill(self, *, actor_id, action, request_id=None, shipment_id=None, courier_id=None, item_ids=None):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_grouped_fulfill(uuid,text,uuid,uuid,uuid,uuid[])') IS NOT NULL"
+        )):
+            return None
+        row = (await self.session.execute(text(
+            "SELECT * FROM public.medarchive_grouped_fulfill(:actor,:action,:request,:ship,:courier,CAST(:items AS uuid[]))"
+        ), {"actor": actor_id, "action": action, "request": request_id, "ship": shipment_id,
+            "courier": courier_id, "items": list(item_ids or [])})).one()
+        if row.result_code != "ok":
+            raise GroupedRequestError({
+                "scope": "Недостаточно прав",
+                "author": "Черновик доступен только его автору",
+                "processing": "Сначала завершите обработку всех позиций",
+                "empty": "Нет карт для передачи",
+                "courier": "Выберите активного курьера",
+                "selection": "Выбранная карта недоступна для получения",
+                "card": "Карта недоступна для операции",
+            }.get(row.result_code, "Отправление недоступно"))
+        return row.shipment_id
+
     async def create_fulfillment_draft(self, *, request_id: UUID, actor_id: UUID,
                                        courier_id: UUID) -> UUID:
         """Build the one immutable manifest from all extracted positions."""
+        protected = await self._protected_fulfill(actor_id=actor_id, action="create", request_id=request_id, courier_id=courier_id)
+        if protected is not None:
+            return protected
         async with self.session.begin_nested():
             await self._actor(actor_id, "archive")
             params = {"id": request_id, "actor": actor_id, "courier": courier_id}
@@ -432,6 +456,8 @@ class PostgreSQLGroupedRequests:
 
     async def change_fulfillment_courier(self, *, shipment_id: UUID,
                                          actor_id: UUID, courier_id: UUID):
+        if await self._protected_fulfill(actor_id=actor_id, action="courier", shipment_id=shipment_id, courier_id=courier_id) is not None:
+            return
         async with self.session.begin_nested():
             await self._fulfillment_draft(shipment_id, actor_id)
             name = await self.session.scalar(text("""
@@ -451,6 +477,8 @@ class PostgreSQLGroupedRequests:
             """), {"shipment": shipment_id, "name": name})
 
     async def handover(self, *, shipment_id: UUID, actor_id: UUID):
+        if await self._protected_fulfill(actor_id=actor_id, action="handover", shipment_id=shipment_id) is not None:
+            return
         async with self.session.begin_nested():
             shipment = await self._fulfillment_draft(shipment_id, actor_id)
             params = {"shipment": shipment_id, "id": shipment.request_id, "actor": actor_id}
@@ -518,6 +546,8 @@ class PostgreSQLGroupedRequests:
         """Receive only selected cards; close the parent after the final receipt."""
         if not item_ids or len(item_ids) != len(set(item_ids)):
             raise GroupedRequestError("Выберите карты без повторов")
+        if await self._protected_fulfill(actor_id=actor_id, action="receive", shipment_id=shipment_id, item_ids=item_ids) is not None:
+            return
         async with self.session.begin_nested():
             await self._actor(actor_id, "central_office")
             params = {"shipment": shipment_id, "actor": actor_id}
