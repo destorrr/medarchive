@@ -87,7 +87,31 @@ class PostgreSQLGroupedRequests:
             """), {**params, "card": card_id})
             await self._event(request_id, actor_id, "archive_request.item_added")
 
+    async def _protected_draft(self, *, actor_id, action, request_id=None, card_ids=None):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_grouped_draft(uuid,text,uuid,uuid[])') IS NOT NULL"
+        )):
+            return None
+        row = (await self.session.execute(text(
+            "SELECT * FROM public.medarchive_grouped_draft(:actor,:action,:request,CAST(:cards AS uuid[]))"
+        ), {"actor": actor_id, "action": action, "request": request_id,
+            "cards": list(card_ids or [])})).one()
+        if row.result_code != "ok":
+            raise GroupedRequestError({
+                "scope": "Недостаточно прав",
+                "draft": "Черновик недоступен",
+                "empty": "Выберите хотя бы одну карту",
+                "duplicate": "Карты не должны повторяться",
+                "card": "Карта недоступна в архиве",
+                "writeoff": "На карту есть незавершённый запрос на списание",
+                "reserved": "Карта уже зарезервирована",
+            }.get(row.result_code, "Операция недоступна"))
+        return row.request_id
+
     async def create_draft(self, *, actor_id: UUID, card_ids: list[UUID]) -> UUID:
+        protected = await self._protected_draft(actor_id=actor_id, action="create", card_ids=card_ids)
+        if protected is not None:
+            return protected
         async with self.session.begin_nested():
             await self._actor(actor_id)
             request_id = await self.session.scalar(text("""
@@ -99,11 +123,15 @@ class PostgreSQLGroupedRequests:
         return request_id
 
     async def edit_draft(self, *, request_id: UUID, actor_id: UUID, card_ids: list[UUID]):
+        if await self._protected_draft(actor_id=actor_id, action="edit", request_id=request_id, card_ids=card_ids) is not None:
+            return
         async with self.session.begin_nested():
             await self._draft(request_id, actor_id)
             await self._replace_items(request_id, actor_id, card_ids)
 
     async def submit(self, *, request_id: UUID, actor_id: UUID):
+        if await self._protected_draft(actor_id=actor_id, action="submit", request_id=request_id) is not None:
+            return
         async with self.session.begin_nested():
             await self._draft(request_id, actor_id)
             cards = list((await self.session.scalars(text("""
