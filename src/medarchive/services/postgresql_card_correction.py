@@ -20,17 +20,19 @@ class PostgreSQLCardCorrection:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def _authorized_card(self, actor_id: UUID, card_id: UUID):
-        actor = await self.session.scalar(select(User).where(
+    async def _authorized_card(self, actor_id: UUID, card_id: UUID, *, lock: bool = True):
+        actor_query = select(User).where(
             User.id == actor_id, User.is_active.is_(True),
             User.role.in_(self.ROLES),
-        ).with_for_update().execution_options(populate_existing=True))
+        )
+        actor = await self.session.scalar((actor_query.with_for_update() if lock else actor_query).execution_options(populate_existing=True))
         if actor is None:
             raise CardCorrectionError("Недостаточно прав")
-        grant = await self.session.scalar(select(UserPermission.user_id).where(
+        grant_query = select(UserPermission.user_id).where(
             UserPermission.user_id == actor.id,
             UserPermission.permission_code == "card_correct",
-        ).with_for_update())
+        )
+        grant = await self.session.scalar(grant_query.with_for_update() if lock else grant_query)
         if grant is None:
             raise CardCorrectionError("Нет полномочия на исправление данных карты")
         statement = select(Card).where(Card.id == card_id)
@@ -50,14 +52,14 @@ class PostgreSQLCardCorrection:
                 Card.current_location_id.in_(locations),
                 Card.current_shipment_id.in_(shipments),
             ))
-        card = await self.session.scalar(statement.with_for_update().execution_options(
+        card = await self.session.scalar((statement.with_for_update() if lock else statement).execution_options(
             populate_existing=True))
         if card is None:
             raise CardCorrectionError("Карта недоступна")
         return actor, card
 
     async def inspect(self, *, actor_id: UUID, card_id: UUID) -> Card:
-        _, card = await self._authorized_card(actor_id, card_id)
+        _, card = await self._authorized_card(actor_id, card_id, lock=False)
         return card
 
     async def correct(self, *, actor_id: UUID, card_id: UUID, full_name: str,

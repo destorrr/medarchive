@@ -123,7 +123,7 @@ async def password_change(
     if len(new_password) < 4 or len(new_password.encode("utf-8")) > 72:
         raise HTTPException(422, "Пароль должен содержать от 4 символов до 72 байт")
     await session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
-    locked = await session.get(User, user.id, with_for_update=True, populate_existing=True)
+    locked = await session.get(User, user.id, populate_existing=True)
     # Revalidate the presented session after obtaining the mutation lock.
     await get_pg_current_user(request, session)
     if not locked.password_change_required and not auth.verify_password(current_password, locked.password_hash):

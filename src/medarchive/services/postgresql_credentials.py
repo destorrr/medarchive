@@ -53,7 +53,7 @@ async def audit_auth(session, user_id, action):
 
 async def reauthenticate_admin(request, session, actor, admin_password):
     await session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
-    current = await session.get(User, actor.id, with_for_update=True, populate_existing=True)
+    current = await session.get(User, actor.id, populate_existing=True)
     await get_pg_current_user(request, session)
     if current is None or not current.is_active or current.role != "admin":
         raise HTTPException(403, "Требуется действующий администратор")
@@ -78,7 +78,7 @@ async def reset_password(request, session, actor, user_id, admin_password, comma
         raise HTTPException(409, "Нельзя сбрасывать собственный пароль")
     current = await reauthenticate_admin(request, session, actor, admin_password)
     auth = get_auth()
-    target = await session.get(User, user_id, with_for_update=True)
+    target = await session.get(User, user_id, populate_existing=True)
     if target is None:
         raise HTTPException(404, "Пользователь не найден")
     if not target.is_active:

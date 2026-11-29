@@ -72,6 +72,9 @@ async def test_protected_correction_without_direct_dml(pg_session):
     async with pg_session.begin_nested():
         await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
         assert not await pg_session.scalar(text("SELECT has_table_privilege(current_user,'public.cards','UPDATE')"))
+        assert (await PostgreSQLCardCorrection(pg_session).inspect(actor_id=uid, card_id=cid)).id == cid
+        with pytest.raises(CardCorrectionError):
+            await PostgreSQLCardCorrection(pg_session).inspect(actor_id=bid, card_id=cid)
         sql = text("SELECT public.medarchive_correct_card(:actor,:card,'After',CAST('1981-02-03' AS date),'Synthetic reason')")
         ledger = await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_correct_card_command(uuid,uuid,text,date,text,uuid,uuid)') IS NOT NULL"))
         key = uuid4()
