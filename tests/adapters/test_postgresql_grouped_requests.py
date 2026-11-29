@@ -7,6 +7,9 @@ from sqlalchemy import text
 
 from medarchive.adapters.postgresql.models import Card
 from medarchive.adapters.postgresql.target_grouped_cutover import rehearse_grouped_request_constraints
+from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
+from medarchive.services.postgresql_archive_workflow import PostgreSQLArchiveWorkflow
+from medarchive.adapters.postgresql.models import ArchiveShelf
 from medarchive.services.postgresql_grouped_requests import GroupedRequestError, PostgreSQLGroupedRequests
 from tests.adapters.test_postgresql_shipment_workflow import pg_session, seed_locations
 
@@ -42,3 +45,44 @@ async def test_grouped_draft_edit_and_submit(pg_session):
     """), {"id": parent}) == 1
     with pytest.raises(GroupedRequestError):
         await workflow.edit_draft(request_id=parent, actor_id=requester.id, card_ids=ids[:1])
+
+
+@pytest.mark.asyncio
+async def test_grouped_start_processing_extracts_all_cards(pg_session):
+    connection = await pg_session.connection()
+    await rehearse_grouped_request_constraints(connection)
+    branch, _, archive, _, _, archivist, requester, _ = await seed_locations(pg_session)
+    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient",
+                  date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
+                  current_location_id=archive.id, status="active") for _ in range(2)]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    ids = [card.id for card in cards]
+    actor_id, requester_id = archivist.id, requester.id
+    box = await PostgreSQLShipmentWorkflow(pg_session).create_box(
+        location_id=archive.id, actor_id=actor_id, card_ids=ids)
+    shelf = ArchiveShelf(section_name="P09", shelf_name=uuid4().hex, is_active=True)
+    pg_session.add(shelf)
+    await pg_session.flush()
+    await PostgreSQLArchiveWorkflow(pg_session).place_box(
+        box_id=box.id, shelf_id=shelf.id, actor_id=actor_id)
+    box_id = box.id
+    workflow = PostgreSQLGroupedRequests(pg_session)
+    parent = await workflow.create_draft(actor_id=requester_id, card_ids=ids)
+    await workflow.submit(request_id=parent, actor_id=requester_id)
+    with pytest.raises(GroupedRequestError):
+        await workflow.start_processing(request_id=parent, actor_id=requester_id)
+    await workflow.start_processing(request_id=parent, actor_id=actor_id)
+    await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "processing"
+    assert await pg_session.scalar(text("""
+        SELECT count(*) FROM archive_request_items WHERE request_id=:id
+        AND status='extracted' AND reservation_active AND source_membership_id IS NOT NULL
+    """), {"id": parent}) == 2
+    assert not await pg_session.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM box_cycles WHERE box_id=:box AND ended_at IS NULL)
+        OR EXISTS (SELECT 1 FROM box_placements WHERE box_id=:box AND removed_at IS NULL)
+    """), {"box": box_id})
+    assert not await pg_session.scalar(text("SELECT EXISTS (SELECT 1 FROM shipments WHERE request_id=:id)"),
+                                       {"id": parent})
