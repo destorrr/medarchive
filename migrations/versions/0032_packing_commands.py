@@ -29,7 +29,7 @@ def upgrade():
     BEGIN
         SELECT * INTO a FROM public.users WHERE id=p_actor FOR UPDATE;
         IF NOT FOUND OR NOT a.is_active THEN RETURN QUERY SELECT 'actor'::text,NULL::uuid; RETURN; END IF;
-        IF p_action NOT IN ('create','add','remove') OR p_cards IS NULL
+        IF p_action IS NULL OR p_action NOT IN ('create','add','remove') OR p_cards IS NULL
           OR (p_action<>'create' AND cardinality(p_cards)<>1)
           OR cardinality(p_cards)<>(SELECT count(DISTINCT x) FROM unnest(p_cards) x)
           THEN RETURN QUERY SELECT 'selection'::text,NULL::uuid; RETURN; END IF;

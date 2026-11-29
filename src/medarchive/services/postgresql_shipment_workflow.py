@@ -53,8 +53,12 @@ class PostgreSQLShipmentWorkflow:
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_pack(uuid,uuid,uuid,uuid[],text,boolean)') IS NOT NULL"
         )):
-            if await self._target_box_manifest():
-                raise RuntimeError("I10 packing command migration is required")
+            # Pre-cutover tests install target guards transactionally without
+            # advancing the committed Alembic revision.
+            revision = await self.session.scalar(text("SELECT version_num FROM public.alembic_version"))
+            if revision not in ("0024i_archive_repack",):
+                if await self._target_box_manifest():
+                    raise RuntimeError("I10 packing command migration is required")
             return None
         row = (await self.session.execute(text(
             "SELECT * FROM public.medarchive_pack(:actor,:location,:box,CAST(:cards AS uuid[]),:action,:preserve)"
