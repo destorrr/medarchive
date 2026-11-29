@@ -607,7 +607,7 @@ async def central_return_external(
         await session.rollback()
         await session.refresh(user)
         return await central_custody_page(request, error=str(exc), user=user, session=session)
-    return RedirectResponse("/central/custody?message=Карта+возвращена+на+баланс+ЦО", status_code=303)
+    return RedirectResponse("/central/custody?message=Карта+возвращена+из+внешнего+хранения", status_code=303)
 
 @router.post("/central/receive/resolve")
 async def central_receive_resolve(

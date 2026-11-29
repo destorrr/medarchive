@@ -209,7 +209,7 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             assert external_page.status_code == 200
             assert card.card_number in external_page.text
             assert "Test External Organization" in external_page.text
-            assert "Вернуть на баланс ЦО" in external_page.text
+            assert "Подтвердить возврат" in external_page.text
             assert "Отметить передачу" not in external_page.text
 
             # External custody remains on the CO balance but must be excluded
@@ -345,7 +345,7 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             assert returned_page.status_code == 200
             assert card.card_number in returned_page.text
             assert "Отметить передачу" in returned_page.text
-            assert "Вернуть на баланс ЦО" not in returned_page.text
+            assert "Подтвердить возврат" not in returned_page.text
             assert "Test External Organization" not in returned_page.text
 
         # After the physical return, the card becomes eligible for normal

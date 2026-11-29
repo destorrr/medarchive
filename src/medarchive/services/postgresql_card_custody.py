@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from medarchive.services.postgresql_reservations import has_grouped_reservation
 
@@ -14,8 +14,6 @@ from medarchive.adapters.postgresql.models import (
     Card,
     DomainEvent,
     Location,
-    Shipment,
-    ShipmentCard,
     User,
 )
 
@@ -105,7 +103,7 @@ class PostgreSQLCardCustodyWorkflow:
         return card
 
     async def _central_office_actor(self, actor_id: uuid.UUID) -> User:
-        actor = await self.session.get(User, actor_id)
+        actor = await self.session.scalar(select(User).where(User.id == actor_id).with_for_update())
         if actor is None or not actor.is_active or actor.role != "central_office":
             raise CardCustodyWorkflowError("Операция доступна только сотруднику центрального офиса")
         return actor
@@ -126,8 +124,13 @@ class PostgreSQLCardCustodyWorkflow:
         if await has_grouped_reservation(self.session, card.id):
             raise CardCustodyWorkflowError("На карту есть незавершённая заявка")
         location = await self.session.get(Location, card.current_location_id)
-        if location is None or location.kind != "central_office":
+        if location is None or location.kind != "central_office" or not location.is_active:
             raise CardCustodyWorkflowError("Операция доступна только для карт на балансе ЦО")
+        if not allow_external and await self.session.scalar(text("""
+            SELECT EXISTS (SELECT 1 FROM card_writeoff_requests
+                WHERE card_id=:card AND status IN ('submitted','processing'))
+        """), {"card": card.id}):
+            raise CardCustodyWorkflowError("На карту есть незавершённый запрос на списание")
         if not allow_external and card.custody_status != "available":
             raise CardCustodyWorkflowError("Карта уже передана во внешнюю организацию")
         if await self.session.scalar(
@@ -139,15 +142,13 @@ class PostgreSQLCardCustodyWorkflow:
             .limit(1)
         ) is not None:
             raise CardCustodyWorkflowError("Сначала извлеките карту из коробки")
-        if await self.session.scalar(
-            select(ShipmentCard.card_id)
-            .join(Shipment, Shipment.id == ShipmentCard.shipment_id)
-            .where(
-                ShipmentCard.card_id == card.id,
-                Shipment.status.in_(("draft", "in_transit")),
+        if await self.session.scalar(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
+                WHERE sc.card_id=:card AND s.status IN ('draft','in_transit','partially_received')
+                  AND sc.received_at IS NULL
             )
-            .limit(1)
-        ) is not None:
+        """), {"card": card.id}):
             raise CardCustodyWorkflowError("Карта включена в активное отправление")
 
     async def _event(
