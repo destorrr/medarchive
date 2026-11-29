@@ -703,6 +703,8 @@ async def archive_requests_page(
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        return RedirectResponse("/requests/archive/grouped", status_code=303)
     rows = (
         await session.execute(
             select(ArchiveRequest, Card, User)
@@ -1073,3 +1075,99 @@ async def grouped_central_action(
         return RedirectResponse("/requests/grouped?error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
     return RedirectResponse("/requests/grouped?message=" + quote("Изменения сохранены.", safe=""), status_code=303)
+
+
+@router.get("/requests/archive/grouped")
+async def grouped_archive_page(
+    request: Request, error: str | None = None, message: str | None = None,
+    user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
+):
+    if not await _grouped_enabled(session):
+        raise HTTPException(404)
+    parents = (await session.execute(text("""
+        SELECT r.id,r.status,r.created_at,u.full_name AS requester,
+               s.id AS shipment_id,s.status AS shipment_status,s.issued_by,
+               s.shipment_number,cs.courier_name
+        FROM archive_requests r JOIN users u ON u.id=r.requested_by
+        LEFT JOIN shipments s ON s.request_id=r.id
+        LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
+        WHERE r.status IN ('submitted','processing','completed','cancelled')
+        ORDER BY r.created_at DESC,r.id
+    """))).mappings().all()
+    entries = []
+    for parent in parents:
+        items = (await session.execute(text("""
+            SELECT i.id,i.status,c.card_number,c.full_name,b.box_number,b.id AS box_id,
+                   sh.section_name,sh.shelf_name
+            FROM archive_request_items i JOIN cards c ON c.id=i.card_id
+            LEFT JOIN box_card_memberships m ON m.card_id=c.id AND m.removed_at IS NULL
+            LEFT JOIN box_cycles bc ON bc.id=m.box_cycle_id AND bc.ended_at IS NULL
+            LEFT JOIN boxes b ON b.id=bc.box_id
+            LEFT JOIN box_placements bp ON bp.box_id=b.id AND bp.removed_at IS NULL
+            LEFT JOIN archive_shelves sh ON sh.id=bp.shelf_id
+            WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
+            ORDER BY c.full_name,c.card_number
+        """), {"id": parent["id"]})).mappings().all()
+        entries.append({"parent": parent, "items": items})
+    couriers = (await session.execute(text("""
+        SELECT id,full_name FROM couriers WHERE is_active ORDER BY full_name
+    """))).mappings().all()
+    boxes = (await session.execute(text("""
+        SELECT b.id,b.box_number FROM boxes b JOIN locations l ON l.id=b.current_location_id
+        WHERE l.kind='archive' AND l.is_active AND b.status='active'
+        AND b.current_shipment_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id
+            WHERE sb.box_id=b.id AND s.status IN ('draft','in_transit','partially_received'))
+        ORDER BY b.box_number
+    """))).mappings().all()
+    return await _render_page(request, user, session, "postgresql_grouped_archive.html",
+        entries=entries, couriers=couriers, boxes=boxes, actor_id=user.id,
+        error=error, success=message)
+
+
+@router.post("/requests/archive/grouped/{action}")
+async def grouped_archive_action(
+    request: Request, action: str,
+    request_id: uuid.UUID = Form(...),
+    item_id: uuid.UUID | None = Form(None),
+    shipment_id: uuid.UUID | None = Form(None),
+    box_id: uuid.UUID | None = Form(None),
+    courier_id: uuid.UUID | None = Form(None),
+    comment: str = Form(""), reason: str = Form(""),
+    user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
+):
+    if not await _grouped_enabled(session):
+        raise HTTPException(404)
+    workflow = PostgreSQLGroupedRequests(session)
+    args = {"request_id": request_id, "actor_id": user.id}
+    try:
+        if action == "start":
+            await workflow.start_processing(**args)
+        elif action == "not-found" and item_id:
+            await workflow.mark_not_found(**args, item_id=item_id, comment=comment)
+        elif action == "remove" and item_id and box_id:
+            await workflow.remove_item(**args, item_id=item_id, target_box_id=box_id, comment=comment)
+        elif action == "restore" and item_id and box_id:
+            await workflow.restore_item(**args, item_id=item_id, source_box_id=box_id)
+        elif action == "draft" and courier_id:
+            await workflow.create_fulfillment_draft(**args, courier_id=courier_id)
+        elif action == "courier" and shipment_id and courier_id:
+            await workflow.change_fulfillment_courier(shipment_id=shipment_id, actor_id=user.id,
+                                                      courier_id=courier_id)
+        elif action == "handover" and shipment_id:
+            await workflow.handover(shipment_id=shipment_id, actor_id=user.id)
+        elif action == "cancel":
+            form = await request.form()
+            return_boxes = {
+                uuid.UUID(key.removeprefix("return_box_")): uuid.UUID(str(value))
+                for key, value in form.items() if key.startswith("return_box_") and value
+            }
+            await workflow.cancel(**args, reason=reason, return_boxes=return_boxes)
+        else:
+            raise HTTPException(400, "Недостаточно данных для операции")
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        return RedirectResponse("/requests/archive/grouped?error=" + quote(
+            str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
+    return RedirectResponse("/requests/archive/grouped?message=" + quote("Изменения сохранены.", safe=""), status_code=303)
