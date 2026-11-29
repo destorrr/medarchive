@@ -653,6 +653,27 @@ class PostgreSQLGroupedRequests:
     async def cancel(self, *, request_id: UUID, actor_id: UUID, reason: str = "",
                      return_boxes: dict[UUID, UUID] | None = None):
         """Cancel the whole request before handover, returning extracted cards."""
+        if await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_grouped_cancel(uuid,uuid,text,jsonb)') IS NOT NULL"
+        )):
+            try:
+                async with self.session.begin_nested():
+                    code = await self.session.scalar(text(
+                        "SELECT public.medarchive_grouped_cancel(:actor,:request,:reason,CAST(:boxes AS jsonb))"
+                    ), {"actor": actor_id, "request": request_id, "reason": reason,
+                        "boxes": json.dumps({str(k): str(v) for k,v in (return_boxes or {}).items()})})
+            except DBAPIError as exc:
+                if getattr(exc.orig, "sqlstate", None) == "P0001":
+                    raise GroupedRequestError("Карта недоступна для возврата") from exc
+                raise
+            if code != "ok":
+                raise GroupedRequestError({
+                    "author": "Отменить черновик может только автор",
+                    "reason": "Отмена доступна архиву с указанием причины",
+                    "handover": "После передачи отмена невозможна",
+                    "box": "Укажите коробку для возврата карты",
+                }.get(code, "Заявка недоступна для отмены"))
+            return
         async with self.session.begin_nested():
             params = {"id": request_id, "actor": actor_id}
             role = await self.session.scalar(text("""
