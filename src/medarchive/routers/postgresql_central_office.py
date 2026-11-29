@@ -673,12 +673,13 @@ async def grouped_receive_page(
         incoming.append({"shipment": shipment, "cards": cards,
                          "received_count": sum(c["received_at"] is not None for c in cards)})
     return await _render(request, user, session, "postgresql_grouped_receive.html",
-                         incoming=incoming, error=error, success=message)
+                         incoming=incoming, error=error, success=message, command_key=uuid.uuid4)
 
 
 @router.post("/central/receive/grouped/confirm")
 async def grouped_receive_confirm(
     shipment_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     item_ids: list[uuid.UUID] = Form(default=[]),
     user: User = Depends(central_only), session: AsyncSession = Depends(get_pg_session),
 ):
@@ -686,7 +687,7 @@ async def grouped_receive_confirm(
         raise HTTPException(404)
     try:
         await PostgreSQLGroupedRequests(session).confirm_bulk_receipt(
-            shipment_id=shipment_id, actor_id=user.id, item_ids=item_ids)
+            shipment_id=shipment_id, actor_id=user.id, item_ids=item_ids, command_id=command_id)
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()

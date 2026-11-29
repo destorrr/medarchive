@@ -624,3 +624,5 @@ I10 B10-1: 2d99cb9 both CI successful (Foundation 46267254590, Dedicated 4626725
 I10 B10-1: f302dd3 both CI successful (Foundation 46267588502, Dedicated 46267588577). Correct central template command_key context; migration 0051 connects P09 archive processing/start/remove/restore/not_found to ledger, stable form keys and revocation of prior runtime SQL entrypoint. Replay regression added; CI pending. Fulfillment, cancellation, remaining command families, event metadata and final ACL remain open.
 
 I10 B10-1 CI correction: b4431a7 both workflows failed during target migration 0051 (Foundation 46268053064, Dedicated 46268053438). Missing uuid in REVOKE EXECUTE signature; align with existing 0037 function signature. No business logic changes. Repeat CI pending; P09 fulfillment/cancellation ledger and final ACL remain open.
+
+I10 B10-1: 41a361b both CI successful (Foundation 46268301042, Dedicated 46268301079). Migration 0052 connects remaining P09 fulfillment and cancellation operations to ledger and stable form keys; revoke previous runtime entrypoints. CI pending; other command families and final ACL remain open.

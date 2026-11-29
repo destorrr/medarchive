@@ -359,16 +359,26 @@ class PostgreSQLGroupedRequests:
                                "previous_status": item.status, "new_status": "extracted",
                                "membership_id": str(membership_id)})
 
-    async def _protected_fulfill(self, *, actor_id, action, request_id=None, shipment_id=None, courier_id=None, item_ids=None):
+    async def _protected_fulfill(self, *, actor_id, action, request_id=None, shipment_id=None, courier_id=None, item_ids=None, command_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_grouped_fulfill(uuid,text,uuid,uuid,uuid,uuid[])') IS NOT NULL"
         )):
             return None
-        row = (await self.session.execute(text(
-            "SELECT * FROM public.medarchive_grouped_fulfill(:actor,:action,:request,:ship,:courier,CAST(:items AS uuid[]))"
-        ), {"actor": actor_id, "action": action, "request": request_id, "ship": shipment_id,
-            "courier": courier_id, "items": list(item_ids or [])})).one()
-        if row.result_code != "ok":
+        params = {"actor": actor_id, "action": action, "request": request_id, "ship": shipment_id,
+                  "courier": courier_id, "items": list(item_ids or [])}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_fulfill_command(uuid,text,uuid,uuid,uuid,uuid[],uuid,uuid)') IS NOT NULL")):
+            key = command_id or uuid4()
+            result = await self.session.scalar(text(
+                "SELECT public.medarchive_grouped_fulfill_command(:actor,:action,:request,:ship,:courier,CAST(:items AS uuid[]),:key,:key)"
+            ), {**params, "key": key})
+            code = "ok" if result["result_code"] == "success" else result["result_code"]
+            sid = UUID(result["result_payload"]["shipment_id"]) if code == "ok" else None
+        else:
+            row = (await self.session.execute(text(
+                "SELECT * FROM public.medarchive_grouped_fulfill(:actor,:action,:request,:ship,:courier,CAST(:items AS uuid[]))"
+            ), params)).one()
+            code, sid = row.result_code, row.shipment_id
+        if code != "ok":
             raise GroupedRequestError({
                 "scope": "Недостаточно прав",
                 "author": "Черновик доступен только его автору",
@@ -377,13 +387,13 @@ class PostgreSQLGroupedRequests:
                 "courier": "Выберите активного курьера",
                 "selection": "Выбранная карта недоступна для получения",
                 "card": "Карта недоступна для операции",
-            }.get(row.result_code, "Отправление недоступно"))
-        return row.shipment_id
+            }.get(code, "Отправление недоступно"))
+        return sid
 
     async def create_fulfillment_draft(self, *, request_id: UUID, actor_id: UUID,
-                                       courier_id: UUID) -> UUID:
+                                       courier_id: UUID, command_id: UUID | None = None) -> UUID:
         """Build the one immutable manifest from all extracted positions."""
-        protected = await self._protected_fulfill(actor_id=actor_id, action="create", request_id=request_id, courier_id=courier_id)
+        protected = await self._protected_fulfill(actor_id=actor_id, action="create", request_id=request_id, courier_id=courier_id, command_id=command_id)
         if protected is not None:
             return protected
         async with self.session.begin_nested():
@@ -478,8 +488,8 @@ class PostgreSQLGroupedRequests:
         return shipment
 
     async def change_fulfillment_courier(self, *, shipment_id: UUID,
-                                         actor_id: UUID, courier_id: UUID):
-        if await self._protected_fulfill(actor_id=actor_id, action="courier", shipment_id=shipment_id, courier_id=courier_id) is not None:
+                                         actor_id: UUID, courier_id: UUID, command_id: UUID | None = None):
+        if await self._protected_fulfill(actor_id=actor_id, action="courier", shipment_id=shipment_id, courier_id=courier_id, command_id=command_id) is not None:
             return
         async with self.session.begin_nested():
             await self._fulfillment_draft(shipment_id, actor_id)
@@ -499,8 +509,8 @@ class PostgreSQLGroupedRequests:
                 ON CONFLICT (shipment_id) DO UPDATE SET courier_name=EXCLUDED.courier_name
             """), {"shipment": shipment_id, "name": name})
 
-    async def handover(self, *, shipment_id: UUID, actor_id: UUID):
-        if await self._protected_fulfill(actor_id=actor_id, action="handover", shipment_id=shipment_id) is not None:
+    async def handover(self, *, shipment_id: UUID, actor_id: UUID, command_id: UUID | None = None):
+        if await self._protected_fulfill(actor_id=actor_id, action="handover", shipment_id=shipment_id, command_id=command_id) is not None:
             return
         async with self.session.begin_nested():
             shipment = await self._fulfillment_draft(shipment_id, actor_id)
@@ -560,16 +570,16 @@ class PostgreSQLGroupedRequests:
                 "card_ids": [str(i.card_id) for i in extracted],
             })})
 
-    async def confirm_item_receipt(self, *, shipment_id: UUID, actor_id: UUID, item_id: UUID):
+    async def confirm_item_receipt(self, *, shipment_id: UUID, actor_id: UUID, item_id: UUID, command_id: UUID | None = None):
         await self.confirm_bulk_receipt(shipment_id=shipment_id, actor_id=actor_id,
-                                        item_ids=[item_id])
+                                        item_ids=[item_id], command_id=command_id)
 
     async def confirm_bulk_receipt(self, *, shipment_id: UUID, actor_id: UUID,
-                                   item_ids: list[UUID]):
+                                   item_ids: list[UUID], command_id: UUID | None = None):
         """Receive only selected cards; close the parent after the final receipt."""
         if not item_ids or len(item_ids) != len(set(item_ids)):
             raise GroupedRequestError("Выберите карты без повторов")
-        if await self._protected_fulfill(actor_id=actor_id, action="receive", shipment_id=shipment_id, item_ids=item_ids) is not None:
+        if await self._protected_fulfill(actor_id=actor_id, action="receive", shipment_id=shipment_id, item_ids=item_ids, command_id=command_id) is not None:
             return
         async with self.session.begin_nested():
             await self._actor(actor_id, "central_office")
@@ -674,17 +684,25 @@ class PostgreSQLGroupedRequests:
             await self._finish_if_no_extracted(request_id, actor_id)
 
     async def cancel(self, *, request_id: UUID, actor_id: UUID, reason: str = "",
-                     return_boxes: dict[UUID, UUID] | None = None):
+                     return_boxes: dict[UUID, UUID] | None = None, command_id: UUID | None = None):
         """Cancel the whole request before handover, returning extracted cards."""
         if await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_grouped_cancel(uuid,uuid,text,jsonb)') IS NOT NULL"
         )):
             try:
                 async with self.session.begin_nested():
-                    code = await self.session.scalar(text(
-                        "SELECT public.medarchive_grouped_cancel(:actor,:request,:reason,CAST(:boxes AS jsonb))"
-                    ), {"actor": actor_id, "request": request_id, "reason": reason,
-                        "boxes": json.dumps({str(k): str(v) for k,v in (return_boxes or {}).items()})})
+                    params = {"actor": actor_id, "request": request_id, "reason": reason,
+                              "boxes": json.dumps({str(k): str(v) for k,v in (return_boxes or {}).items()})}
+                    if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_cancel_command(uuid,uuid,text,jsonb,uuid,uuid)') IS NOT NULL")):
+                        key = command_id or uuid4()
+                        result = await self.session.scalar(text(
+                            "SELECT public.medarchive_grouped_cancel_command(:actor,:request,:reason,CAST(:boxes AS jsonb),:key,:key)"
+                        ), {**params, "key": key})
+                        code = "ok" if result["result_code"] == "success" else result["result_code"]
+                    else:
+                        code = await self.session.scalar(text(
+                            "SELECT public.medarchive_grouped_cancel(:actor,:request,:reason,CAST(:boxes AS jsonb))"
+                        ), params)
             except DBAPIError as exc:
                 if getattr(exc.orig, "sqlstate", None) == "P0001":
                     raise GroupedRequestError("Карта недоступна для возврата") from exc

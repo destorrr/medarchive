@@ -10,6 +10,7 @@
 <h2>Отправление № {{ entry.shipment.shipment_number }}</h2>
 <p>Курьер: {{ entry.shipment.courier_name or '—' }} · Получено {{ entry.received_count }} из {{ entry.cards|length }}</p>
 <form method="post" action="/central/receive/grouped/confirm">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
 <input type="hidden" name="shipment_id" value="{{ entry.shipment.id }}">
 <div class="table-wrap"><table class="data">
 <thead><tr><th>Выбор</th><th>Номер карты</th><th>ФИО</th><th>Получение</th></tr></thead>

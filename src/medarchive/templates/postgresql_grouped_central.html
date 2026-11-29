@@ -46,6 +46,7 @@
         <button class="btn btn-primary">Отправить в архив</button>
     </form>
     <form method="post" action="/requests/grouped/cancel">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
         <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
         <button class="btn btn-secondary">Отменить черновик</button>
     </form>

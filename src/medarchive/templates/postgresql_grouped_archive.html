@@ -35,17 +35,21 @@
 {% endfor %}
 </tbody></table></div>
 {% if parent.status == 'processing' and not parent.shipment_id %}
-<form method="post" action="/requests/archive/grouped/draft">{{ hidden(parent) }}{{ courier_select() }}<button class="btn btn-primary">Сформировать полное отправление</button></form>
+<form method="post" action="/requests/archive/grouped/draft">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}{{ courier_select() }}<button class="btn btn-primary">Сформировать полное отправление</button></form>
 {% endif %}
 {% if parent.shipment_id %}
 <p>Отправление № {{ parent.shipment_number }} · {{ states.get(parent.shipment_status,parent.shipment_status) }} · {{ parent.courier_name or '—' }}</p>
 {% if parent.shipment_status == 'draft' and parent.issued_by == actor_id %}
-<form method="post" action="/requests/archive/grouped/courier">{{ hidden(parent) }}{{ courier_select() }}<button class="btn btn-secondary">Изменить курьера</button></form>
-<form method="post" action="/requests/archive/grouped/handover">{{ hidden(parent) }}<button class="btn btn-primary">Передать всё отправление курьеру</button></form>
+<form method="post" action="/requests/archive/grouped/courier">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}{{ courier_select() }}<button class="btn btn-secondary">Изменить курьера</button></form>
+<form method="post" action="/requests/archive/grouped/handover">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Передать всё отправление курьеру</button></form>
 {% endif %}
 {% endif %}
 {% if parent.status in ['submitted','processing'] and (not parent.shipment_id or parent.shipment_status == 'draft') %}
-<form method="post" action="/requests/archive/grouped/cancel">{{ hidden(parent) }}
+<form method="post" action="/requests/archive/grouped/cancel">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}
 {% for item in entry.items if item.status == 'extracted' %}
 <p><label>Возврат {{ item.card_number }} (по умолчанию исходная коробка) {{ box_select('return_box_' ~ item.id,false) }}</label></p>
 {% endfor %}

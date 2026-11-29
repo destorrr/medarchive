@@ -1111,7 +1111,7 @@ async def grouped_central_action(
         elif action == "submit" and request_id:
             await workflow.submit(request_id=request_id, actor_id=user.id, command_id=command_id)
         elif action == "cancel" and request_id:
-            await workflow.cancel(request_id=request_id, actor_id=user.id)
+            await workflow.cancel(request_id=request_id, actor_id=user.id, command_id=command_id)
         else:
             raise HTTPException(404)
         await session.commit()
@@ -1196,19 +1196,19 @@ async def grouped_archive_action(
         elif action == "restore" and item_id and box_id:
             await workflow.restore_item(**args, item_id=item_id, source_box_id=box_id, command_id=command_id)
         elif action == "draft" and courier_id:
-            await workflow.create_fulfillment_draft(**args, courier_id=courier_id)
+            await workflow.create_fulfillment_draft(**args, courier_id=courier_id, command_id=command_id)
         elif action == "courier" and shipment_id and courier_id:
             await workflow.change_fulfillment_courier(shipment_id=shipment_id, actor_id=user.id,
-                                                      courier_id=courier_id)
+                                                      courier_id=courier_id, command_id=command_id)
         elif action == "handover" and shipment_id:
-            await workflow.handover(shipment_id=shipment_id, actor_id=user.id)
+            await workflow.handover(shipment_id=shipment_id, actor_id=user.id, command_id=command_id)
         elif action == "cancel":
             form = await request.form()
             return_boxes = {
                 uuid.UUID(key.removeprefix("return_box_")): uuid.UUID(str(value))
                 for key, value in form.items() if key.startswith("return_box_") and value
             }
-            await workflow.cancel(**args, reason=reason, return_boxes=return_boxes)
+            await workflow.cancel(**args, reason=reason, return_boxes=return_boxes, command_id=command_id)
         else:
             raise HTTPException(400, "Недостаточно данных для операции")
         await session.commit()
