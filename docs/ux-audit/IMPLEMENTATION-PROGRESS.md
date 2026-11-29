@@ -574,3 +574,5 @@ I10 CI correction: 6f83a02 Dedicated 46242167252 success; Foundation 46242167246
 I10 ordinary shipment draft lifecycle: 0427c25 both CI green (46242510190/46242510163). Migration 0033 protects draft create, manifest add/edit and cancel, validates author/scope/routes/courier/box contents and preserves events. Restricted runtime test added; both CI head assertions updated. Handover/receipt, P09 and final ACL remain open. CI pending.
 
 I10 ordinary shipment transport: e3c5ad7 both CI green (46242849539/46242849533). Migration 0034 adds protected handover, individual and bulk box receipt and conditional closure, preserving box-only manifest and events. Service integration and restricted runtime transport regression added; both CI head assertions updated. CI pending. Discrepancy operations, P09, remaining writers, ledger and final ACL remain open.
+
+I10 CI correction: b9cc005 Dedicated 46243535522 success; Foundation 46243535501 failed in target transport test (18 passed, 1 failed), PL/pgSQL variable boxes conflicted with relation name. Rename local array to selected_box_ids; no business logic or test changes. Repeat CI pending.

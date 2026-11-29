@@ -25,7 +25,7 @@ def upgrade():
         cid uuid;
         ids uuid[];
         all_cards uuid[] := ARRAY[]::uuid[];
-        boxes uuid[];
+        selected_box_ids uuid[];
         ts timestamptz := clock_timestamp();
     BEGIN
         IF p_action IS NULL OR p_action NOT IN ('handover','receive_box','receive')
@@ -61,11 +61,11 @@ def upgrade():
             SELECT 1 FROM public.shipment_boxes WHERE shipment_id=sh.id AND box_id=p_box AND received_at IS NOT NULL)
             THEN RETURN 'ok'; END IF;
         IF p_action<>'handover' AND sh.status<>'in_transit' THEN RETURN 'shipment'; END IF;
-        SELECT array_agg(sb.box_id ORDER BY sb.box_id) INTO boxes FROM public.shipment_boxes sb
+        SELECT array_agg(sb.box_id ORDER BY sb.box_id) INTO selected_box_ids FROM public.shipment_boxes sb
             WHERE sb.shipment_id=sh.id AND (p_action<>'receive_box' OR sb.box_id=p_box)
             AND (p_action='handover' OR sb.received_at IS NULL);
         -- Validate the entire selected cargo before making any changes.
-        FOREACH bid IN ARRAY coalesce(boxes,ARRAY[]::uuid[]) LOOP
+        FOREACH bid IN ARRAY coalesce(selected_box_ids,ARRAY[]::uuid[]) LOOP
             SELECT * INTO b FROM public.boxes WHERE id=bid FOR UPDATE;
             IF NOT FOUND THEN RETURN 'box'; END IF;
             IF p_action='handover' THEN
@@ -102,15 +102,15 @@ def upgrade():
             all_cards:=all_cards||ids;
         END LOOP;
         IF p_action='handover' THEN
-            UPDATE public.boxes SET current_location_id=NULL,current_shipment_id=sh.id,updated_at=ts WHERE id=ANY(boxes);
+            UPDATE public.boxes SET current_location_id=NULL,current_shipment_id=sh.id,updated_at=ts WHERE id=ANY(selected_box_ids);
             UPDATE public.cards SET current_location_id=NULL,current_shipment_id=sh.id,updated_at=ts WHERE id=ANY(all_cards);
             UPDATE public.shipments SET status='in_transit',handed_over_at=ts WHERE id=sh.id;
             INSERT INTO public.domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,payload)
                 VALUES('shipment.handed_over','shipment',sh.id,a.id,jsonb_build_object(
-                    'courier_full_name',courier.full_name,'courier_id',courier.id,'boxes',boxes,
+                    'courier_full_name',courier.full_name,'courier_id',courier.id,'boxes',selected_box_ids,
                     'boxed_cards',all_cards,'standalone_cards','[]'::jsonb));
         END IF;
-        FOREACH bid IN ARRAY coalesce(boxes,ARRAY[]::uuid[]) LOOP
+        FOREACH bid IN ARRAY coalesce(selected_box_ids,ARRAY[]::uuid[]) LOOP
             SELECT array_agg(m.card_id ORDER BY m.card_id) INTO ids FROM public.box_card_memberships m
                 JOIN public.box_cycles bc ON bc.id=m.box_cycle_id WHERE bc.box_id=bid AND bc.ended_at IS NULL AND m.removed_at IS NULL;
             IF p_action='handover' THEN
