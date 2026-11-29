@@ -67,14 +67,17 @@ class PostgreSQLCardWriteoffRequests:
                 "reserved": "На карту есть незавершённая заявка",
                 "conflict": "Карта участвует в другой операции или размещена",
                 "original": "Не найден исходный факт списания",
+                "retry_confirmation": "Подтвердите устранение причины предыдущего отказа",
             }.get(row.result_code, "Операция недоступна"))
         return row.request_id
 
     async def submit(self, *, actor_id: UUID, card_id: UUID,
-                     reason_code: str, comment: str | None = None) -> UUID:
+                     reason_code: str, comment: str | None = None,
+                     rejection_resolved: bool = False) -> UUID:
         if reason_code not in self.REASONS:
             raise CardWriteoffError("Укажите причину списания")
-        protected = await self._protected(actor_id=actor_id, action="submit", card_id=card_id, reason=reason_code, comment=comment)
+        protected = await self._protected(actor_id=actor_id, action="submit", card_id=card_id, reason=reason_code, comment=comment,
+                                          role="rejection_resolved" if rejection_resolved else None)
         if protected is not None:
             return protected
         async with self.session.begin_nested():

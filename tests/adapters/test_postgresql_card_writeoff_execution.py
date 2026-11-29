@@ -33,7 +33,10 @@ async def test_writeoff_execution_requires_grant_and_preserves_card(pg_session):
     first = await workflow.submit(actor_id=co_id, card_id=card_id, reason_code="lost")
     await workflow.start_processing(request_id=first, actor_id=archive_id)
     await workflow.reject(request_id=first, actor_id=archive_id, reason_code="basis_not_confirmed")
-    second = await workflow.submit(actor_id=co_id, card_id=card_id, reason_code="damaged")
+    with pytest.raises(CardWriteoffError,match="устранение"):
+        await workflow.submit(actor_id=co_id, card_id=card_id, reason_code="damaged")
+    second = await workflow.submit(actor_id=co_id, card_id=card_id, reason_code="damaged", rejection_resolved=True)
+    assert await pg_session.scalar(text("SELECT payload->>\'previous_rejected_request_id\' FROM public.domain_events WHERE aggregate_id=:id AND event_type=\'card_writeoff_request.submitted\'"),{"id":second}) == str(first)
     await workflow.start_processing(request_id=second, actor_id=archive_id)
     with pytest.raises(CardWriteoffError):
         await workflow.execute(request_id=second, actor_id=archive_id)
@@ -136,7 +139,9 @@ async def test_protected_writeoff_runtime(pg_session):
         second=await service.submit(actor_id=rid,card_id=cid,reason_code="damaged")
         await service.start_processing(request_id=second,actor_id=uid)
         await service.reject(request_id=second,actor_id=uid,reason_code="basis_not_confirmed")
-        third=await service.submit(actor_id=rid,card_id=cid,reason_code="damaged")
+        with pytest.raises(CardWriteoffError):
+            await service.submit(actor_id=rid,card_id=cid,reason_code="damaged")
+        third=await service.submit(actor_id=rid,card_id=cid,reason_code="damaged",rejection_resolved=True)
         await service.start_processing(request_id=third,actor_id=uid)
         await service.execute(request_id=third,actor_id=uid)
         assert await pg_session.scalar(text("SELECT status FROM public.cards WHERE id=:id"),{"id":cid})=="written_off"

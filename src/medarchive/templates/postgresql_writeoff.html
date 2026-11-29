@@ -2,6 +2,7 @@
 {% block content %}
 <header class="page-header operation-page-header"><div><h1>Запросы на списание</h1><p class="page-description">{% if is_central %}Создайте запрос на списание медицинской карты и проследите результат.{% else %}Обработайте запросы центрального офиса.{% endif %}</p></div></header>
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% set states = {'submitted':'Ожидает обработки','processing':'В обработке','completed':'Исполнен','rejected':'Отклонён','cancelled':'Отменён'} %}
 {% set reasons = {'lost':'Потеря карты','damaged':'Порча','other':'Другое','basis_not_confirmed':'Основание не подтверждено','operation_conflict':'Конфликт операций'} %}
 {% if is_central %}
@@ -13,7 +14,9 @@
 <p>{{ card.full_name }} · {{ card.card_number }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
 <input type="hidden" name="card_id" value="{{ card.id }}">
 <label>Причина <select name="reason_code" required><option value="">Выберите причину</option>{% for code in ['lost','damaged','other'] %}<option value="{{ code }}">{{ reasons[code] }}</option>{% endfor %}</select></label>
-<label>Комментарий <input name="comment"></label><button class="btn btn-primary">Отправить запрос</button>
+<label>Комментарий <input name="comment"></label>
+{% if card.previous_status == "rejected" %}<p>Предыдущий отказ: {{ reasons.get(card.previous_refusal,card.previous_refusal) }}</p><label><input type="checkbox" name="rejection_resolved" value="true" required> Причина предыдущего отказа устранена</label>{% endif %}
+<button class="btn btn-primary">Отправить запрос</button>
 </form>
 {% else %}<p>Доступных карт не найдено.</p>{% endfor %}
 {% endif %}</section>

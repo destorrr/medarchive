@@ -1067,8 +1067,13 @@ async def grouped_requests_page(
     query = query.strip()
     if query:
         cards = (await session.execute(text("""
-            SELECT c.id,c.card_number,c.full_name,c.date_of_birth
+            SELECT c.id,c.card_number,c.full_name,c.date_of_birth,
+                   latest.status AS previous_status, latest.resolution_reason_code AS previous_refusal
             FROM cards c JOIN locations l ON l.id=c.current_location_id
+            LEFT JOIN LATERAL (
+                SELECT r.status,r.resolution_reason_code FROM card_writeoff_requests r
+                WHERE r.card_id=c.id ORDER BY r.requested_at DESC,r.id DESC LIMIT 1
+            ) latest ON true
             WHERE l.kind='archive' AND l.is_active AND c.status='active'
             AND c.custody_status='available' AND c.current_shipment_id IS NULL
             AND c.full_name ILIKE :query
@@ -1258,6 +1263,7 @@ async def writeoff_page(
                 WHERE i.card_id=c.id AND i.reservation_active)
             AND NOT EXISTS (SELECT 1 FROM box_card_memberships m
                 WHERE m.card_id=c.id AND m.removed_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM card_placements cp WHERE cp.card_id=c.id AND cp.removed_at IS NULL)
             AND NOT EXISTS (SELECT 1 FROM shipment_cards sc JOIN shipments sh
                 ON sh.id=sc.shipment_id WHERE sc.card_id=c.id AND sc.received_at IS NULL
                 AND sh.status IN ('draft','in_transit','partially_received'))
@@ -1281,6 +1287,7 @@ async def writeoff_action(
     action: str, request_id: uuid.UUID | None = Form(None),
     card_id: uuid.UUID | None = Form(None), reason_code: str = Form(""),
     reason: str = Form(""), comment: str = Form(""),
+    rejection_resolved: bool = Form(False),
     user: User = Depends(writeoff_roles),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -1292,7 +1299,8 @@ async def writeoff_action(
     try:
         if action == "submit" and card_id and user.role == "central_office":
             await workflow.submit(actor_id=user.id, card_id=card_id,
-                                  reason_code=reason_code, comment=comment)
+                                  reason_code=reason_code, comment=comment,
+                                  rejection_resolved=rejection_resolved)
         elif action == "cancel" and request_id:
             await workflow.cancel(request_id=request_id, actor_id=user.id,
                                   role=user.role, reason=reason)
