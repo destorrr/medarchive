@@ -139,7 +139,18 @@ async def test_repack_into_new_box_atomic(pg_session):
     with pytest.raises(ShipmentWorkflowError):
         await workflow.repack_archive_cards(source_box_id=bid,target_box_id=None,card_ids=[cid,uuid4()],actor_id=uid)
     assert await pg_session.scalar(text("SELECT count(*) FROM public.boxes")) == count
-    await workflow.repack_archive_cards(source_box_id=bid,target_box_id=None,card_ids=[cid],actor_id=uid)
+    key=uuid4()
+    if await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_repack_command(uuid,uuid,uuid,uuid[],uuid,uuid)') IS NOT NULL")):
+        await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+        await pg_session.execute(text("GRANT SELECT ON public.boxes TO medarchive_runtime"))
+        await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON public.boxes,public.box_cycles,public.box_card_memberships,public.cards,public.domain_events FROM medarchive_runtime"))
+        async with pg_session.begin_nested():
+            await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+            await workflow.repack_archive_cards(source_box_id=bid,target_box_id=None,card_ids=[cid],actor_id=uid,command_id=key)
+            await workflow.repack_archive_cards(source_box_id=bid,target_box_id=None,card_ids=[cid],actor_id=uid,command_id=key)
+            await pg_session.execute(text("RESET ROLE"))
+    else:
+        await workflow.repack_archive_cards(source_box_id=bid,target_box_id=None,card_ids=[cid],actor_id=uid)
     assert await pg_session.scalar(text("SELECT count(*) FROM public.boxes")) == count+1
     target = await pg_session.scalar(text("SELECT c.box_id FROM public.box_cycles c JOIN public.box_card_memberships m ON m.box_cycle_id=c.id WHERE m.card_id=:cid AND m.removed_at IS NULL AND c.ended_at IS NULL"),{"cid":cid})
     assert target is not None and target != bid

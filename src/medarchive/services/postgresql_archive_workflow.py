@@ -179,18 +179,24 @@ class PostgreSQLArchiveWorkflow:
         return [await self.session.get(BoxPlacement, pid, populate_existing=True) for pid in pids]
 
     async def correct_placement(self, *, box_id: uuid.UUID, shelf_id: uuid.UUID,
-                                actor_id: uuid.UUID, reason_code: str) -> BoxPlacement:
-        row = (await self.session.execute(text(
-            "SELECT * FROM public.medarchive_correct_placement(:actor,:box,:shelf,:reason)"
-        ), {"actor": actor_id, "box": box_id, "shelf": shelf_id, "reason": reason_code})).one()
-        if row.result_code != "ok":
+                                actor_id: uuid.UUID, reason_code: str, command_id: uuid.UUID | None = None) -> BoxPlacement:
+        params = {"actor": actor_id, "box": box_id, "shelf": shelf_id, "reason": reason_code}
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_correct_placement_command(uuid,uuid,uuid,text,uuid,uuid)') IS NOT NULL")):
+            key = command_id or uuid.uuid4()
+            result = await self.session.scalar(text("SELECT public.medarchive_correct_placement_command(:actor,:box,:shelf,:reason,:key,:key)"),{**params,"key":key})
+            code = "ok" if result["result_code"] == "success" else result["result_code"]
+            pids = [uuid.UUID(x) for x in result["result_payload"].get("placement_ids",[])]
+        else:
+            row = (await self.session.execute(text("SELECT * FROM public.medarchive_correct_placement(:actor,:box,:shelf,:reason)"),params)).one()
+            code,pids = row.result_code,row.placement_ids
+        if code != "ok":
             raise ArchiveWorkflowError({
                 "grant": "Нет полномочия на исправление размещения",
                 "reason": "Выберите причину исправления",
                 "not_reserved": "Используйте обычное перемещение коробки",
                 "same": "Выберите другую полку",
-            }.get(row.result_code, "Исправление размещения недоступно"))
-        return await self.session.get(BoxPlacement, row.placement_ids[0], populate_existing=True)
+            }.get(code, "Исправление размещения недоступно"))
+        return await self.session.get(BoxPlacement, pids[0], populate_existing=True)
 
     async def place_box(
         self, *, box_id: uuid.UUID, shelf_id: uuid.UUID, actor_id: uuid.UUID, command_id: uuid.UUID | None = None) -> BoxPlacement:

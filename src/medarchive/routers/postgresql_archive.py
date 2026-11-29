@@ -437,13 +437,14 @@ async def repack_archive_cards(
     source_box_id: uuid.UUID = Form(...),
     target_box_id: uuid.UUID | None = Form(None),
     card_ids: list[uuid.UUID] = Form(default=[]),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
         await PostgreSQLShipmentWorkflow(session).repack_archive_cards(
             source_box_id=source_box_id, target_box_id=target_box_id,
-            card_ids=card_ids, actor_id=user.id,
+            card_ids=card_ids, actor_id=user.id, command_id=command_id,
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:
@@ -577,6 +578,7 @@ async def correct_box_placement(
     box_id: uuid.UUID = Form(...),
     shelf_id: uuid.UUID = Form(...),
     reason_code: str = Form(...),
+    command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -584,7 +586,7 @@ async def correct_box_placement(
         raise HTTPException(404)
     try:
         await PostgreSQLArchiveWorkflow(session).correct_placement(
-            box_id=box_id, shelf_id=shelf_id, actor_id=user.id, reason_code=reason_code
+            box_id=box_id, shelf_id=shelf_id, actor_id=user.id, reason_code=reason_code, command_id=command_id,
         )
         await session.commit()
     except (ValueError, IntegrityError) as exc:

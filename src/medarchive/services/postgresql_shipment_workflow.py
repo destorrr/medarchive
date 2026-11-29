@@ -364,8 +364,20 @@ class PostgreSQLShipmentWorkflow:
 
     async def repack_archive_cards(
         self, *, source_box_id: uuid.UUID, target_box_id: uuid.UUID | None,
-        card_ids: list[uuid.UUID], actor_id: uuid.UUID,
+        card_ids: list[uuid.UUID], actor_id: uuid.UUID, command_id: uuid.UUID | None = None,
     ) -> None:
+        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_repack_command(uuid,uuid,uuid,uuid[],uuid,uuid)') IS NOT NULL")):
+            from sqlalchemy.exc import DBAPIError
+            key = command_id or uuid.uuid4()
+            try:
+                async with self.session.begin_nested():
+                    await self.session.scalar(text("SELECT public.medarchive_repack_command(:actor,:source,:target,CAST(:cards AS uuid[]),:key,:key)"),
+                        {"actor":actor_id,"source":source_box_id,"target":target_box_id,"cards":card_ids,"key":key})
+            except DBAPIError as exc:
+                if getattr(exc.orig, "sqlstate", None) == "P0001":
+                    raise ShipmentWorkflowError("Перегруппировка заблокирована") from exc
+                raise
+            return
         # New target creation and all transfers share the existing savepoint.
         if target_box_id is None:
             if not card_ids or len(card_ids) != len(set(card_ids)):
