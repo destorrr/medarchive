@@ -40,6 +40,7 @@
     {% if timeline %}<ol class="shipment-timeline">
       {% for event in timeline %}<li><span class="shipment-timeline-dot"></span><div>
         <strong>{{ event.event_label }}</strong><p>{{ event.occurred_at.strftime("%d.%m.%Y %H:%M:%S") if event.occurred_at else "—" }} · {{ event.actor }}</p>
+        {% if event.invalidated %}<p>Подтверждение аннулировано</p>{% endif %}
         {% if event.payload and event.payload.get("note") %}<p>{{ event.payload.get("note") }}</p>{% endif %}
         {% if event.payload and event.payload.get("resolution_note") %}<p>{{ event.payload.get("resolution_note") }}</p>{% endif %}
         {% if event.payload.get("reason_code") %}<p>Причина: {{ correction_reasons.get(event.payload.get("reason_code"), event.payload.get("reason_code")) }}</p>{% endif %}

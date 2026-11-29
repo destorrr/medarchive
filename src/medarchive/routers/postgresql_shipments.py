@@ -32,6 +32,7 @@ EVENT_LABELS = {
     "shipment.handed_over": "Передано курьеру",
     "shipment.exception_registered": "Зарегистрировано расхождение",
     "shipment.received": "Отправление принято",
+    "shipment.reopened": "Отправление повторно открыто",
     "shipment.box_received": "Коробка принята",
     "shipment.box_receipt_corrected": "Приёмка коробки исправлена",
     "shipment.exception_resolved": "Инцидент разрешён",
@@ -224,7 +225,8 @@ async def shipment_detail(
     timeline = [{
         "id": event.id,
         "can_reconfirm": user.role == "archive" and target.id == location.id and event.event_type == "shipment.box_receipt_corrected" and latest_box_events.get(event.payload.get("box_id")) == event.id,
-        "can_correct": user.role == "archive" and target.id == location.id and event.event_type == "shipment.box_received" and event.id not in corrected_ids,
+        "invalidated": event.id in corrected_ids,
+        "can_correct": user.role == "archive" and target.id == location.id and event.event_type == "shipment.box_received" and event.id not in corrected_ids and latest_box_events.get(event.payload.get("box_id")) == event.id,
         "event_type": event.event_type, "event_label": EVENT_LABELS.get(event.event_type, event.event_type),
         "occurred_at": event.occurred_at,
         "actor": actor.full_name if actor else "Система", "payload": event.payload or {},

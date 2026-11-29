@@ -20,6 +20,35 @@ def upgrade():
             AND public.medarchive_rehearsal_effective_box_receipt(sb.shipment_id,sb.box_id) IS NULL
         )))""")
     op.execute(definition)
+    # The shipment header is a current projection. Preserve its previous
+    # closing actor/time in the reopening event before clearing the pair.
+    definition = connection.scalar(text("SELECT pg_get_functiondef('public.medarchive_guard_transition_metadata()'::regprocedure)"))
+    old = """OLD.received_by IS NOT NULL AND (
+                NEW.received_by IS DISTINCT FROM OLD.received_by
+                OR NEW.received_at IS DISTINCT FROM OLD.received_at
+            )"""
+    if old not in definition:
+        raise RuntimeError("Unexpected receipt metadata guard")
+    definition = definition.replace(old, old + """ AND NOT (
+                OLD.status='received' AND NEW.status='in_transit'
+                AND NEW.request_id IS NULL AND NEW.received_by IS NULL
+                AND NEW.received_at IS NULL AND EXISTS (
+                    SELECT 1 FROM public.shipment_boxes sb WHERE sb.shipment_id=OLD.id
+                    AND public.medarchive_rehearsal_effective_box_receipt(sb.shipment_id,sb.box_id) IS NULL
+                ) AND EXISTS (
+                    SELECT 1 FROM public.domain_events ev
+                    WHERE ev.aggregate_type='shipment' AND ev.aggregate_id=OLD.id
+                    AND ev.event_type='shipment.reopened'
+                    AND ev.payload->>'previous_received_by'=OLD.received_by::text
+                    AND (ev.payload->>'previous_received_at')::timestamptz=OLD.received_at
+                    AND ev.id=(SELECT max(e.id) FROM public.domain_events e
+                        WHERE e.aggregate_type='shipment' AND e.aggregate_id=OLD.id)
+                )
+            )""")
+    op.execute(definition)
+    op.execute("ALTER FUNCTION public.medarchive_guard_transition_metadata() SECURITY DEFINER")
+    op.execute("ALTER FUNCTION public.medarchive_guard_transition_metadata() SET search_path TO pg_catalog,public,pg_temp")
+    op.execute("REVOKE ALL ON FUNCTION public.medarchive_guard_transition_metadata() FROM PUBLIC")
     op.execute("""CREATE OR REPLACE FUNCTION public.medarchive_guard_receipt_invalidation()
         RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
         SET search_path=pg_catalog,pg_temp AS $body$
@@ -145,22 +174,26 @@ def upgrade():
                 OR e.payload->>'shipment_id' IS DISTINCT FROM sh.id::text
                 OR EXISTS (SELECT 1 FROM public.domain_events WHERE correction_of_event_id=p_event
                     AND event_type='shipment.box_receipt_corrected') THEN RETURN 'original'; END IF;
-            INSERT INTO public.domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,correction_of_event_id,payload)
-            VALUES('shipment.box_receipt_corrected','shipment',sh.id,a.id,p_event,
+            INSERT INTO public.domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,correction_of_event_id,occurred_at,payload)
+            VALUES('shipment.box_receipt_corrected','shipment',sh.id,a.id,p_event,clock_timestamp(),
                 jsonb_build_object('version',1,'shipment_id',sh.id,'box_id',p_box,'original_event_id',p_event,'reason_code',p_reason)) RETURNING id INTO correction_id;
             INSERT INTO public.box_receipt_invalidations(receipt_event_id,correction_event_id,shipment_id,box_id,invalidated_by)
             VALUES(p_event,correction_id,sh.id,p_box,a.id);
             IF sh.status='received' THEN
-                UPDATE public.shipments SET status='in_transit' WHERE id=sh.id;
+                INSERT INTO public.domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,occurred_at,payload)
+                VALUES('shipment.reopened','shipment',sh.id,a.id,clock_timestamp(),
+                    jsonb_build_object('previous_received_by',sh.received_by,'previous_received_at',sh.received_at,
+                        'correction_event_id',correction_id));
+                UPDATE public.shipments SET status='in_transit',received_by=NULL,received_at=NULL WHERE id=sh.id;
             END IF;
         ELSE
             IF b.current_location_id IS DISTINCT FROM dst.id OR b.current_shipment_id IS NOT NULL THEN RETURN 'box'; END IF;
             IF e.id IS NULL OR e.event_type<>'shipment.box_receipt_corrected' THEN RETURN 'original'; END IF;
-            INSERT INTO public.domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,payload)
-            VALUES('shipment.box_received','shipment',sh.id,a.id,jsonb_build_object('version',1,'shipment_id',sh.id,'box_id',p_box));
+            INSERT INTO public.domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,occurred_at,payload)
+            VALUES('shipment.box_received','shipment',sh.id,a.id,clock_timestamp(),jsonb_build_object('version',1,'shipment_id',sh.id,'box_id',p_box));
             IF sh.status='in_transit' AND NOT EXISTS (SELECT 1 FROM public.shipment_boxes WHERE shipment_id=sh.id AND public.medarchive_rehearsal_effective_box_receipt(sh.id,box_id) IS NULL)
                 AND NOT EXISTS (SELECT 1 FROM public.shipment_discrepancies x WHERE x.shipment_id=sh.id AND NOT EXISTS (SELECT 1 FROM public.domain_events y WHERE y.aggregate_id=sh.id AND y.event_type='shipment.discrepancy_resolved' AND y.payload->>'discrepancy_id'=x.id::text)) THEN
-                UPDATE public.shipments SET status='received' WHERE id=sh.id;
+                UPDATE public.shipments SET status='received',received_by=a.id,received_at=clock_timestamp() WHERE id=sh.id;
                 INSERT INTO public.domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,payload)
                 VALUES('shipment.received','shipment',sh.id,a.id,jsonb_build_object('to_location_id',dst.id));
             END IF;

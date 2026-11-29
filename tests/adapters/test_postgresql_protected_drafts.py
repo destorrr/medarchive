@@ -118,8 +118,11 @@ async def test_protected_shipment_discrepancy(pg_session):
         await service.correct_box_receipt(shipment_id=sid,box_id=bid,original_event_id=eid,reason_code="wrong_box",actor_id=rid)
         await pg_session.refresh(result)
         assert result.status == 'in_transit'
+        assert result.received_at is None and result.received_by is None
+        assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:sid AND event_type='shipment.reopened'"),{"sid":sid}) == 1
         await service.reconfirm_box_receipt(shipment_id=sid,box_id=bid,actor_id=rid)
         await pg_session.refresh(result)
         assert result.status == 'received'
+        assert result.received_at is not None and result.received_by == rid
         assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:sid AND event_type='shipment.box_received'"),{"sid":sid})==2
         await pg_session.execute(text("RESET ROLE"))
