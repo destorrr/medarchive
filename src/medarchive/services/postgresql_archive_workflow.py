@@ -254,6 +254,11 @@ class PostgreSQLArchiveWorkflow:
     async def place_card(
         self, *, card_id: uuid.UUID, shelf_id: uuid.UUID, actor_id: uuid.UUID
     ) -> CardPlacement:
+        from sqlalchemy import text
+        if await self.session.scalar(text(
+            "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL"
+        )):
+            raise ArchiveWorkflowError("Индивидуальное размещение карт больше не поддерживается")
         actor = await self._user(actor_id, "archive")
         archive = await self.session.scalar(
             select(Location).where(Location.kind == "archive", Location.is_active.is_(True))
@@ -315,6 +320,11 @@ class PostgreSQLArchiveWorkflow:
     async def remove_card_from_shelf(
         self, *, card_id: uuid.UUID, actor_id: uuid.UUID
     ) -> CardPlacement:
+        from sqlalchemy import text
+        if await self.session.scalar(text(
+            "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL"
+        )):
+            raise ArchiveWorkflowError("Индивидуальное размещение карт больше не поддерживается")
         actor = await self._user(actor_id, "archive")
         placement = await self.session.scalar(
             select(CardPlacement).where(

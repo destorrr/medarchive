@@ -401,6 +401,7 @@ async def placement_page(
                 ).order_by(Card.card_number)
             )
         ).all()
+    target_storage = await _grouped_enabled(session)
     storage_boxes = boxes + [row[0] for row in placed_boxes]
     storage_items = []
     for box in storage_boxes:
@@ -413,7 +414,7 @@ async def placement_page(
         storage_items.append({"box": box, "cards": members})
     return await _render_page(
         request, user, session, "postgresql_placement.html",
-        storage_boxes=storage_boxes, storage_items=storage_items,
+        storage_boxes=storage_boxes, storage_items=storage_items, target_storage=target_storage,
         empty_box_ids={item["box"].id for item in storage_items if not item["cards"]},
         boxes=boxes, cards=cards, shelves=shelves, box_items=box_items,
         placed_boxes=placed_boxes, placed_cards=placed_cards,
@@ -613,6 +614,8 @@ async def place_card(
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        raise HTTPException(410, detail="Индивидуальное размещение карт больше не поддерживается")
     try:
         await PostgreSQLArchiveWorkflow(session).place_card(
             card_id=card_id, shelf_id=shelf_id, actor_id=user.id
@@ -678,6 +681,8 @@ async def remove_card_from_shelf(
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        raise HTTPException(410, detail="Индивидуальное размещение карт больше не поддерживается")
     try:
         await PostgreSQLArchiveWorkflow(session).remove_card_from_shelf(
             card_id=card_id, actor_id=user.id

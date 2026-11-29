@@ -42,6 +42,12 @@ async def test_analytics_role_grant_and_filters(pg_session):
                 assert (await client.get("/dashboard")).status_code == 200
                 storage = await client.get("/storage")
                 assert storage.status_code == (200 if actor.role == "archive" else 403)
+                if actor.role == "archive":
+                    placement = await client.get("/placement")
+                    assert placement.status_code == 200
+                    assert "Отдельные карты на полках" not in placement.text
+                    assert (await client.post("/placement/card", data={"card_id": str(uuid4()), "shelf_id": str(uuid4())})).status_code == 410
+                    assert (await client.post("/placement/remove-card", data={"card_id": str(uuid4())})).status_code == 410
             client.cookies.set("session", get_auth().create_session_token(admin))
             page = await client.get("/analytics")
             assert page.status_code == 200
