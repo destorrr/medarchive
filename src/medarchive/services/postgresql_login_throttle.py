@@ -68,7 +68,19 @@ class PostgreSQLLoginThrottle:
         seconds = result.scalar_one_or_none()
         return max(1, int(seconds)) if seconds is not None else None
 
+    async def _protected(self, action, username, client_ip):
+        if not await self.session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_throttle(text,text,text)') IS NOT NULL"
+        )):
+            return False
+        ip_key, identity_key = self._keys(username, client_ip)
+        await self.session.execute(text("SELECT public.medarchive_throttle(:action,:ip,:identity)"),
+                                   {"action": action, "ip": ip_key, "identity": identity_key})
+        return True
+
     async def record_failure(self, username: str, client_ip: str) -> None:
+        if await self._protected("failure", username, client_ip):
+            return
         ip_key, identity_key = self._keys(username, client_ip)
         for throttle_key, limit in (
             (ip_key, self.IP_FAILURE_LIMIT),
@@ -123,6 +135,8 @@ class PostgreSQLLoginThrottle:
         """))
 
     async def clear_identity_failures(self, username: str, client_ip: str) -> None:
+        if await self._protected("clear", username, client_ip):
+            return
         _, identity_key = self._keys(username, client_ip)
         await self.session.execute(
             text("DELETE FROM auth_login_throttles WHERE throttle_key = :throttle_key"),

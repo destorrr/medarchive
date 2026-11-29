@@ -76,3 +76,36 @@ async def test_protected_user_admin(pg_session):
         assert not disabled.is_active
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+
+
+@pytest.mark.asyncio
+async def test_protected_auth_writes(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_credential(uuid,uuid,text,text,integer)') IS NOT NULL")):
+        pytest.skip("Target schema required")
+    from medarchive.services.postgresql_login_throttle import PostgreSQLLoginThrottle
+    _, _, _, _, _, _, requester, _ = await seed_locations(pg_session)
+    admin=User(username=uuid4().hex,password_hash="x",full_name="Admin",role="admin",is_active=True)
+    pg_session.add(admin)
+    await pg_session.flush()
+    aid,uid,av,uv=admin.id,requester.id,admin.session_version,requester.session_version
+    tables="public.users,public.admin_security_audit,public.auth_login_throttles"
+    await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
+    await pg_session.execute(text("GRANT SELECT ON "+tables+" TO medarchive_runtime"))
+    await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        command=text("SELECT public.medarchive_credential(:actor,:target,:action,:hash,:version)")
+        assert await pg_session.scalar(command,dict(actor=uid,target=aid,action="reset",hash="new",version=uv))=="scope"
+        assert await pg_session.scalar(command,dict(actor=aid,target=uid,action="reset",hash="temporary",version=av))=="ok"
+        assert await pg_session.scalar(text("SELECT password_change_required FROM public.users WHERE id=:id"),{"id":uid})
+        assert await pg_session.scalar(command,dict(actor=uid,target=uid,action="change",hash="changed",version=uv+1))=="ok"
+        assert not await pg_session.scalar(text("SELECT password_change_required FROM public.users WHERE id=:id"),{"id":uid})
+        assert await pg_session.scalar(text("SELECT public.medarchive_auth_audit(:id,'login')"),{"id":uid})=="ok"
+        assert await pg_session.scalar(text("SELECT public.medarchive_auth_audit(:id,'logout')"),{"id":uid})=="ok"
+        throttle=PostgreSQLLoginThrottle(pg_session,"test-secret")
+        for _ in range(5):
+            await throttle.record_failure("test","127.0.0.1")
+        assert await throttle.retry_after("test","127.0.0.1") is not None
+        await throttle.clear_identity_failures("test","127.0.0.1")
+        assert await throttle.retry_after("test","127.0.0.1") is None
+        await pg_session.execute(text("RESET ROLE"))

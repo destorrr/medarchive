@@ -11,6 +11,7 @@ from medarchive.dependencies import get_auth, get_pg_database
 from medarchive.services.auth_service import AuthService
 from medarchive.services.postgresql_auth_service import PostgreSQLAuthService
 from medarchive.adapters.postgresql.repositories import UserRepository
+from medarchive.services.postgresql_credentials import protected_credential, audit_auth
 
 router = APIRouter()
 
@@ -47,10 +48,7 @@ async def login(
                     await throttle.record_failure(username, client_ip)
                 else:
                     await throttle.clear_identity_failures(username, client_ip)
-                    pg_session.add(AdminSecurityAudit(
-                        event_type="authn.login_succeeded", actor_user_id=user.id,
-                        target_user_id=user.id, payload={"method": "password"},
-                    ))
+                    await audit_auth(pg_session, user.id, "login")
     if retry_after is not None:
         return request.app.state.templates.TemplateResponse(
             request,
@@ -88,10 +86,7 @@ async def _audit_logout(request: Request):
     pg_db = await get_pg_database()
     async with pg_db.session_factory() as session:
         user = await get_pg_current_user(request, session)
-        session.add(AdminSecurityAudit(
-            event_type="authn.logout", actor_user_id=user.id,
-            target_user_id=user.id, payload={},
-        ))
+        await audit_auth(session, user.id, "logout")
         await session.commit()
 
 
@@ -133,12 +128,16 @@ async def password_change(
         raise HTTPException(403, "Неверный действующий пароль")
     if auth.verify_password(new_password, locked.password_hash):
         raise HTTPException(422, "Укажите новый пароль")
-    locked.password_hash = auth.hash_password(new_password)
-    locked.password_change_required = False
-    locked.session_version += 1
-    session.add(AdminSecurityAudit(event_type="authn.password_changed",
-        actor_user_id=locked.id, target_user_id=locked.id, payload={}))
-    await session.flush()
+    hashed = auth.hash_password(new_password)
+    if await protected_credential(session, actor=locked, target_id=locked.id, action="change", password_hash=hashed):
+        await session.refresh(locked)
+    else:
+        locked.password_hash = hashed
+        locked.password_change_required = False
+        locked.session_version += 1
+        session.add(AdminSecurityAudit(event_type="authn.password_changed",
+            actor_user_id=locked.id, target_user_id=locked.id, payload={}))
+        await session.flush()
     token = auth.create_session_token(locked)
     destination = "/admin" if locked.role == "admin" else "/dashboard"
     await session.commit()

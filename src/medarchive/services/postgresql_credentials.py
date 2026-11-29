@@ -7,6 +7,35 @@ from medarchive.dependencies import get_auth, get_pg_current_user
 from medarchive.services.postgresql_login_throttle import PostgreSQLLoginThrottle
 
 
+async def protected_credential(session, *, actor, target_id, action, password_hash):
+    if not await session.scalar(text(
+        "SELECT to_regprocedure('public.medarchive_credential(uuid,uuid,text,text,integer)') IS NOT NULL"
+    )):
+        return False
+    code = await session.scalar(text(
+        "SELECT public.medarchive_credential(:actor,:target,:action,:hash,:version)"
+    ), {"actor": actor.id, "target": target_id, "action": action,
+        "hash": password_hash, "version": actor.session_version})
+    if code != "ok":
+        raise HTTPException(404 if code == "missing" else 409 if code == "inactive" else 403,
+                            "Операция с паролем недоступна")
+    return True
+
+
+async def audit_auth(session, user_id, action):
+    if await session.scalar(text(
+        "SELECT to_regprocedure('public.medarchive_auth_audit(uuid,text)') IS NOT NULL"
+    )):
+        code = await session.scalar(text("SELECT public.medarchive_auth_audit(:actor,:action)"),
+                                    {"actor": user_id, "action": action})
+        if code != "ok":
+            raise HTTPException(403, "Учётная запись недоступна")
+        return
+    session.add(AdminSecurityAudit(event_type="authn.login_succeeded" if action == "login" else "authn.logout",
+        actor_user_id=user_id, target_user_id=user_id,
+        payload={"method": "password"} if action == "login" else {}))
+
+
 async def reauthenticate_admin(request, session, actor, admin_password):
     await session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
     current = await session.get(User, actor.id, with_for_update=True, populate_existing=True)
@@ -40,7 +69,11 @@ async def reset_password(request, session, actor, user_id, admin_password):
     if not target.is_active:
         raise HTTPException(409, "Учётная запись неактивна")
     temporary = secrets.token_urlsafe(24)
-    target.password_hash = auth.hash_password(temporary)
+    hashed = auth.hash_password(temporary)
+    if await protected_credential(session, actor=current, target_id=target.id, action="reset", password_hash=hashed):
+        await session.commit()
+        return temporary
+    target.password_hash = hashed
     target.password_change_required = True
     target.session_version += 1
     session.add(AdminSecurityAudit(event_type="admin.credential_reset",
