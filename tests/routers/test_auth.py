@@ -1,7 +1,8 @@
 import pytest
 
 
-async def test_postgresql_login_returns_retry_after_when_throttled(self, monkeypatch):
+@pytest.mark.asyncio
+async def test_postgresql_login_returns_retry_after_when_throttled(monkeypatch):
     from types import SimpleNamespace
     from starlette.requests import Request
 
