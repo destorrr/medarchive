@@ -72,6 +72,8 @@ class PostgreSQLLoginThrottle:
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_throttle(text,text,text)') IS NOT NULL"
         )):
+            if await self.session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
+                raise RuntimeError("I10 login throttle command migration is required")
             return False
         ip_key, identity_key = self._keys(username, client_ip)
         await self.session.execute(text("SELECT public.medarchive_throttle(:action,:ip,:identity)"),
