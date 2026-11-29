@@ -6,7 +6,8 @@ for cmd in docker psql python alembic pytest; do
   command -v "$cmd" >/dev/null || { echo "Missing prerequisite: $cmd" >&2; exit 1; }
 done
 unset MEDARCHIVE_DATABASE_URL MEDARCHIVE_MIGRATION_DATABASE_URL MEDARCHIVE_TEST_PG_URL MEDARCHIVE_TEST_PG_DATABASE MEDARCHIVE_TEST_PG_ENABLED
-expected_head="$(python -c 'from alembic.config import Config; from alembic.script import ScriptDirectory; h=ScriptDirectory.from_config(Config("alembic.ini")).get_current_head(); assert h; print(h)')"
+# Historical migration and runtime regression fixture uses legacy data.
+expected_head="0024i_archive_repack"
 test -n "$expected_head"
 assert_revision() {
   local expected="$1"
@@ -62,7 +63,7 @@ GRANT USAGE ON SCHEMA public TO medarchive_runtime;
 GRANT SELECT, INSERT, DELETE ON public.i01_fixture_probe TO medarchive_runtime;
 SQL
 export MEDARCHIVE_MIGRATION_DATABASE_URL=postgresql+asyncpg://medarchive_migrator:ci-migrator-only@127.0.0.1:$port/medarchive_test_i01
-alembic upgrade head
+alembic upgrade "$expected_head"
 assert_revision "$expected_head"
 psql "postgresql://postgres:ci-admin-only@127.0.0.1:$port/medarchive_test_i01" -X -v ON_ERROR_STOP=1 <<'SQL'
 SET ROLE medarchive_owner;
@@ -173,7 +174,7 @@ BEGIN
 END $check$;
 SQL
 
-alembic upgrade head
+alembic upgrade "$expected_head"
 assert_revision "$expected_head"
 # Rehearse 0013 rollback with retained legacy manifest and request.
 alembic downgrade 0012_archive_request_items
@@ -255,7 +256,7 @@ for receipt_table in shipment_cards shipment_boxes; do
   psql "postgresql://postgres:ci-admin-only@127.0.0.1:$port/medarchive_test_i01" -X -v ON_ERROR_STOP=1 -Atc "SELECT count(*) FROM public.$receipt_table WHERE shipment_id='10000000-0000-4000-8000-000000000013' AND received_at IS NOT NULL AND received_by='10000000-0000-4000-8000-000000000003'" | grep -qx 1
   psql "postgresql://postgres:ci-admin-only@127.0.0.1:$port/medarchive_test_i01" -X -v ON_ERROR_STOP=1 -c "SET ROLE medarchive_owner; UPDATE public.$receipt_table SET received_at=NULL, received_by=NULL WHERE shipment_id='10000000-0000-4000-8000-000000000013'"
 done
-alembic upgrade head
+alembic upgrade "$expected_head"
 assert_revision "$expected_head"
 
 # Test-only UPDATE privileges in the disposable fixture database.

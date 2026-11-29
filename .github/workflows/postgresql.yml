@@ -40,8 +40,8 @@ jobs:
           pip install -c constraints/ci-python312.txt -e '.[dev]'
       - name: Install Chromium for browser checks
         run: python -m playwright install --with-deps chromium
-      - name: Apply Alembic schema
-        run: alembic upgrade head
+      - name: Apply pre-cutover schema for historical regression suite
+        run: alembic upgrade 0024i_archive_repack
       - name: Verify Alembic revision
         run: alembic current
       - name: Verify core tables exist
@@ -126,8 +126,14 @@ jobs:
           for script in scripts/install.sh scripts/backup.sh scripts/pg16-client-wrapper.sh; do
             bash -n "$script"
           done
-      - name: Run application tests
+      - name: Run application tests including target DDL rehearsals
         run: pytest -q -rs
+      - name: Apply active target schema to independent clean database
+        run: |
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
+          MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0025_workflow_cutover
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
       - name: Verify encrypted PostgreSQL backup and restore
         env:
           MEDARCHIVE_BACKUP_DIR: ${{ runner.temp }}/medarchive-backups

@@ -1,6 +1,6 @@
-"""Candidate E4 revision; deliberately outside the active Alembic versions.
+"""Active E4 workflow cutover revision.
 
-Activate only with coordinated application switch and retained-data clearance.
+Retained-data clearance is enforced by the transactional installer.
 No lossless downgrade is claimed after target workflow facts are written.
 """
 from alembic import op

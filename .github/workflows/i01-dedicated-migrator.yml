@@ -204,10 +204,9 @@ jobs:
           bash -n scripts/run-i01-local.sh
           bash scripts/run-i01-local.sh
 
-      - name: I02 E4 candidate committed upgrade and pre-upgrade restore
+      - name: I02 E4 active migration and pre-upgrade restore
         run: |
-          # Use only this job's disposable PostgreSQL service. No active
-          # revision or existing application database is modified.
+          # Use only this job's disposable PostgreSQL service.
           psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE medarchive_i02_cutover'
           target=postgresql://postgres:ci-admin-only@localhost:5432/medarchive_i02_cutover
           psql "$target" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE, CREATE ON SCHEMA public TO medarchive_owner'
@@ -225,21 +224,7 @@ jobs:
           pg_restore --list "$snapshot" > "$MEDARCHIVE_BACKUP_DIR/contents.txt"
           test -s "$MEDARCHIVE_BACKUP_DIR/contents.txt"
           rm -f "$MEDARCHIVE_BACKUP_DIR/contents.txt"
-          # A temporary revision directory exercises the real Alembic graph,
-          # revision tracking, transaction and dedicated migration identity.
-          tempdir="$(mktemp -d "$RUNNER_TEMP/i02-alembic.XXXXXX")"
-          cp -r migrations "$tempdir/migrations"
-          cp migrations/candidates/0025_workflow_cutover.py "$tempdir/migrations/versions/"
-          python - "$tempdir" <<'PY'
-          import sys
-          from alembic import command
-          from alembic.config import Config
-          from alembic.script import ScriptDirectory
-          config = Config("alembic.ini")
-          config.set_main_option("script_location", sys.argv[1] + "/migrations")
-          assert ScriptDirectory.from_config(config).get_current_head() == "0025_workflow_cutover"
-          command.upgrade(config, "head")
-          PY
+          alembic upgrade head
           psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $cutover$
           BEGIN

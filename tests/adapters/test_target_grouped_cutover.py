@@ -284,7 +284,7 @@ async def test_coupled_migration_uses_alembic_connection_and_rolls_back(pg_sessi
     from importlib.util import spec_from_file_location, module_from_spec
     from pathlib import Path
 
-    candidate_path = Path(__file__).resolve().parents[2] / "migrations/candidates/0025_workflow_cutover.py"
+    candidate_path = Path(__file__).resolve().parents[2] / "migrations/versions/0025_workflow_cutover.py"
     spec = spec_from_file_location("candidate_workflow_cutover", candidate_path)
     candidate = module_from_spec(spec)
     spec.loader.exec_module(candidate)
