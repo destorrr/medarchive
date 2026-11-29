@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, Request, HTTPException
 from fastapi.responses import RedirectResponse
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
@@ -30,6 +30,7 @@ from medarchive.adapters.postgresql.models import (
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.postgresql_archive_workflow import PostgreSQLArchiveWorkflow
+from medarchive.services.postgresql_grouped_requests import PostgreSQLGroupedRequests
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 from medarchive.services.postgresql_receive_queries import exception_shipments
 
@@ -894,6 +895,8 @@ async def central_archive_request_page(
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if await _grouped_enabled(session):
+        return RedirectResponse("/requests/grouped" + ("?query=" + quote(query, safe="") if query else ""), status_code=303)
     archive = await _archive_location(session)
     cards = []
     query = (query or "").strip()
@@ -990,3 +993,83 @@ async def receive_resolve(
         return await receive_page(request, error="Разрешение инцидента заблокировано ограничениями целостности. Проверьте состав.", user=user, session=session)
     message = f"Инцидент по отправлению № {number} разрешён, отправление принято полностью."
     return RedirectResponse(url=f"/receive?message={quote(message, safe='')}", status_code=303)
+
+
+async def _grouped_enabled(session: AsyncSession) -> bool:
+    return bool(await session.scalar(text(
+        "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL"
+    )))
+
+
+@router.get("/requests/grouped")
+async def grouped_requests_page(
+    request: Request, query: str = "", error: str | None = None,
+    message: str | None = None, user: User = Depends(central_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    if not await _grouped_enabled(session):
+        raise HTTPException(404)
+    parents = (await session.execute(text("""
+        SELECT id,status,created_at FROM archive_requests
+        WHERE requested_by=:actor ORDER BY created_at DESC,id
+    """), {"actor": user.id})).mappings().all()
+    requests = []
+    for parent in parents:
+        items = (await session.execute(text("""
+            SELECT i.id,i.card_id,i.status,c.card_number,c.full_name
+            FROM archive_request_items i JOIN cards c ON c.id=i.card_id
+            WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
+            ORDER BY c.full_name,c.card_number
+        """), {"id": parent["id"]})).mappings().all()
+        requests.append({"parent": parent, "items": items})
+    cards = []
+    query = query.strip()
+    if query:
+        cards = (await session.execute(text("""
+            SELECT c.id,c.card_number,c.full_name,c.date_of_birth
+            FROM cards c JOIN locations l ON l.id=c.current_location_id
+            WHERE l.kind='archive' AND l.is_active AND c.status='active'
+            AND c.custody_status='available' AND c.current_shipment_id IS NULL
+            AND c.full_name ILIKE :query
+            AND NOT EXISTS (SELECT 1 FROM archive_request_items i
+                WHERE i.card_id=c.id AND i.reservation_active)
+            AND NOT EXISTS (SELECT 1 FROM shipment_cards sc JOIN shipments s
+                ON s.id=sc.shipment_id WHERE sc.card_id=c.id
+                AND s.status IN ('draft','in_transit','partially_received'))
+            ORDER BY c.full_name,c.card_number
+        """), {"query": "%" + query + "%"})).mappings().all()
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="postgresql_grouped_central.html",
+        context=_central_requests_context(request, user, requests=requests,
+            cards=cards, query=query, error=error, success=message),
+    )
+
+
+@router.post("/requests/grouped/{action}")
+async def grouped_central_action(
+    request: Request, action: str,
+    request_id: uuid.UUID | None = Form(None),
+    card_ids: list[uuid.UUID] = Form(default=[]),
+    user: User = Depends(central_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    if not await _grouped_enabled(session):
+        raise HTTPException(404)
+    workflow = PostgreSQLGroupedRequests(session)
+    try:
+        if action == "create":
+            await workflow.create_draft(actor_id=user.id, card_ids=card_ids)
+        elif action == "edit" and request_id:
+            await workflow.edit_draft(request_id=request_id, actor_id=user.id, card_ids=card_ids)
+        elif action == "submit" and request_id:
+            await workflow.submit(request_id=request_id, actor_id=user.id)
+        elif action == "cancel" and request_id:
+            await workflow.cancel(request_id=request_id, actor_id=user.id)
+        else:
+            raise HTTPException(404)
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        return RedirectResponse("/requests/grouped?error=" + quote(
+            str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
+    return RedirectResponse("/requests/grouped?message=" + quote("Изменения сохранены.", safe=""), status_code=303)

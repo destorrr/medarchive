@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="page-header operation-page-header">
+    <div><h1>Заявки в архив</h1><p class="page-description">Создайте одну заявку на несколько карт, проверьте состав и отправьте её в архив.</p></div>
+</header>
+{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+<section class="card operation-panel">
+    <h2>Новая заявка</h2>
+    <form method="get" action="/requests/grouped" role="search">
+        <label for="query">ФИО пациента</label>
+        <input id="query" name="query" value="{{ query }}" autocomplete="off">
+        <button class="btn btn-secondary">Найти карты</button>
+    </form>
+    {% if query and not cards %}<p>Доступные карты не найдены.</p>{% endif %}
+    {% if cards %}
+    <form method="post" action="/requests/grouped/create">
+        {% for card in cards %}
+        <p><label><input type="checkbox" name="card_ids" value="{{ card.id }}"> {{ card.full_name }} · {{ card.card_number }} · {{ card.date_of_birth }}</label></p>
+        {% endfor %}
+        <button class="btn btn-primary">Создать черновик заявки</button>
+    </form>
+    {% endif %}
+</section>
+{% set states = {'draft':'Черновик','submitted':'Отправлена в архив','processing':'В обработке','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает обработки','extracted':'Подготовлена','not_found':'Не найдена','removed_by_archive':'Исключена архивом','issued_pending_receipt':'В пути'} %}
+{% for entry in requests %}
+<section class="card operation-panel">
+    <h2>Заявка от {{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry.items|length }} карт</h2>
+    <p>{{ states.get(entry.parent.status, entry.parent.status) }}</p>
+    {% if entry.parent.status == 'draft' %}
+    <form method="post" action="/requests/grouped/edit">
+        <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
+        {% for item in entry.items %}
+        <p><label><input type="checkbox" name="card_ids" value="{{ item.card_id }}" checked> {{ item.full_name }} · {{ item.card_number }}</label></p>
+        {% endfor %}
+        {% for card in cards %}
+        <p><label><input type="checkbox" name="card_ids" value="{{ card.id }}"> Добавить: {{ card.full_name }} · {{ card.card_number }}</label></p>
+        {% endfor %}
+        <button class="btn btn-secondary">Сохранить состав</button>
+    </form>
+    <form method="post" action="/requests/grouped/submit">
+        <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
+        <button class="btn btn-primary">Отправить в архив</button>
+    </form>
+    <form method="post" action="/requests/grouped/cancel">
+        <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
+        <button class="btn btn-secondary">Отменить черновик</button>
+    </form>
+    {% else %}
+        {% for item in entry.items %}
+        <p>{{ item.full_name }} · {{ item.card_number }} — {{ states.get(item.status,item.status) }}</p>
+        {% endfor %}
+    {% endif %}
+</section>
+{% else %}<p>Заявок пока нет.</p>{% endfor %}
+{% endblock %}
