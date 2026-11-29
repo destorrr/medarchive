@@ -817,19 +817,23 @@ async def target_role_home(request, user, session):
 
 @router.get("/analytics")
 async def analytics_page(
-    request: Request,
+    request: Request, days: int = 7, route: str = "all",
     user: User = Depends(require_pg_role("branch", "central_office", "archive", "admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
-    from medarchive.services.postgresql_dashboard_read import analytics_allowed, queue_summary
+    from medarchive.services.postgresql_dashboard_read import analytics_allowed, queue_summary, movement_series
     if not await analytics_allowed(session, user):
         raise HTTPException(403)
     if not await session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
         raise HTTPException(404)
     # Aggregate access is separate from operational object access.
+    try:
+        series = await movement_series(session, days, route)
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
     q = await queue_summary(session)
     ctx = _dashboard_context(request, user, None)
-    ctx.update(tiles=[("Коробки ожидают приёмки архивом", q["incoming"]),
+    ctx.update(days=days, route=route, series=series, tiles=[("Коробки ожидают приёмки архивом", q["incoming"]),
                       ("Коробки без размещения", q["unplaced"]),
                       ("Заявки ЦО в работе", q["requests"]),
                       ("Карты ожидают приёмки ЦО", q["awaiting_co"])])

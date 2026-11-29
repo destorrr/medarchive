@@ -3,4 +3,30 @@
 <header class="page-header dashboard-header"><div><h1>Аналитика движения</h1><p>Текущие рабочие очереди организации. Коробки, карты и заявки учитываются отдельно.</p></div></header>
 <h2>Требуют действия</h2>
 <section class="dashboard-stats">{% for label,count in tiles %}<article class="stat-card"><div class="stat-label">{{ label }}</div><div class="stat-value">{{ count }}</div></article>{% endfor %}</section>
+<section class="card operation-panel">
+<h2>Движение за период</h2>
+<form method="get" action="/analytics">
+<label>Период <select name="days"><option value="7" {% if days == 7 %}selected{% endif %}>7 дней</option><option value="30" {% if days == 30 %}selected{% endif %}>30 дней</option></select></label>
+<label>Маршрут <select name="route">
+{% for key,label in [('all','Все маршруты'),('branch_archive','Филиал → архив'),('co_archive','ЦО ↔ архив')] %}
+<option value="{{ key }}" {% if route == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
+</select></label>
+<button class="btn btn-secondary">Применить</button>
+</form>
+<p>Календарные дни UTC, текущий день включён. Текущие очереди выше не зависят от фильтров.</p>
+{% for item in series %}
+<section class="card">
+<h3>{{ item.label }}: {{ item.total }}</h3>
+<div style="display:grid;grid-template-columns:repeat({{ item.points|length }},minmax(0,1fr));gap:4px;align-items:end" role="img" aria-label="{{ item.label }}: {% for p in item.points %}{{ p.label }} — {{ p.count }}; {% endfor %}">
+{% for p in item.points %}
+<div style="min-width:0;text-align:center">
+<div>{{ p.count }}</div><div style="height:96px;display:flex;align-items:flex-end"><div style="width:100%;height:{{ p.height }}%;background:#487a9d;border-radius:3px 3px 0 0"></div></div>
+<small style="overflow-wrap:anywhere">{{ p.label }}</small>
+</div>
+{% endfor %}
+</div>
+</section>
+{% endfor %}
+{% if route == 'branch_archive' %}<p>Выдача архивом и приёмка карт ЦО не относятся к выбранному маршруту.</p>{% endif %}
+</section>
 {% endblock %}

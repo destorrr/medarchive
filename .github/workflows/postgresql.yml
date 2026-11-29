@@ -137,7 +137,7 @@ jobs:
       - name: Test writeoff execution on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
-        run: pytest -q tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py
+        run: pytest -q tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py
       - name: Verify encrypted PostgreSQL backup and restore
         env:
           MEDARCHIVE_BACKUP_DIR: ${{ runner.temp }}/medarchive-backups
