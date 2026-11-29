@@ -60,7 +60,7 @@ def upgrade():
     op.execute("""DO $grant$ BEGIN
         IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname='medarchive_runtime') THEN
             GRANT EXECUTE ON FUNCTION public.medarchive_grouped_process_command(uuid,text,uuid,uuid,uuid,text,uuid,uuid) TO medarchive_runtime;
-            REVOKE EXECUTE ON FUNCTION public.medarchive_grouped_process(uuid,text,uuid,uuid,text) FROM medarchive_runtime;
+            REVOKE EXECUTE ON FUNCTION public.medarchive_grouped_process(uuid,text,uuid,uuid,uuid,text) FROM medarchive_runtime;
         END IF;
     END $grant$""")
 
