@@ -738,3 +738,7 @@ Branch V8 owner rejected prior partial parity; F-01/F-02: direct prototype-shape
 Branch V8 F-03–F-05: 36ce951 green #1980/#1981/#361; unified transfer page distribution, group edit, drafts and date-filtered sent registry; existing protected commands unchanged. Legacy schema single-draft compatibility retained. CI pending. F-01 read-only reserved-box state and F-06 owner acceptance remain.
 
 Branch V8 F-01/F-06: dc3a683 Foundation #1982/#1983 browser failure (couriers added in separate session after transfer page load; stale select options), Dedicated #362 green. Refresh test after directory creation. Reserved boxes visible within existing branch location scope, read-only composition, disabled writeoff/removal, no scanner/search/manual edit; mutation checks retained. Browser regression added. F-01–F-05 implementation complete pending CI and owner acceptance; no other roles changed.
+
+
+### F-06 — замечания локальной приёмки филиала V8
+Владелец выявил шесть дефектов: отсутствие сообщения при назначении курьера без коробок, отсутствие фактической блокировки коробки в черновике, несогласованный номер коробки, термин «Манифест», неверные подразделения маршрута, лишняя кнопка отдельной регистрации. Первым исправлением возвращено сообщение V8 и удалена лишняя кнопка; браузерные проверки обновлены. Остальные четыре дефекта открыты. CI и повторная локальная приёмка ожидаются. Прототип не изменён.

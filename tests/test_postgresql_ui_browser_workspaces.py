@@ -490,7 +490,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         _login(page, base_url, f"browser-branch-{suffix}")
         page.wait_for_url("**/packing")
         assert page.locator(".sidebar nav a").all_inner_texts() == ["Коробки", "Отправления"]
-        page.get_by_role("link", name="Зарегистрировать карту отдельно").click()
+        assert page.get_by_role("link", name="Зарегистрировать карту отдельно").count() == 0
+        page.goto(f"{base_url}/cards/register")
         number = "QR-" + uuid.uuid4().hex
         payload = json.dumps(dict(version=1, card_number=number,
                                   full_name=f"Synthetic QR patient {suffix}", birth_date="1980-01-01"))
@@ -577,6 +578,9 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         draft = page.locator('form[action="/transfer/drafts"]')
         assignments = draft.locator('select[name="box_courier"]')
         assert assignments.count() == 2
+        draft.locator("#batch-courier").select_option(label=courier_name)
+        draft.get_by_role("button", name="Назначить курьера", exact=True).click()
+        assert draft.get_by_text("Выберите коробки и курьера.", exact=True).is_visible()
         for index, name in enumerate((second_courier, courier_name)):
             draft.get_by_role("checkbox").nth(index).check()
             draft.locator("#batch-courier").select_option(label=name)

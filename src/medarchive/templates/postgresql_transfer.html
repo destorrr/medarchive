@@ -16,6 +16,7 @@
 <select name="box_courier" data-box-number="{{ box.box_number }}" aria-label="Курьер для коробки {{ box.box_number }}" hidden><option value="">Не назначен</option>{% for courier in couriers %}<option value="{{ courier.id }}"{% if assignments is defined and assignments.get(box.id) == courier.id|string %} selected{% endif %}>{{ courier.full_name }}</option>{% endfor %}</select></div>
 {% endfor %}
 <div class="branch-assignbar"><div><label for="batch-courier">Курьер</label><select id="batch-courier"><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}">{{ courier.full_name }}</option>{% endfor %}</select></div><button type="button" class="btn btn-primary" data-assign-courier>Назначить курьера</button></div>
+<p data-assignment-error role="alert" hidden></p>
 <div data-assignment-summary aria-live="polite"></div>
 <div class="branch-actions branch-create-drafts"><button type="submit" class="btn btn-primary">Создать черновики</button><button type="button" class="btn btn-secondary" data-clear-assignments>Очистить распределение</button></div>
 </form>
@@ -117,11 +118,22 @@
                 edit.addEventListener("click", () => { indices.forEach(i => { selections[i].value = ""; choices[i].disabled = false; choices[i].checked = true; }); courier.value = id; refresh(); });
                 row.append(info, edit); return row;
             }));
-            assign.disabled = !courier.value || !choices.some(c => c.checked && !c.disabled);
+            
             clear.disabled = create.disabled = groups.size === 0;
         }
         form.addEventListener("change", refresh);
-        assign.addEventListener("click", () => { choices.forEach((c,i) => { if(c.checked && !c.disabled) selections[i].value = courier.value; }); refresh(); });
+        assign.addEventListener("click", () => {
+            const error = form.querySelector("[data-assignment-error]");
+            if (!courier.value || !choices.some(c => c.checked && !c.disabled)) {
+                error.textContent = "Выберите коробки и курьера.";
+                error.hidden = false;
+                return;
+            }
+            error.hidden = true;
+            choices.forEach((c,i) => { if(c.checked && !c.disabled) selections[i].value = courier.value; });
+            courier.value = "";
+            refresh();
+        });
         clear.addEventListener("click", () => { selections.forEach(s => s.value = ""); choices.forEach(c => c.checked = false); refresh(); });
         refresh();
     }

@@ -7,7 +7,6 @@
 {% if not box %}
 <div class="branch-actions branch-create">
 <form method="post" action="/packing/new-box"><input type="hidden" name="command_id" value="{{ command_key() }}"><button class="btn btn-primary" type="submit" aria-label="Создать коробку">+ Создать коробку</button></form>
-<a class="btn btn-secondary" href="/cards/register">Зарегистрировать карту отдельно</a>
 </div>
 {% for item in boxes %}
 <div class="branch-boxrow"><div><strong>{{ item.box_number }}</strong><p class="muted branch-small">{{ box_counts.get(item.id, 0) }} карт · {{ "В черновике" if box_states.get(item.id) == "draft" else "Передана курьеру" if item.id in box_states else "В филиале" }}</p></div>
