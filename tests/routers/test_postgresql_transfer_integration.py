@@ -196,6 +196,15 @@ async def test_postgresql_shipment_register_and_detail_are_location_scoped():
                 assert "Shipment Register Branch" in detail.text
                 assert "Основные сведения" in detail.text
 
+                number = "№ " + str(shipment.shipment_number)
+                created = shipment.created_at.date().isoformat()
+                same_day = await get_as(user, f"/shipments?created_from={created}&created_to={created}")
+                assert number in same_day.text
+                past = await get_as(user, "/shipments?created_to=2000-01-01")
+                assert number not in past.text
+                history = await get_as(user, "/shipments?register=history")
+                assert number not in history.text
+
             archive_list = await get_as(archive_user, "/shipments")
             assert archive_list.status_code == 200
             for draft in (shipment, central_shipment):
@@ -207,6 +216,8 @@ async def test_postgresql_shipment_register_and_detail_are_location_scoped():
             hidden_detail = await get_as(central_user, "/shipments/" + str(shipment.id))
             assert central_list.status_code == 200
             assert "№ " + str(central_shipment.shipment_number) in central_list.text
+            current = await get_as(central_user, "/shipments?register=current&created_to=2000-01-01")
+            assert "№ " + str(central_shipment.shipment_number) in current.text
             assert "№ " + str(shipment.shipment_number) not in central_list.text
             assert central_detail.status_code == 200
             assert hidden_detail.status_code == 404

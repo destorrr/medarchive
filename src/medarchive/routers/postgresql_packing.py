@@ -48,6 +48,7 @@ async def _packing_context(
         )
     )
     box = None
+    boxes: list[Box] = []
     cards: list[Card] = []
     if location is not None:
         active_manifest_box = (
@@ -64,11 +65,12 @@ async def _packing_context(
             Box.status == "active",
             ~active_manifest_box,
         )
-        if box_id is not None:
-            statement = statement.where(Box.id == box_id)
+        if box_id is None:
+            boxes = list((await session.scalars(
+                statement.order_by(Box.created_at.desc(), Box.id.desc())
+            )).all())
         else:
-            statement = statement.where(Box.created_by == user.id)
-        box = await session.scalar(statement.order_by(Box.created_at.desc()).limit(1))
+            box = await session.scalar(statement.where(Box.id == box_id))
         if box is not None:
             cards = list((
                 await session.scalars(
@@ -109,6 +111,7 @@ async def _packing_context(
         ],
         "location": location,
         "box": box,
+        "boxes": boxes,
         "cards": cards,
         "error": error,
         "success": success,

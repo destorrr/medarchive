@@ -9,9 +9,13 @@
 {% macro courier_select() %}<select name="courier_id" aria-label="Курьер" required><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}">{{ courier.full_name }}</option>{% endfor %}</select>{% endmacro %}
 {% for entry in entries %}
 {% set parent = entry.parent %}
-<section class="card operation-panel">
-<h2>{{ parent.requester }} · {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }}</h2>
-<p>{{ states.get(parent.status,parent.status) }} · {{ entry['items']|length }} карт</p>
+<details class="card operation-panel request-panel">
+<summary class="workspace-row">
+    <strong>{{ parent.requester }} · {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }}</strong>
+    <span class="badge badge-neutral">{{ states.get(parent.status,parent.status) }}</span>
+    <span>{{ entry['items']|length }} карт</span>
+</summary>
+<h2>Карты в заявке</h2>
 {% if parent.status == 'submitted' %}
 <form method="post" action="/requests/archive/grouped/start">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Начать обработку всей заявки</button></form>
@@ -55,6 +59,6 @@
 {% endfor %}
 <input name="reason" required aria-label="Причина отмены" placeholder="Причина отмены"><button class="btn btn-secondary">Отменить всю заявку</button></form>
 {% endif %}
-</section>
+</details>
 {% else %}<p>Заявок пока нет.</p>{% endfor %}
 {% endblock %}

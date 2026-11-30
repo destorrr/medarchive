@@ -6,6 +6,7 @@ against its own page set rather than rendering templates in isolation.
 """
 import os
 import json
+from pathlib import Path
 import socket
 import subprocess
 import sys
@@ -144,7 +145,9 @@ async def postgres_browser_server():
 @pytest.fixture
 def postgres_chromium():
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(
+            executable_path=os.getenv("MEDARCHIVE_CHROMIUM_EXECUTABLE")
+        )
         yield browser
         browser.close()
 
@@ -164,7 +167,9 @@ def _assert_page_responsive_and_labeled(page, base_url, path):
     document_semantics = page.evaluate("""() => {
       const visible = (el) => {
         const style = getComputedStyle(el);
-        return style.display !== "none" && style.visibility !== "hidden"
+        const collapsed = Array.from(document.querySelectorAll('details:not([open])'))
+          .some(details => details.contains(el) && !details.querySelector(':scope > summary')?.contains(el));
+        return !collapsed && style.display !== "none" && style.visibility !== "hidden"
           && el.getClientRects().length > 0;
       };
       const main = document.querySelector("main");
@@ -232,7 +237,9 @@ def _assert_page_responsive_and_labeled(page, base_url, path):
     unnamed_actions = page.evaluate("""() => {
       const visible = (el) => {
         const style = getComputedStyle(el);
-        return style.display !== "none" && style.visibility !== "hidden"
+        const collapsed = Array.from(document.querySelectorAll('details:not([open])'))
+          .some(details => details.contains(el) && !details.querySelector(':scope > summary')?.contains(el));
+        return !collapsed && style.display !== "none" && style.visibility !== "hidden"
           && el.getClientRects().length > 0;
       };
       const accessibleName = (el) => {
@@ -375,6 +382,8 @@ def _assert_admin_filters_and_forms(page, path):
     }
     if path not in expected:
         return
+    if path == "/admin/users":
+        page.locator("summary").filter(has_text="Новый сотрудник").press("Enter")
     for selector in expected[path]:
         assert page.locator(selector).count() == 1, (path, selector)
         assert page.locator(selector).is_visible(), (path, selector)
@@ -450,10 +459,11 @@ def test_postgresql_role_workspaces_render_responsively_in_chromium(
         workspaces.pop("browser-viewer")
         workspaces["browser-archive"] = tuple(
             path for path in workspaces["browser-archive"] if path != "/requests"
-        ) + ("/requests/archive/grouped", "/writeoff")
+        ) + ("/requests/archive/grouped", "/writeoff", "/storage")
         workspaces["browser-central"] = tuple(
             path for path in workspaces["browser-central"] if path != "/requests/new"
         ) + ("/requests/grouped", "/central/receive/grouped", "/writeoff")
+        workspaces["browser-admin"] += ("/analytics",)
     for username, paths in workspaces.items():
         context = postgres_chromium.new_context(viewport={"width": 1280, "height": 900})
         page = context.new_page()
@@ -506,5 +516,49 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         scan("invalid QR")
         page.locator(".flash-error").wait_for()
         assert page.locator(".operation-card-number").count() == 1
+        page.get_by_role("link", name="Ко всем коробкам").click()
+        page.get_by_role("link", name="Открыть коробку", exact=False).click()
+        assert page.locator(".operation-card-number").count() == 1
     finally:
         context.close()
+
+
+def test_approved_workspace_composition(postgres_browser_server, postgres_chromium, tmp_path):
+    base_url, suffix, target = postgres_browser_server
+    if not target:
+        pytest.skip("The approved workspaces use the active PostgreSQL schema")
+    prototypes = Path(__file__).resolve().parents[1] / "docs/ux-audit/prototypes"
+    cases = (
+        ("branch", "/packing", "01-BRANCH-APPROVED-V8", 1200, 215),
+        ("central", "/dashboard", "02-CO-APPROVED-V11", 1320, 240),
+        ("archive", "/dashboard", "03-ARCHIVE-APPROVED-V14", 1250, 205),
+        ("admin", "/admin", "04-ADMIN-APPROVED-V6", 1320, 240),
+        ("admin", "/analytics", "05-ANALYTICS-APPROVED-V5", 1320, 240),
+    )
+    artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    for username, path, prototype, width, sidebar_width in cases:
+        with postgres_chromium.new_context(viewport={"width": 1440, "height": 900}) as context:
+            page = context.new_page()
+            page.set_content((prototypes / f"UX-08-{prototype}.html").read_text(encoding="utf-8"))
+            expected_header = page.locator("header").first.evaluate(
+                "(node) => getComputedStyle(node).backgroundColor"
+            )
+            page.screenshot(path=artifact_dir / f"{prototype}-reference.png", full_page=True)
+            _login(page, base_url, f"browser-{username}-{suffix}")
+            response = page.goto(f"{base_url}{path}")
+            assert response is not None and response.status == 200
+            header = page.locator(".workspace-header")
+            nav = page.locator(".sidebar")
+            main = page.locator("main")
+            assert header.evaluate("(node) => getComputedStyle(node).backgroundColor") == expected_header
+            assert main.evaluate("(node) => getComputedStyle(node).borderRadius") == "13px"
+            assert main.evaluate("(node) => getComputedStyle(node).fontFamily").startswith('"Segoe UI"')
+            assert page.locator(".app-shell").bounding_box()["width"] == width
+            nav_box, main_box = nav.bounding_box(), main.bounding_box()
+            assert nav_box["width"] == sidebar_width
+            assert nav_box["y"] == main_box["y"] > header.bounding_box()["height"]
+            assert main_box["x"] - nav_box["x"] - nav_box["width"] == 18
+            page.screenshot(path=artifact_dir / f"{prototype}-application.png", full_page=True)
+            page.set_viewport_size({"width": 390, "height": 900})
+            assert main.bounding_box()["y"] > nav.bounding_box()["y"]

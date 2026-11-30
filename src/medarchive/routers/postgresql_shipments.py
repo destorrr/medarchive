@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, time, timezone
+from typing import Literal
 import uuid
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -139,6 +141,9 @@ async def _manifest(session: AsyncSession, shipment: Shipment):
 async def shipment_list(
     request: Request,
     status: str | None = None,
+    register: Literal["all", "current", "history"] = "all",
+    created_from: date | None = None,
+    created_to: date | None = None,
     user: User = Depends(shipment_reader),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -160,8 +165,19 @@ async def shipment_list(
         .join(Courier, Courier.id == Shipment.courier_id)
         .where(_visibility(location))
     )
+    terminal_statuses = ("received", "cancelled")
+    if register == "current":
+        query = query.where(Shipment.status.notin_(terminal_statuses))
+    elif register == "history":
+        query = query.where(Shipment.status.in_(terminal_statuses))
+    if user.role != "branch" and register != "history":
+        created_from = created_to = None
     if status in STATUS_LABELS:
         query = query.where(Shipment.status == status)
+    if created_from:
+        query = query.where(Shipment.created_at >= datetime.combine(created_from, time.min, timezone.utc))
+    if created_to:
+        query = query.where(Shipment.created_at <= datetime.combine(created_to, time.max, timezone.utc))
     rows = (await session.execute(
         query.order_by(Shipment.created_at.desc(), Shipment.shipment_number.desc())
         .limit(200)
@@ -182,7 +198,11 @@ async def shipment_list(
         })
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_shipments.html",
-        context=_context(request, user, location, shipments=items, selected_status=status),
+        context=_context(
+            request, user, location, shipments=items, selected_status=status,
+            created_from=created_from, created_to=created_to, register=register,
+            show_period=user.role == "branch" or register == "history",
+        ),
     )
 
 

@@ -1,5 +1,4 @@
-/* Shared UX-08 design tokens. Opt-in scope; legacy shell remains unchanged.
-   Workspace variants preserve approved prototype dimensions. */
+/* Shared tokens from the approved UX-08 workspaces. */
 .ma-design {
   --ma-text: #233c4b;
   --ma-page: #f2f6f8;

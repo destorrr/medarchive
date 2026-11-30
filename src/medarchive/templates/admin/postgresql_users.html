@@ -10,10 +10,9 @@
     <span class="badge badge-neutral">{{ users|length }} учётных записей</span>
 </header>
 
-<section class="card admin-form-panel">
-    <div class="panel-heading">
-        <div><p class="eyebrow">Новая учётная запись</p><h2>Добавить пользователя</h2><p class="page-description">Для роли «Филиал» обязательно укажите действующий филиал.</p></div>
-    </div>
+<details class="card admin-form-panel directory-form">
+    <summary>Новый сотрудник</summary>
+    <p class="muted">Для роли «Филиал» укажите действующий филиал.</p>
     <form class="admin-create-grid" method="post" action="/admin/users">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
         <div class="form-group"><label for="new-username">Логин</label><input id="new-username" type="text" name="username" maxlength="128" autocomplete="off" required></div>
@@ -24,7 +23,7 @@
         <div class="form-group"><label for="new-admin-password">Ваш пароль (при назначении администратора)</label><input id="new-admin-password" type="password" name="admin_password" autocomplete="current-password"></div>
         <div class="admin-form-submit"><button type="submit" class="btn btn-primary">Создать пользователя</button></div>
     </form>
-</section>
+</details>
 
 <section class="card admin-table-panel">
     <div class="panel-heading"><div><p class="eyebrow">Действующие и заблокированные</p><h2>Список пользователей</h2><p class="page-description">Изменения вступают в силу после сохранения. Сброс пароля выполняется отдельной операцией.</p></div></div>
@@ -35,12 +34,16 @@
             {% for u in users %}
                 <tr>
                     <td><div class="admin-user-identity"><strong>{{ u.full_name }}</strong><span>@{{ u.username }}</span><small>Создан: {{ u.created_at.strftime("%d.%m.%Y") if u.created_at else "—" }}</small></div></td>
-                    <td><select aria-label="Роль пользователя {{ u.username }}" name="role" form="user-{{ u.id }}">{% for r in role_options %}<option value="{{ r.value }}" {% if r.value == u.role %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></td>
-                    <td><select aria-label="Филиал пользователя {{ u.username }}" name="branch_id" form="user-{{ u.id }}"><option value="">— Без филиала —</option>{% for b in branches %}{% if b.is_active or b.id == u.branch_id %}<option value="{{ b.id }}" {% if b.id == u.branch_id %}selected{% endif %}>{{ b.code }} — {{ b.name }}{% if not b.is_active %} (отключён){% endif %}</option>{% endif %}{% endfor %}</select></td>
+                    <td>{{ (role_options|selectattr('value', 'equalto', u.role)|map(attribute='label')|first) or u.role }}</td>
+                    <td>{{ branches|selectattr('id', 'equalto', u.branch_id)|map(attribute='name')|first|default('—') }}</td>
                     <td>
+                        <span class="badge badge-{{ 'completed' if u.is_active else 'neutral' }}">{{ 'Активен' if u.is_active else 'Неактивен' }}</span>
+                        <details class="directory-form"><summary>Карточка сотрудника</summary>
                         <form id="user-{{ u.id }}" class="admin-user-edit-form" method="post" action="/admin/users/{{ u.id }}/edit">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
                             <input aria-label="ФИО пользователя {{ u.username }}" type="hidden" name="full_name" value="{{ u.full_name }}">
+                            <div class="form-group"><select aria-label="Роль пользователя {{ u.username }}" name="role" form="user-{{ u.id }}">{% for r in role_options %}<option value="{{ r.value }}" {% if r.value == u.role %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></div>
+                            <div class="form-group"><select aria-label="Филиал пользователя {{ u.username }}" name="branch_id" form="user-{{ u.id }}"><option value="">— Без филиала —</option>{% for b in branches %}{% if b.is_active or b.id == u.branch_id %}<option value="{{ b.id }}" {% if b.id == u.branch_id %}selected{% endif %}>{{ b.code }} — {{ b.name }}{% if not b.is_active %} (отключён){% endif %}</option>{% endif %}{% endfor %}</select></div>
 
                             {% if u.id != user.id %}<label>Ваш пароль (для назначения или активации администратора)<input type="password" name="admin_password" autocomplete="current-password"></label>{% endif %}
                             <div class="admin-user-controls">
@@ -94,6 +97,7 @@
                         </form>
                         {% endif %}
                         {% endif %}
+                        </details>
                     </td>
                 </tr>
             {% else %}

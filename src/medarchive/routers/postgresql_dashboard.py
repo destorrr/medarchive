@@ -799,20 +799,28 @@ async def target_role_home(request, user, session):
                 SELECT
                   (SELECT count(*) FROM archive_requests WHERE requested_by=:actor
                     AND status IN ('submitted','processing')) AS requests,
-                  (SELECT count(*) FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
-                    WHERE s.to_location_id=:loc AND s.status IN ('in_transit','partially_received')
-                    AND sc.received_at IS NULL) AS incoming,
-                  (SELECT count(*) FROM cards WHERE current_location_id=:loc AND status='active'
-                    AND custody_status<>'available') AS external
+                  (SELECT count(*) FROM shipments WHERE to_location_id=:loc
+                    AND status IN ('in_transit','partially_received')) AS incoming,
+                  (SELECT count(*) FROM shipments WHERE from_location_id=:loc
+                    AND issued_by=:actor AND status='draft') AS drafts,
+                  (SELECT count(*) FROM shipments WHERE from_location_id=:loc
+                    AND status IN ('in_transit','partially_received')) AS outgoing
             """), {"actor": user.id, "loc": location.id})).one()
-            tiles = [("Заявки в архив", row.requests, "/requests/grouped"),
-                     ("Карты ожидают приёмки", row.incoming, "/central/receive"),
-                     ("Внешнее хранение", row.external, "/central/custody")]
+            tiles = [("Заявки в архиве", row.requests, "/requests/grouped"),
+                     ("Входящие отправления", row.incoming, "/central/receive/grouped"),
+                     ("Черновики отправлений", row.drafts, "/central/transfer"),
+                     ("Отправлено в архив", row.outgoing, "/shipments?register=current")]
         else:
             q = await queue_summary(session)
-            tiles = [("Заявки ЦО в работе", q["requests"], "/requests/archive/grouped"),
-                     ("Коробки ожидают приёмки", q["incoming"], "/receive"),
-                     ("Коробки без размещения", q["unplaced"], "/storage?placement=unplaced")]
+            requests = (await session.execute(text("""
+                SELECT count(*) FILTER (WHERE status='submitted') AS submitted,
+                       count(*) FILTER (WHERE status='processing') AS processing
+                FROM archive_requests
+            """))).one()
+            tiles = [("Входящие коробки", q["incoming"], "/receive"),
+                     ("Коробки без размещения", q["unplaced"], "/storage?placement=unplaced"),
+                     ("Новых заявок ЦО", requests.submitted, "/requests/archive/grouped"),
+                     ("Заявок в обработке", requests.processing, "/requests/archive/grouped")]
     ctx = _dashboard_context(request, user, location.name if location else None)
     ctx.update(tiles=tiles, analytics_allowed=await analytics_allowed(session, user))
     return request.app.state.templates.TemplateResponse(

@@ -3,7 +3,12 @@
 {% block content %}
 <header class="page-header"><div><h1>Хранение</h1><p>Фактическое размещение коробок в архиве</p></div></header>
 <section class="card">
-<form method="get" action="/storage">
+<nav class="workspace-actions" aria-label="Вид реестра">
+{% for key, label in [('map', 'Визуально'), ('table', 'Табличный реестр')] %}
+<a class="btn btn-{{ 'primary' if view == key else 'secondary' }}" href="{{ link(view=key,box_id=detail.box.id) if detail else link(view=key) }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>
+<form method="get" action="/storage" class="workspace-actions analytics-filters">
 <input type="hidden" name="view" value="{{ view }}">
 <label>Секция <select name="section"><option value="">Все</option>{% for name in shelves|map(attribute='section_name')|unique %}<option {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 <label>Полка <select name="shelf"><option value="">Все</option>{% for name in shelves|map(attribute='shelf_name')|unique %}<option {% if filters.shelf==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
@@ -13,14 +18,12 @@
 <button class="btn btn-primary">Применить</button>
 </form>
 <p>Коробок: {{ total }} · На полках: {{ placed }} · Без размещения: {{ total-placed }} · Карт: {{ total_cards }}</p>
-<p>Вместимость не определена.</p>
-<a class="btn btn-secondary" href="{{ link(view='map',box_id=detail.box.id) if detail else link(view='map') }}">Визуальная схема</a>
-<a class="btn btn-secondary" href="{{ link(view='table',box_id=detail.box.id) if detail else link(view='table') }}">Табличный реестр</a>
+
 </section>
 {% if view=='map' %}
 <section class="dashboard-stats">
 {% for key,group in groups.items() %}
-<a class="stat-card" href="{{ link(view='table',section=key[0] if key[0]!='Без размещения' else '',shelf=key[1] if key[1]!='—' else '',placement='unplaced' if key[1]=='—' else 'placed') }}"><strong>{{ key[0] }}</strong><div>{{ key[1] }}</div><div>{{ group.boxes }} коробок · {{ group.cards }} карт</div></a>
+<a class="workspace-tile" href="{{ link(view='table',section=key[0] if key[0]!='Без размещения' else '',shelf=key[1] if key[1]!='—' else '',placement='unplaced' if key[1]=='—' else 'placed') }}"><strong>{{ key[0] }}</strong><div>{{ key[1] }}</div><div>{{ group.boxes }} коробок · {{ group.cards }} карт</div></a>
 {% else %}<p>Коробки не найдены.</p>{% endfor %}
 </section>
 {% else %}

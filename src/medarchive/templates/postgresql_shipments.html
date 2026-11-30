@@ -1,11 +1,17 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="page-header shipment-page-header">
-  <div><p class="eyebrow">Логистика · реестр</p><h1>Отправления</h1>
+  <div><p class="eyebrow">Логистика · реестр</p><h1>Реестр отправлений</h1>
     <p class="page-description">Отправления, связанные с вашей локацией: исходящие, входящие и завершённые.</p></div>
 </header>
+<nav class="workspace-actions" aria-label="Реестры отправлений">
+  {% for key, label in [('all', 'Все'), ('current', 'Текущие'), ('history', 'Завершённые')] %}
+    <a class="btn btn-{{ 'primary' if register == key else 'secondary' }}" href="/shipments?register={{ key }}"{% if register == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
 <section class="card shipment-register">
   <form method="get" action="/shipments" class="shipment-filter">
+    <input type="hidden" name="register" value="{{ register }}">
     <label for="shipment-status">Статус</label>
     <select id="shipment-status" name="status">
       <option value="">Все статусы</option>
@@ -13,8 +19,12 @@
       <option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
+    {% if show_period %}
+    <label>Создано с <input type="date" name="created_from" value="{{ created_from or '' }}"></label>
+    <label>Создано по <input type="date" name="created_to" value="{{ created_to or '' }}"></label>
+    {% endif %}
     <button class="btn btn-secondary" type="submit">Применить</button>
-    {% if selected_status %}<a class="btn btn-ghost" href="/shipments">Сбросить</a>{% endif %}
+    {% if selected_status or created_from or created_to %}<a class="btn btn-ghost" href="/shipments?register={{ register }}">Сбросить</a>{% endif %}
   </form>
   {% if shipments %}
   <div class="table-wrap"><table class="data shipment-table">

@@ -73,12 +73,12 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
             # Verify the redesigned administrator landing page and user workspace.
             landing = await client.get("/admin")
             assert landing.status_code == 200, landing.text
-            assert "Системные настройки" in landing.text
-            assert "Пользователи и роли" in landing.text
+            assert "Управление МедАрхивом" in landing.text
+            assert "Пользователи" in landing.text
             assert "Инциденты отправлений" in landing.text
             users_page = await client.get("/admin/users")
             assert users_page.status_code == 200, users_page.text
-            assert "Новая учётная запись" in users_page.text
+            assert "Новый сотрудник" in users_page.text
             assert "Список пользователей" in users_page.text
             assert 'name="username"' in users_page.text
 

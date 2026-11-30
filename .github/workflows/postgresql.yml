@@ -2,7 +2,7 @@ name: PostgreSQL foundation
 
 on:
   push:
-    branches: [master, docs/target-architecture-spec, feature/ux-implementation]
+    branches: [master, docs/target-architecture-spec, feature/ux-implementation, feature/ux-frontend-redesign]
   pull_request:
     branches: [master, feature/ux-implementation]
   workflow_dispatch:

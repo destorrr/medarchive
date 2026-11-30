@@ -20,16 +20,15 @@
         <span class="badge badge-in_transit">{% if incoming %}{{ incoming|length }} в пути{% else %}Нет ожидающих{% endif %}</span>
     </div>
     {% if incoming %}
-    <div class="table-wrap receipt-table-wrap">
-        <table class="data operation-data-table receipt-table">
-            <thead><tr><th>Отправление</th><th>Маршрут и курьер</th><th>Состав</th><th>Передано</th><th>Приёмка</th></tr></thead>
-            <tbody>
-            {% for shipment in incoming %}
-            <tr>
-                <td><strong class="receipt-shipment-number">{{ shipment.number }}</strong></td>
-                <td><span class="receipt-source">{{ shipment.source }}</span><span class="receipt-secondary">{{ shipment.courier }}</span></td>
-                <td>
-                    <span class="receipt-count">{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</span>
+    <div class="workspace-registry">
+        {% for shipment in incoming %}
+        <details class="receipt-shipment">
+            <summary class="workspace-row">
+                <span><strong>Отправление № {{ shipment.number }}</strong><span class="receipt-secondary">{{ shipment.source }} · {{ shipment.courier }}</span></span>
+                <span>{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</span>
+                <span class="muted">{{ shipment.handed_over_at }}</span>
+            </summary>
+            <div class="receipt-shipment-content">
                     <details class="manifest-details">
                         <summary>Открыть манифест</summary>
                         <div class="manifest-content">
@@ -47,9 +46,7 @@
                             {% endif %}
                         </div>
                     </details>
-                </td>
-                <td class="receipt-date">{{ shipment.handed_over_at }}</td>
-                <td>
+                <h3>Коробки в отправлении</h3>
                     {% for box in shipment.boxes %}
                     {% if box.received %}<p>{{ box.box_number }} — принята</p>{% else %}
                     <form method="post" action="/receive/box" class="receipt-confirm-form">
@@ -97,11 +94,9 @@
                         <button class="btn btn-primary" type="submit">Принять целиком</button>
                     </form>
                     {% endif %}
-                </td>
-            </tr>
-            {% endfor %}
-            </tbody>
-        </table>
+            </div>
+        </details>
+        {% endfor %}
     </div>
     {% else %}
     <div class="empty-state receipt-empty">

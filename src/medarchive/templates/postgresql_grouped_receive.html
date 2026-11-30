@@ -6,9 +6,12 @@
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 {% for entry in incoming %}
-<section class="card operation-panel">
-<h2>Отправление № {{ entry.shipment.shipment_number }}</h2>
-<p>Курьер: {{ entry.shipment.courier_name or '—' }} · Получено {{ entry.received_count }} из {{ entry.cards|length }}</p>
+<details class="card operation-panel request-panel">
+<summary class="workspace-row">
+    <strong>Отправление № {{ entry.shipment.shipment_number }}</strong>
+    <span>Курьер: {{ entry.shipment.courier_name or '—' }}</span>
+    <span class="badge badge-neutral">Получено {{ entry.received_count }} из {{ entry.cards|length }}</span>
+</summary>
 <form method="post" action="/central/receive/grouped/confirm">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
 <input type="hidden" name="shipment_id" value="{{ entry.shipment.id }}">
@@ -23,7 +26,7 @@
 </tbody></table></div>
 <button class="btn btn-primary" type="submit">Подтвердить получение выбранных карт</button>
 </form>
-</section>
+</details>
 {% else %}
 <section class="card operation-panel"><p>Нет отправлений, ожидающих получения.</p></section>
 {% endfor %}

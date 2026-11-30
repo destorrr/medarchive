@@ -5,7 +5,7 @@
 </header>
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
-<section class="card operation-panel">
+<section class="card operation-panel workspace-search-panel">
     <h2>Новая заявка</h2>
     <form method="get" action="/requests/grouped" role="search">
         <label for="query">ФИО пациента</label>
@@ -25,9 +25,11 @@
 </section>
 {% set states = {'draft':'Черновик','submitted':'Отправлена в архив','processing':'В обработке','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает обработки','extracted':'Подготовлена','not_found':'Не найдена','removed_by_archive':'Исключена архивом','issued_pending_receipt':'В пути'} %}
 {% for entry in requests %}
-<section class="card operation-panel">
-    <h2>Заявка от {{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry.items|length }} карт</h2>
-    <p>{{ states.get(entry.parent.status, entry.parent.status) }}</p>
+<details class="card operation-panel request-panel"{% if entry.parent.status == 'draft' %} open{% endif %}>
+    <summary class="workspace-row">
+        <strong>Заявка от {{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry.items|length }} карт</strong>
+        <span class="badge badge-neutral">{{ states.get(entry.parent.status, entry.parent.status) }}</span>
+    </summary>
     {% if entry.parent.status == 'draft' %}
     <form method="post" action="/requests/grouped/edit">
         <input type="hidden" name="command_id" value="{{ command_key() }}">
@@ -55,6 +57,6 @@
         <p>{{ item.full_name }} · {{ item.card_number }} — {{ states.get(item.status,item.status) }}</p>
         {% endfor %}
     {% endif %}
-</section>
+</details>
 {% else %}<p>Заявок пока нет.</p>{% endfor %}
 {% endblock %}
