@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="page-header shipment-page-header">
-  <div><p class="eyebrow"><a href="/shipments">Отправления</a> · карточка отправления</p>
+  <div><p class="eyebrow"><a href="{{ '/transfer#sent-register' if role_label == 'Филиал' else '/shipments' }}">Отправления</a> · карточка отправления</p>
     <h1>Отправление № {{ shipment.number }}</h1>
     <p class="page-description">Сведения о маршруте, курьере, составе и последовательности событий.</p></div>
-  <a class="btn btn-secondary" href="/shipments">К списку</a>
+  <a class="btn btn-secondary" href="{{ '/transfer#sent-register' if role_label == 'Филиал' else '/shipments' }}">К списку</a>
 </header>
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}

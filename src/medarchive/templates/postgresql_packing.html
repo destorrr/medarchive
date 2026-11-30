@@ -50,8 +50,12 @@
     });
     document.querySelectorAll("[data-branch-toggle]").forEach(button => button.addEventListener("click", () => {
         const panel = document.getElementById(button.dataset.branchToggle);
-        panel.hidden = !panel.hidden;
-        button.setAttribute("aria-expanded", String(!panel.hidden));
+        const open = panel.hidden;
+        document.querySelectorAll("[data-branch-toggle]").forEach(other => {
+            const otherPanel = document.getElementById(other.dataset.branchToggle);
+            otherPanel.hidden = other !== button || !open;
+            other.setAttribute("aria-expanded", String(!otherPanel.hidden));
+        });
         if (!panel.hidden) panel.querySelector("input:not([type=hidden])")?.focus();
         else field.focus();
     }));

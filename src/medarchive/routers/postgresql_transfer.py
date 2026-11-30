@@ -50,6 +50,10 @@ async def _transfer_context(
     couriers = []
     drafts = []
     sent = []
+    register = request.query_params.get("register", "all")
+    if register not in ("all", "current", "history"):
+        register = "all"
+    selected_status = request.query_params.get("status", "")
     created_from = request.query_params.get('created_from', '')
     created_to = request.query_params.get('created_to', '')
     if source is not None:
@@ -114,9 +118,16 @@ async def _transfer_context(
 
     if source is not None:
         from medarchive.routers.postgresql_shipments import _courier_names_at_assignment, _department_name, STATUS_LABELS
+        from medarchive.services.postgresql_manifest import manifest_cards
         stmt = select(Shipment, Courier).join(Courier, Courier.id == Shipment.courier_id).where(
             Shipment.from_location_id == source.id, Shipment.status != "draft"
         )
+        if register == "current":
+            stmt = stmt.where(Shipment.status.notin_(("received", "cancelled")))
+        elif register == "history":
+            stmt = stmt.where(Shipment.status.in_(("received", "cancelled")))
+        if selected_status in STATUS_LABELS and selected_status != "draft":
+            stmt = stmt.where(Shipment.status == selected_status)
         for raw, lower in ((created_from, True), (created_to, False)):
             if raw:
                 try:
@@ -133,7 +144,8 @@ async def _transfer_context(
             ).where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number))).all()
             sent.append(dict(id=shipment.id, number=shipment.shipment_number,
                              created_at=shipment.created_at, courier=names.get(shipment.id, courier.full_name),
-                             boxes=numbers, status=STATUS_LABELS[shipment.status],
+                             boxes=numbers, box_count=len(numbers), card_count=len(await manifest_cards(session, shipment)),
+                             status=shipment.status, status_label=STATUS_LABELS[shipment.status],
                              source=await _department_name(session, source),
                              destination=await _department_name(session, target)))
     initials = "".join(part[0] for part in (user.full_name or "").split()[:2]).upper()
@@ -165,6 +177,8 @@ async def _transfer_context(
         "ready_boxes": ready_boxes,
         "drafts": drafts,
         "sent": sent,
+        "register": register,
+        "selected_status": selected_status,
         "created_from": created_from,
         "created_to": created_to,
         "destinations": destinations,

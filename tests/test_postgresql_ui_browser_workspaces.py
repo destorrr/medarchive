@@ -515,9 +515,13 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         assert not page.locator("#manual-name").is_visible()
         page.get_by_role("button", name="Найти карту по ФИО").click()
         assert page.locator("#packing-query").is_visible()
-        page.get_by_role("button", name="Найти карту по ФИО").click()
         page.get_by_role("button", name="Создать карту вручную").click()
         assert page.locator("#manual-name").is_visible()
+        assert not page.locator("#packing-query").is_visible()
+        page.get_by_role("button", name="Найти карту по ФИО").click()
+        assert page.locator("#packing-query").is_visible()
+        assert not page.locator("#manual-name").is_visible()
+        page.get_by_role("button", name="Создать карту вручную").click()
         page.get_by_role("button", name="Создать карту вручную").click()
         scan(payload)
         page.locator(".flash-success").wait_for()
@@ -612,6 +616,14 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         assert drafts.count() == 1
         drafts.filter(has=page.get_by_text(f"Курьер: {second_courier}", exact=True)).get_by_role("button", name="Передать курьеру").click()
         page.locator(".flash-success").wait_for()
+
+        register = page.locator("#sent-register")
+        assert register.locator("table.shipment-table tbody tr").count() == 2
+        assert register.get_by_role("columnheader").all_inner_texts() == ["Отправление", "Маршрут", "Курьер", "Состав", "Статус", "Создано"]
+        register.get_by_role("link", name="Завершённые").click()
+        assert register.locator("table.shipment-table tbody tr").count() == 0
+        register.get_by_role("link", name="Текущие").click()
+        assert register.locator("table.shipment-table tbody tr").count() == 2
 
         with postgres_chromium.new_context() as archive:
             archive_page = archive.new_page()
