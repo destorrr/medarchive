@@ -37,5 +37,19 @@
         </div>
         {% endfor %}
     </div>
+    <details>
+        <summary>Значения по периодам</summary>
+        <div class="table-wrap" role="region" tabindex="0" aria-label="{{ title }} — значения">
+            <table class="data">
+                <thead><tr><th scope="col">Период</th>{% for item in series %}<th scope="col">{{ item.label }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                {% for point in series[0].points %}
+                {% set index = loop.index0 %}
+                <tr><th scope="row">{{ point.label }}</th>{% for item in series %}<td>{{ item.points[index].count }}</td>{% endfor %}</tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
 </section>
 {% endmacro %}

@@ -316,6 +316,7 @@ async def receive_confirm(
 @router.get("/placement")
 async def placement_page(
     request: Request,
+    selected_box: uuid.UUID | None = None,
     error: str | None = None,
     message: str | None = None,
     user: User = Depends(archive_only),
@@ -433,8 +434,16 @@ async def placement_page(
             WHERE user_id=:actor AND permission_code='placement_correct')
     """), {"actor": user.id}))
     storage_boxes = boxes + [row[0] for row in placed_boxes]
+    focused_box = None
+    if selected_box:
+        focused_box = next((box for box in storage_boxes if box.id == selected_box), None)
+        if focused_box is None:
+            raise HTTPException(404)
+        boxes = [box for box in boxes if box.id == selected_box]
+        box_items = [item for item in box_items if item["box"].id == selected_box]
+        placed_boxes = [row for row in placed_boxes if row[0].id == selected_box]
     storage_items = []
-    for box in storage_boxes:
+    for box in storage_boxes if focused_box is None else [focused_box]:
         members = list((await session.scalars(select(Card)
             .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
             .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
@@ -445,7 +454,7 @@ async def placement_page(
     return await _render_page(
         request, user, session, "postgresql_placement.html",
         storage_boxes=storage_boxes, storage_items=storage_items, target_storage=target_storage, command_key=uuid.uuid4,
-        can_correct_placement=can_correct_placement,
+        can_correct_placement=can_correct_placement, focused_box=focused_box,
         empty_box_ids={item["box"].id for item in storage_items if not item["cards"]},
         boxes=boxes, cards=cards, shelves=shelves, box_items=box_items,
         placed_boxes=placed_boxes, placed_cards=placed_cards,
@@ -1097,8 +1106,9 @@ async def grouped_requests_page(
     requests = []
     for parent in parents:
         items = (await session.execute(text("""
-            SELECT i.id,i.card_id,i.status,c.card_number,c.full_name
+            SELECT i.id,i.card_id,i.status,c.card_number,c.full_name,c.date_of_birth,sc.received_at
             FROM archive_request_items i JOIN cards c ON c.id=i.card_id
+            LEFT JOIN shipment_cards sc ON sc.request_item_id=i.id
             WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
             ORDER BY c.full_name,c.card_number
         """), {"id": parent["id"]})).mappings().all()

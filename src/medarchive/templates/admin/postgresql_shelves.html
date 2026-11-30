@@ -1,5 +1,21 @@
 {% extends "base.html" %}
 {% block content %}
+{% if selected_item %}
+<a class="btn btn-secondary" href="/admin/sections">К списку</a>
+<h1>Архивная полка</h1>
+<p>{{ 'Активная запись' if selected_item.is_active else 'Отключена' }}</p>
+<form class="operation-form" method="post" action="/admin/sections/{{ selected_item.id }}/edit">
+    <input type="hidden" name="command_id" value="{{ command_key() }}">
+    <label>Секция <input name="section_name" maxlength="120" required value="{{ selected_item.section_name }}"></label>
+    <label>Полка <input name="shelf_name" maxlength="120" required value="{{ selected_item.shelf_name }}"></label>
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+</form>
+<form class="workspace-actions" method="post" action="/admin/sections/{{ selected_item.id }}/status">
+    <input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="is_active" value="{{ 'false' if selected_item.is_active else 'true' }}">
+    <button type="submit" class="btn btn-secondary">{{ 'Отключить' if selected_item.is_active else 'Восстановить' }}</button>
+</form>
+{% else %}
 <section class="page-header admin-page-header">
     <div>
         <div class="eyebrow">Администрирование</div>
@@ -48,26 +64,13 @@
             <tbody>
             {% for shelf in shelves %}
             <tr>
-                <td>
-                    <form id="shelf-{{ shelf.id }}" method="post" action="/admin/sections/{{ shelf.id }}/edit">
-<input type="hidden" name="command_id" value="{{ command_key() }}"></form>
-                    <input class="shelf-section-input" aria-label="Секция полки {{ shelf.shelf_name }}" name="section_name" value="{{ shelf.section_name }}" maxlength="120" form="shelf-{{ shelf.id }}" required>
-                </td>
-                <td><input class="shelf-name-input" aria-label="Обозначение полки в секции {{ shelf.section_name }}" name="shelf_name" value="{{ shelf.shelf_name }}" maxlength="120" form="shelf-{{ shelf.id }}" required></td>
+                <td>{{ shelf.section_name }}</td>
+                <td>{{ shelf.shelf_name }}</td>
                 <td>
                     {% if shelf.is_active %}<span class="status-pill status-pill-success">Активна</span>
                     {% else %}<span class="status-pill status-pill-muted">Отключена</span>{% endif %}
                 </td>
-                <td>
-                    <div class="shelf-row-actions">
-                        <button class="btn btn-secondary btn-sm" type="submit" form="shelf-{{ shelf.id }}">Сохранить</button>
-                        <form method="post" action="/admin/sections/{{ shelf.id }}/status">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                            <input type="hidden" name="is_active" value="{{ 'false' if shelf.is_active else 'true' }}">
-                            <button class="btn btn-quiet btn-sm" type="submit">{{ "Отключить" if shelf.is_active else "Восстановить" }}</button>
-                        </form>
-                    </div>
-                </td>
+                <td><a class="btn btn-secondary" href="/admin/sections?selected={{ shelf.id }}">Открыть карточку</a></td>
             </tr>
             {% endfor %}
             </tbody>
@@ -81,4 +84,5 @@
     </div>
     {% endif %}
 </section>
+{% endif %}
 {% endblock %}

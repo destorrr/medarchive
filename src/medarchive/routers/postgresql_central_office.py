@@ -203,6 +203,7 @@ async def central_receive_confirm(
 @router.get("/central/packing")
 async def central_packing_page(
     request: Request,
+    box_id: uuid.UUID | None = None,
     message: str | None = None,
     error: str | None = None,
     user: User = Depends(central_only),
@@ -227,6 +228,7 @@ async def central_packing_page(
                     Box.status == "active",
                     Box.current_shipment_id.is_(None),
                     ~active_manifest_box,
+                    *([Box.id == box_id] if box_id else []),
                 ).order_by(Box.created_at.desc())
             )
         ).all())
@@ -265,9 +267,11 @@ async def central_packing_page(
                 )
             ).all())
             box_items.append({"box": box, "cards": box_cards})
+    if box_id and not box_items:
+        raise HTTPException(404)
     return await _render(
         request, user, session, "postgresql_central_packing.html",
-        boxes=boxes, cards=cards, box_items=box_items, error=error, success=message, command_key=uuid.uuid4,
+        boxes=boxes, cards=cards, box_items=box_items, selected_box=box_id, error=error, success=message, command_key=uuid.uuid4,
     )
 
 
@@ -323,7 +327,7 @@ async def central_add_card(
         await session.rollback()
         await session.refresh(user)
         return await central_packing_page(request, error=str(exc), user=user, session=session)
-    return RedirectResponse("/central/packing?message=Карта+добавлена+в+коробку", status_code=303)
+    return RedirectResponse(f"/central/packing?box_id={box_id}&message=Карта+добавлена+в+коробку", status_code=303)
 
 
 @router.post("/central/packing/remove-card")
@@ -344,7 +348,7 @@ async def central_remove_card(
         await session.rollback()
         await session.refresh(user)
         return await central_packing_page(request, error=str(exc), user=user, session=session)
-    return RedirectResponse("/central/packing?message=Карта+извлечена+из+коробки", status_code=303)
+    return RedirectResponse(f"/central/packing?box_id={box_id}&message=Карта+извлечена+из+коробки", status_code=303)
 
 
 @router.post("/central/packing/write-off-box")

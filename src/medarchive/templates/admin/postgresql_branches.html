@@ -1,5 +1,21 @@
 {% extends "base.html" %}
 {% block content %}
+{% if selected_item %}
+<a class="btn btn-secondary" href="/admin/branches">К списку</a>
+<h1>Филиал</h1>
+<p>{{ 'Активная запись' if selected_item.is_active else 'Отключена' }}</p>
+<form class="operation-form" method="post" action="/admin/branches/{{ selected_item.id }}/edit">
+    <input type="hidden" name="command_id" value="{{ command_key() }}">
+    <label>Код филиала <input name="code" maxlength="64" required value="{{ selected_item.code }}"></label>
+    <label>Название филиала <input name="name" maxlength="255" required value="{{ selected_item.name }}"></label>
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+</form>
+<form class="workspace-actions" method="post" action="/admin/branches/{{ selected_item.id }}/status">
+    <input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="is_active" value="{{ 'false' if selected_item.is_active else 'true' }}">
+    <button type="submit" class="btn btn-secondary">{{ 'Отключить' if selected_item.is_active else 'Восстановить' }}</button>
+</form>
+{% else %}
 <section class="page-header admin-page-header">
     <div>
         <div class="eyebrow">Администрирование</div>
@@ -49,26 +65,13 @@
             <tbody>
             {% for b in branches %}
             <tr>
-                <td>
-                    <form id="branch-{{ b.id }}" method="post" action="/admin/branches/{{ b.id }}/edit">
-<input type="hidden" name="command_id" value="{{ command_key() }}"></form>
-                    <input class="branch-code-input" aria-label="Код филиала {{ b.name }}" type="text" name="code" value="{{ b.code }}" maxlength="64" form="branch-{{ b.id }}" required>
-                </td>
-                <td><input class="branch-name-input" aria-label="Название филиала {{ b.code }}" type="text" name="name" value="{{ b.name }}" maxlength="255" form="branch-{{ b.id }}" required></td>
+                <td>{{ b.code }}</td>
+                <td>{{ b.name }}</td>
                 <td>
                     {% if b.is_active %}<span class="status-pill status-pill-success">Активен</span>
                     {% else %}<span class="status-pill status-pill-muted">Отключён</span>{% endif %}
                 </td>
-                <td>
-                    <div class="branch-row-actions">
-                        <button type="submit" form="branch-{{ b.id }}" class="btn btn-secondary btn-sm">Сохранить</button>
-                        <form method="post" action="/admin/branches/{{ b.id }}/status">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                            <input type="hidden" name="is_active" value="{{ 'false' if b.is_active else 'true' }}">
-                            <button type="submit" class="btn btn-quiet btn-sm">{{ "Отключить" if b.is_active else "Восстановить" }}</button>
-                        </form>
-                    </div>
-                </td>
+                <td><a class="btn btn-secondary" href="/admin/branches?selected={{ b.id }}">Открыть карточку</a></td>
             </tr>
             {% endfor %}
             </tbody>
@@ -81,4 +84,5 @@
     </div>
     {% endif %}
 </section>
+{% endif %}
 {% endblock %}

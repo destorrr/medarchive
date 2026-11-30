@@ -114,7 +114,11 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
             couriers_page = await client.get("/admin/couriers")
             assert couriers_page.status_code == 200, couriers_page.text
             assert courier_name in couriers_page.text
-            assert "Отключить" in couriers_page.text
+            assert f'href="/admin/couriers?selected={courier_id}"' in couriers_page.text
+            courier_page = await client.get("/admin/couriers", params={"selected": str(courier_id)})
+            assert courier_page.status_code == 200
+            assert f'action="/admin/couriers/{courier_id}/status"' in courier_page.text
+            assert "Отключить" in courier_page.text
             response = await client.post(
                 f"/admin/couriers/{courier_id}/status",
                 data={"is_active": "false"},

@@ -105,26 +105,20 @@
     <section aria-labelledby="box-content-title">
         <h2 id="box-content-title">Состав коробки</h2>
         {% if cards %}
-        <div class="table-wrap">
-            <table class="data operation-data-table">
-                <thead><tr><th>Номер карты</th><th>ФИО пациента</th><th class="act">Действие</th></tr></thead>
-                <tbody>
-                {% for card in cards %}
-                <tr>
-                    <td class="operation-card-number">{{ card.card_number }}</td>
-                    <td>{{ card.full_name }}</td>
-                    <td class="act">
-                        <form method="post" action="/packing/remove-card">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                            <input type="hidden" name="box_id" value="{{ box.id }}">
-                            <input type="hidden" name="card_id" value="{{ card.id }}">
-                            <button class="btn btn-danger-ghost" type="submit">Извлечь</button>
-                        </form>
-                    </td>
-                </tr>
-                {% endfor %}
-                </tbody>
-            </table>
+        <div class="workspace-registry">
+            {% for card in cards %}
+            <article class="workspace-row">
+                <div><strong>{{ card.full_name }}</strong>
+                    <div class="muted">№ <span class="operation-card-number">{{ card.card_number }}</span> · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</div>
+                </div>
+                <form method="post" action="/packing/remove-card">
+                    <input type="hidden" name="command_id" value="{{ command_key() }}">
+                    <input type="hidden" name="box_id" value="{{ box.id }}">
+                    <input type="hidden" name="card_id" value="{{ card.id }}">
+                    <button class="btn btn-secondary" type="submit">Убрать из коробки</button>
+                </form>
+            </article>
+            {% endfor %}
         </div>
         {% else %}
         <div class="empty-state compact-empty">

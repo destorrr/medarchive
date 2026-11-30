@@ -1,20 +1,52 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="page-header operation-page-header">
-    <div><p class="eyebrow">Логистика центрального офиса</p><h1>Упаковка и коробки</h1><p class="page-description">Формируйте транспортные коробки из карт на балансе ЦО. Карты во внешнем ответственном хранении недоступны для упаковки.</p></div>
+    <div><p class="eyebrow">Логистика центрального офиса</p><h1>{{ "Коробка " ~ box_items[0].box.box_number if selected_box else "Упаковка и коробки" }}</h1><p class="page-description">Формируйте транспортные коробки из карт на балансе ЦО. Карты во внешнем ответственном хранении недоступны для упаковки.</p></div>
 </header>
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+{% if selected_box %}
+<a class="btn btn-secondary" href="/central/packing">К коробкам</a>
+{% else %}
+<div class="workspace-actions">
+    <a class="btn btn-secondary" href="/central/transfer">Подготовка отправления</a>
+    <a class="btn btn-secondary" href="/shipments">К списку отправлений</a>
+</div>
+{% endif %}
 <section class="card operation-panel">
     <div class="panel-heading"><div><p class="eyebrow">Состав и повторное использование</p><h2>Коробки на балансе ЦО</h2></div><span class="badge badge-neutral">{{ boxes|length }} коробок</span></div>
-    {% if boxes %}<div class="packing-box-list">{% for item in box_items %}<details class="packing-box-item"><summary class="packing-box-heading"><div><span class="eyebrow">Транспортная коробка</span><strong>{{ item.box.box_number }}</strong><span class="receipt-secondary">{{ item.cards|length }} карт</span></div></summary><a class="btn btn-secondary" href="/boxes/{{ item.box.id }}/label" target="_blank" rel="noopener">QR-этикетка</a>
+    {% if boxes %}<div class="packing-box-list">{% for item in box_items %}<article class="packing-box-item"><div class="packing-box-heading"><div><span class="eyebrow">Транспортная коробка</span><strong>{{ item.box.box_number }}</strong><span class="receipt-secondary">{{ item.cards|length }} карт</span></div>
+    {% if not selected_box %}<a class="btn btn-secondary" href="/central/packing?box_id={{ item.box.id }}">Открыть коробку</a>{% endif %}
+    </div>
+    {% if selected_box %}
+    <a class="btn btn-secondary" href="/boxes/{{ item.box.id }}/label" target="_blank" rel="noopener">QR-этикетка</a>
     {% if item.cards %}<div class="packing-members">{% for card in item.cards %}<div class="packing-member"><div><strong>{{ card.card_number }}</strong><span>{{ card.full_name }}</span></div><form method="post" action="/central/packing/remove-card">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-ghost" type="submit">Извлечь</button></form></div>{% endfor %}</div>{% else %}<div class="packing-empty-box"><span>Коробка пуста</span><form method="post" action="/central/packing/write-off-box" onsubmit="return confirm('Списать пустую коробку? Повторное использование будет запрещено.');">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><button class="btn btn-danger-ghost" type="submit">Списать пустую коробку</button></form></div>{% endif %}
-    {% if cards %}<form method="post" action="/central/packing/add-card" class="packing-add-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><label class="sr-only" for="central-add-{{ item.box.id }}">Добавить карту</label><select id="central-add-{{ item.box.id }}" name="card_id" required><option value="">— Добавить отдельную карту —</option>{% for card in cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }}</option>{% endfor %}</select><button class="btn btn-secondary" type="submit">Добавить</button></form>{% endif %}
-    </details>{% endfor %}</div>{% else %}<div class="empty-state compact-empty"><strong>Коробок на балансе ЦО пока нет</strong></div>{% endif %}
+    <div class="workspace-scan" data-central-scan hidden>
+        <label for="central-qr">Сканируйте QR медицинской карты</label>
+        <input id="central-qr" autocomplete="off" spellcheck="false" placeholder="Поле приёма QR-кода">
+        <p role="status" data-scan-feedback></p>
+    </div>
+    <details class="packing-action">
+        <summary class="btn btn-secondary">Найти существующую карту</summary>
+        <form method="post" action="/central/packing/add-card" class="packing-add-form" id="central-add-card">
+            <input type="hidden" name="command_id" value="{{ command_key() }}">
+            <input type="hidden" name="box_id" value="{{ item.box.id }}">
+            <label for="central-card-filter" data-card-filter hidden>ФИО или номер <input id="central-card-filter" type="search"></label>
+            <label for="central-card-select">Карта</label>
+            <select id="central-card-select" name="card_id" required>
+                <option value="">Выберите карту</option>
+                {% for card in cards %}
+                <option value="{{ card.id }}" data-card-number="{{ card.card_number }}">{{ card.full_name }} · {{ card.card_number }}</option>
+                {% endfor %}
+            </select>
+            <button class="btn btn-primary" type="submit">Добавить</button>
+        </form>
+    </details>
+    {% endif %}</article>{% endfor %}</div>{% else %}<div class="empty-state compact-empty"><strong>Коробок на балансе ЦО пока нет</strong></div>{% endif %}
 </section>
+{% if not selected_box %}
 <details class="card central-new-box">
 <summary>Создать коробку и выбрать карты</summary>
 <div class="central-packing-selection">
@@ -29,4 +61,54 @@
 </section>
 </div>
 </details>
+{% endif %}
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+(() => {
+    const scan = document.querySelector("[data-central-scan]");
+    if (!scan) return;
+    const input = scan.querySelector("input");
+    const feedback = scan.querySelector("[data-scan-feedback]");
+    const form = document.getElementById("central-add-card");
+    const select = document.getElementById("central-card-select");
+    const options = [...select.querySelectorAll("[data-card-number]")];
+    const filter = document.getElementById("central-card-filter");
+    const normalize = value => value.trim().toLocaleLowerCase("ru");
+    scan.hidden = false;
+    form.querySelector("[data-card-filter]").hidden = false;
+    input.focus({preventScroll: true});
+    filter.addEventListener("input", () => {
+        select.value = "";
+        for (const option of options) {
+            option.hidden = !normalize(option.text).includes(normalize(filter.value));
+        }
+    });
+    input.addEventListener("keydown", event => {
+        if (event.key !== "Enter" || event.isComposing) return;
+        event.preventDefault();
+        const raw = input.value.trim();
+        let number = raw;
+        if (raw.startsWith("{")) {
+            try {
+                number = JSON.parse(raw)?.card_number;
+            } catch {
+                number = null;
+            }
+        }
+        const match = typeof number === "string" && options.find(
+            option => normalize(option.dataset.cardNumber) === normalize(number)
+        );
+        if (!match) {
+            feedback.textContent = "Карта не найдена среди доступных карт ЦО.";
+            return;
+        }
+        match.hidden = false;
+        select.value = match.value;
+        form.requestSubmit();
+    });
+})();
+</script>
 {% endblock %}

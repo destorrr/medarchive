@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -130,6 +130,10 @@ async def _transfer_context(
             {"url": "/packing", "label": "Упаковка коробки"},
             {"url": "/transfer", "label": "Передача курьеру"},
         ],
+        "batch_enabled": bool(await session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_shipment_draft_command"
+            "(uuid,text,uuid,uuid,uuid,uuid,uuid[],uuid,uuid)') IS NOT NULL"
+        ))),
         "ready_boxes": ready_boxes,
         "drafts": drafts,
         "destinations": destinations,
@@ -151,6 +155,55 @@ async def transfer_page(
     )
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_transfer.html", context=context
+    )
+
+
+@router.post("/transfer/drafts")
+async def create_draft_batch(
+    request: Request,
+    box_id: list[uuid.UUID] = Form(...),
+    box_courier: list[str] = Form(...),
+    to_location_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID = Form(...),
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    selected = dict(zip(box_id, box_courier))
+    try:
+        if len(box_id) != len(box_courier):
+            raise ValueError("Проверьте распределение коробок.")
+        try:
+            assignments = [(box, uuid.UUID(courier)) for box, courier in
+                           zip(box_id, box_courier, strict=True) if courier]
+        except ValueError as exc:
+            raise ValueError("Проверьте назначенных курьеров.") from exc
+        source = await session.scalar(select(Location.id).where(
+            Location.kind == "branch", Location.branch_id == user.branch_id,
+            Location.is_active.is_(True),
+        ))
+        target = await session.get(Location, to_location_id)
+        if source is None or target is None or target.kind != "archive":
+            raise ValueError("Для отправления требуется активный филиал и архив.")
+        drafts = await PostgreSQLShipmentWorkflow(session).create_box_drafts(
+            from_location_id=source, to_location_id=to_location_id,
+            actor_id=user.id, assignments=assignments, command_id=command_id,
+        )
+        numbers = ", ".join(str(draft.shipment_number) for draft in drafts)
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        reason = str(exc) if isinstance(exc, ValueError) else "Распределение конфликтует с текущим состоянием коробок."
+        context = await _transfer_context(
+            request, user, session, error=f"Черновики не сохранены. {reason}",
+        )
+        context.update(assignments=selected, selected_destination=to_location_id)
+        return request.app.state.templates.TemplateResponse(
+            request=request, name="postgresql_transfer.html", context=context,
+            status_code=422 if isinstance(exc, ValueError) else 409,
+        )
+    return RedirectResponse(
+        "/transfer?message=" + quote(f"Сохранены черновики № {numbers}.", safe=""), status_code=303,
     )
 
 

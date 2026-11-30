@@ -5,6 +5,7 @@ workflow never commit independently.
 """
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timezone
 
@@ -421,10 +422,12 @@ class PostgreSQLShipmentWorkflow:
                 )
                 await self.add_card_to_box(box_id=target_box_id, card_id=card_id, actor_id=actor.id)
 
-    async def _protected_draft(self, *, actor_id, action, shipment_id=None, source=None, target=None, courier=None, boxes=None, command_id=None):
+    async def _protected_draft(self, *, actor_id, action, shipment_id=None, source=None, target=None, courier=None, boxes=None, command_id=None, correlation_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_shipment_draft(uuid,text,uuid,uuid,uuid,uuid,uuid[])') IS NOT NULL"
         )):
+            if correlation_id is not None:
+                raise ShipmentWorkflowError("Пакетное создание черновиков недоступно для текущей схемы.")
             revision = await self.session.scalar(text("SELECT version_num FROM public.alembic_version"))
             if revision != "0024i_archive_repack" and await self._target_box_manifest():
                 raise RuntimeError("I10 shipment draft command migration is required")
@@ -433,16 +436,22 @@ class PostgreSQLShipmentWorkflow:
                   "target":target,"courier":courier,"boxes":list(boxes or [])}
         if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_shipment_draft_command(uuid,text,uuid,uuid,uuid,uuid,uuid[],uuid,uuid)') IS NOT NULL")):
             key = command_id or uuid.uuid4()
-            result = await self.session.scalar(text("SELECT public.medarchive_shipment_draft_command(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]),:key,:key)"), {**params,"key":key})
+            result = await self.session.scalar(text("SELECT public.medarchive_shipment_draft_command(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]),:key,:correlation)"),
+                                               {**params, "key": key, "correlation": correlation_id or key})
             code = result["result_code"]
             if code == "success":
+                if correlation_id is not None and result["correlation_id"] != str(correlation_id):
+                    raise ShipmentWorkflowError("Распределение уже было сохранено с другим составом. Обновите страницу.")
                 return uuid.UUID(result["result_payload"]["shipment_id"])
         else:
+            if correlation_id is not None:
+                raise ShipmentWorkflowError("Пакетное создание черновиков недоступно для текущей схемы.")
             row = (await self.session.execute(text("SELECT * FROM public.medarchive_shipment_draft(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]))"),params)).one()
             code = row.result_code
             if code == "ok":
                 return row.shipment_id
         errors = {
+            "idempotency_key_reused":"Распределение уже было сохранено с другим составом. Обновите страницу.",
             "actor":"Пользователь не найден или неактивен",
             "draft":"Черновик отправления не найден или уже передан курьеру",
             "author":"Операция доступна только автору черновика",
@@ -465,8 +474,10 @@ class PostgreSQLShipmentWorkflow:
         from_location_id: uuid.UUID,
         to_location_id: uuid.UUID,
         courier_id: uuid.UUID,
-        issued_by: uuid.UUID, command_id: uuid.UUID | None = None) -> Shipment:
-        protected = await self._protected_draft(actor_id=issued_by,action="create",source=from_location_id,target=to_location_id,courier=courier_id, command_id=command_id)
+        issued_by: uuid.UUID, command_id: uuid.UUID | None = None,
+        correlation_id: uuid.UUID | None = None,
+    ) -> Shipment:
+        protected = await self._protected_draft(actor_id=issued_by,action="create",source=from_location_id,target=to_location_id,courier=courier_id, command_id=command_id, correlation_id=correlation_id)
         if protected is not None:
             return await self.session.get(Shipment,protected,populate_existing=True)
         actor = await self._active_user(issued_by)
@@ -507,6 +518,40 @@ class PostgreSQLShipmentWorkflow:
             "courier_full_name": courier.full_name,
         })
         return shipment
+
+    async def create_box_drafts(
+        self, *, from_location_id: uuid.UUID, to_location_id: uuid.UUID,
+        actor_id: uuid.UUID, assignments: list[tuple[uuid.UUID, uuid.UUID]],
+        command_id: uuid.UUID,
+    ) -> list[Shipment]:
+        """Create and reserve every courier manifest in the same transaction."""
+        if not assignments:
+            raise ShipmentWorkflowError("Назначьте курьера хотя бы одной коробке.")
+        if len({box_id for box_id, _ in assignments}) != len(assignments):
+            raise ShipmentWorkflowError("Назначьте каждой коробке только одного курьера.")
+        groups: dict[uuid.UUID, list[uuid.UUID]] = {}
+        for box_id, courier_id in sorted(assignments):
+            groups.setdefault(courier_id, []).append(box_id)
+
+        # Slot keys survive replays. The returned correlation binds the first
+        # protected command to the entire batch, including any later groups.
+        payload = json.dumps([str(from_location_id), str(to_location_id),
+                              [(str(box), str(courier)) for box, courier in sorted(assignments)]])
+        correlation_id = uuid.uuid5(command_id, payload)
+        drafts = []
+        async with self.session.begin_nested():
+            for index, (courier_id, box_ids) in enumerate(sorted(groups.items())):
+                draft = await self.create_draft(
+                    from_location_id=from_location_id, to_location_id=to_location_id,
+                    courier_id=courier_id, issued_by=actor_id, correlation_id=correlation_id,
+                    command_id=uuid.uuid5(command_id, f"box-draft-batch:{index}:create"),
+                )
+                await self.edit_box_draft(
+                    shipment_id=draft.id, actor_id=actor_id, box_ids=box_ids, courier_id=courier_id,
+                    command_id=uuid.uuid5(command_id, f"box-draft-batch:{index}:manifest"),
+                )
+                drafts.append(draft)
+        return drafts
 
     async def edit_box_draft(
         self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID,

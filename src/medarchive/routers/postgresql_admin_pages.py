@@ -79,14 +79,18 @@ async def admin_home(
 @router.get("/admin/branches")
 async def branches_page(
     request: Request,
+    selected: uuid.UUID | None = None,
     user: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     branches = await PostgreSQLAdminService(session).list_branches()
+    selected_item = next((item for item in branches if item.id == selected), None) if selected else None
+    if selected and selected_item is None:
+        raise HTTPException(404)
     return request.app.state.templates.TemplateResponse(
         request=request,
         name="admin/postgresql_branches.html",
-        context=_context(request, user, branches=branches),
+        context=_context(request, user, branches=branches, selected_item=selected_item),
     )
 
 
@@ -361,14 +365,18 @@ async def users_card_correct(
 @router.get("/admin/couriers")
 async def couriers_page(
     request: Request,
+    selected: uuid.UUID | None = None,
     user: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     couriers = await PostgreSQLAdminService(session).list_couriers()
+    selected_item = next((item for item in couriers if item.id == selected), None) if selected else None
+    if selected and selected_item is None:
+        raise HTTPException(404)
     return request.app.state.templates.TemplateResponse(
         request=request,
         name="admin/postgresql_couriers.html",
-        context=_context(request, user, couriers=couriers),
+        context=_context(request, user, couriers=couriers, selected_item=selected_item),
     )
 
 
@@ -437,14 +445,18 @@ async def couriers_status(
 @router.get("/admin/sections")
 async def shelves_page(
     request: Request,
+    selected: uuid.UUID | None = None,
     user: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     shelves = await PostgreSQLAdminService(session).list_shelves()
+    selected_item = next((item for item in shelves if item.id == selected), None) if selected else None
+    if selected and selected_item is None:
+        raise HTTPException(404)
     return request.app.state.templates.TemplateResponse(
         request=request,
         name="admin/postgresql_shelves.html",
-        context=_context(request, user, shelves=shelves),
+        context=_context(request, user, shelves=shelves, selected_item=selected_item),
     )
 
 

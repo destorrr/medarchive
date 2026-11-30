@@ -23,24 +23,35 @@
         {% endif %}
     </div>
 </details>
-                <h2>Коробки в отправлении</h2>
-{% for box in shipment.boxes %}
-{% if box.received %}<p>{{ box.box_number }} — принята</p>{% else %}
-<form method="post" action="/receive/box" class="receipt-confirm-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-    <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
-    <input type="hidden" name="box_id" value="{{ box.id }}">
-    <button class="btn btn-primary" type="submit">Принять {{ box.box_number }}</button>
-</form>
-<form method="post" action="/receive/discrepancy">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-    <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
-    <input type="hidden" name="box_id" value="{{ box.id }}">
-    <input type="hidden" name="kind" value="missing_box">
-    <button class="btn btn-secondary" type="submit">Не поступила {{ box.box_number }}</button>
-</form>
-{% endif %}
-{% endfor %}
+<h2>Коробки в отправлении</h2>
+<div class="workspace-registry">
+    {% for box in shipment.boxes %}
+    <article class="workspace-row">
+        <div><strong>{{ box.box_number }}</strong>
+            <span class="badge badge-{{ 'success' if box.received else 'warning' }}">{{ 'Принята' if box.received else 'Ожидается' }}</span>
+        </div>
+        <div class="workspace-actions">
+        {% if box.received %}
+            <a class="btn btn-secondary" href="/storage?box_id={{ box.id }}">К размещению</a>
+        {% else %}
+            <form method="post" action="/receive/box">
+                <input type="hidden" name="command_id" value="{{ command_key() }}">
+                <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+                <input type="hidden" name="box_id" value="{{ box.id }}">
+                <button class="btn btn-primary" type="submit" aria-label="Принять {{ box.box_number }}">Подтвердить приёмку</button>
+            </form>
+            <form method="post" action="/receive/discrepancy">
+                <input type="hidden" name="command_id" value="{{ command_key() }}">
+                <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+                <input type="hidden" name="box_id" value="{{ box.id }}">
+                <input type="hidden" name="kind" value="missing_box">
+                <button class="btn btn-secondary" type="submit" aria-label="Не поступила {{ box.box_number }}">Не поступила</button>
+            </form>
+        {% endif %}
+        </div>
+    </article>
+    {% endfor %}
+</div>
 <section>
     <h2>Расхождения</h2>
     {% for d in shipment.discrepancies %}
@@ -53,7 +64,7 @@
         <button class="btn btn-secondary" type="submit">Подтвердить обработку</button>
     </form>
     {% endif %}
-    {% endfor %}
+    {% else %}<p class="muted">Расхождений нет.</p>{% endfor %}
     {% if not shipment.received_at %}
     <form method="post" action="/receive/discrepancy">
 <input type="hidden" name="command_id" value="{{ command_key() }}">

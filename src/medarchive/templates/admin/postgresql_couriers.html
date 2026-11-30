@@ -1,5 +1,20 @@
 {% extends "base.html" %}
 {% block content %}
+{% if selected_item %}
+<a class="btn btn-secondary" href="/admin/couriers">К списку</a>
+<h1>Курьер</h1>
+<p>{{ 'Активная запись' if selected_item.is_active else 'Отключена' }}</p>
+<form class="operation-form" method="post" action="/admin/couriers/{{ selected_item.id }}/edit">
+    <input type="hidden" name="command_id" value="{{ command_key() }}">
+    <label>ФИО курьера <input name="full_name" maxlength="255" required value="{{ selected_item.full_name }}"></label>
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+</form>
+<form class="workspace-actions" method="post" action="/admin/couriers/{{ selected_item.id }}/status">
+    <input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="is_active" value="{{ 'false' if selected_item.is_active else 'true' }}">
+    <button type="submit" class="btn btn-secondary">{{ 'Отключить' if selected_item.is_active else 'Восстановить' }}</button>
+</form>
+{% else %}
 <section class="page-header admin-page-header">
     <div>
         <div class="eyebrow">Администрирование</div>
@@ -49,22 +64,7 @@
                     {% if courier.is_active %}<span class="status-pill status-pill-success">Активен</span>
                     {% else %}<span class="status-pill status-pill-muted">Отключён</span>{% endif %}
                 </td>
-                <td>
-                    <details>
-                        <summary>Изменить ФИО</summary>
-                        <form method="post" action="/admin/couriers/{{ courier.id }}/edit">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                            <label for="courier-name-{{ courier.id }}">ФИО курьера</label>
-                            <input id="courier-name-{{ courier.id }}" name="full_name" value="{{ courier.full_name }}" maxlength="255" required>
-                            <button type="submit" class="btn btn-secondary btn-sm">Сохранить</button>
-                        </form>
-                    </details>
-                    <form class="courier-status-form" method="post" action="/admin/couriers/{{ courier.id }}/status">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                        <input type="hidden" name="is_active" value="{{ 'false' if courier.is_active else 'true' }}">
-                        <button type="submit" class="btn btn-quiet btn-sm">{{ "Отключить" if courier.is_active else "Восстановить" }}</button>
-                    </form>
-                </td>
+                <td><a class="btn btn-secondary" href="/admin/couriers?selected={{ courier.id }}">Открыть карточку</a></td>
             </tr>
             {% endfor %}
             </tbody>
@@ -77,4 +77,5 @@
     </div>
     {% endif %}
 </section>
+{% endif %}
 {% endblock %}

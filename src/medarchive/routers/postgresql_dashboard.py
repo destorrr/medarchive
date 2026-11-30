@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from markupsafe import Markup, escape
 import re
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -371,8 +371,9 @@ async def _search_context(
     query = " ".join((query or "").split())
     cards_out: list[dict] = []
     boxes_out: list[dict] = []
+    object_search = user.role == "admin"
     if not query:
-        return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True}
+        return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True, "object_search": object_search}
 
     location_id = None
     if user.role == "branch":
@@ -396,15 +397,21 @@ async def _search_context(
             )
         )
     if user.role in {"branch", "archive", "central_office"} and location_id is None:
-        return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True}
+        return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True, "object_search": object_search}
 
     parts = query.lower().replace("ё", "е").split()
     normalized_name = func.replace(func.lower(Card.full_name), "ё", "е")
     normalized_name = func.trim(func.regexp_replace(normalized_name, "[[:space:]]+", " ", "g"))
-    card_statement = select(Card).where(*[
+    name_filters = [
         func.split_part(normalized_name, " ", index).startswith(part, autoescape=True)
         for index, part in enumerate(parts, 1)
-    ])
+    ]
+    if object_search:
+        card_statement = select(Card).where(or_(
+            and_(*name_filters), func.lower(Card.card_number) == query.lower(),
+        ))
+    else:
+        card_statement = select(Card).where(*name_filters)
     if location_id is not None:
         visible_shipments = select(Shipment.id).where(
             Shipment.status.in_(("in_transit", "partially_received")),
@@ -426,6 +433,20 @@ async def _search_context(
     locations_by_id = {
         item.id: item for item in (await session.scalars(select(Location))).all()
     }
+
+    if object_search:
+        matches = (await session.scalars(select(Box).where(
+            func.lower(Box.box_number).contains(query.lower(), autoescape=True)
+        ).order_by(Box.box_number).limit(50))).all()
+        for box in matches:
+            location = locations_by_id.get(box.current_location_id)
+            boxes_out.append({
+                "id": box.id, "box_number": box.box_number,
+                "place": location.name if location else None,
+                "status_label": "Списана" if box.status == "written_off" else
+                                "В пути" if box.current_shipment_id else "На месте хранения",
+                "status_badge": "badge-in_transit" if box.current_shipment_id else "badge-neutral",
+            })
 
     membership_rows = []
     if card_ids:
@@ -485,7 +506,7 @@ async def _search_context(
         cards_out.append({
             "id": str(card.id),
             "can_correct": can_correct,
-            "full_name": _highlight_patient_name(card.full_name, parts),
+            "full_name": _highlight_patient_name(card.full_name, [] if object_search and card.card_number.lower() == query.lower() else parts),
             "card_number": card.card_number,
             "birth_date": card.date_of_birth,
             "phone": card.phone,
@@ -499,7 +520,7 @@ async def _search_context(
             "stale": [],
         })
 
-    return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True}
+    return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True, "object_search": object_search}
 
 
 @router.get("/search")

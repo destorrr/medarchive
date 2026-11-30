@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from urllib.error import URLError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 import uuid
 
@@ -536,6 +537,12 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         reference.locator("#demo-qr").click()
         reference.screenshot(path=artifact_dir / "branch-packed-reference.png", full_page=True)
         reference.close()
+        page.goto(f"{base_url}/packing")
+        page.get_by_role("button", name="Создать коробку").click()
+        another_payload = json.dumps(dict(version=1, card_number="QR-" + uuid.uuid4().hex,
+                                          full_name=f"Second synthetic patient {suffix}", birth_date="1980-01-01"))
+        scan(another_payload)
+        page.locator(".flash-success").wait_for()
 
         page.locator(".sidebar nav").get_by_role("link", name="Отправления", exact=True).click()
         assert page.get_by_role("navigation", name="Работа с отправлениями").count() == 1
@@ -548,20 +555,38 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             _login(admin_page, base_url, f"browser-admin-{suffix}")
             admin_page.locator(".sidebar nav").get_by_role("link", name="Курьеры").click()
             courier_name = f"Синтетический курьер {suffix}"
-            admin_page.locator("#courier-full-name").fill(courier_name)
-            admin_page.locator('form[action="/admin/couriers"] button[type=submit]').click()
-            admin_page.get_by_text(courier_name, exact=True).first.wait_for()
+            second_courier = f"Второй курьер {suffix}"
+            for name in (courier_name, second_courier):
+                admin_page.locator("#courier-full-name").fill(name)
+                admin_page.locator('form[action="/admin/couriers"] button[type=submit]').click()
+                admin_page.get_by_text(name, exact=True).first.wait_for()
+            courier_row = admin_page.get_by_role("row").filter(has_text=courier_name)
+            courier_row.get_by_role("link", name="Открыть карточку").click()
+            assert admin_page.get_by_role("heading", name="Курьер", exact=True).is_visible()
+            admin_page.screenshot(path=artifact_dir / "admin-courier-application.png", full_page=True)
 
         page.get_by_role("link", name="Распределение и черновики").click()
-        draft = page.locator('form[action="/transfer/draft"]')
-        draft.locator('input[name="box_id"]').check()
-        draft.locator('#to_location_id option').last.wait_for(state="attached")
-        draft.locator('#to_location_id').select_option(index=1)
-        draft.locator('#courier_id').select_option(label=courier_name)
-        draft.get_by_role("button", name="Сохранить черновик").click()
+        draft = page.locator('form[action="/transfer/drafts"]')
+        assignments = draft.locator('select[name="box_courier"]')
+        assert assignments.count() == 2
+        for index, name in enumerate((second_courier, courier_name)):
+            draft.get_by_role("checkbox").nth(index).check()
+            draft.locator("#batch-courier").select_option(label=name)
+            draft.get_by_role("button", name="Назначить курьера", exact=True).click()
+            assert draft.locator("[data-assignment-summary]").get_by_text(name, exact=False).is_visible()
+        page.screenshot(path=artifact_dir / "branch-assignment-application.png", full_page=True)
+        draft.get_by_role("button", name="Создать черновики").click()
         page.get_by_role("heading", name="Черновики").wait_for()
         page.screenshot(path=artifact_dir / "branch-shipment-draft-application.png", full_page=True)
-        page.get_by_role("button", name="Передать курьеру").click()
+        drafts = page.locator(".operation-summary").filter(
+            has=page.get_by_role("button", name="Передать курьеру")
+        )
+        assert drafts.count() == 2
+        drafts.filter(has=page.get_by_text(f"Курьер: {courier_name}", exact=True)).get_by_role("button", name="Передать курьеру").click()
+        page.locator(".flash-success").wait_for()
+
+        assert drafts.count() == 1
+        drafts.filter(has=page.get_by_text(f"Курьер: {second_courier}", exact=True)).get_by_role("button", name="Передать курьеру").click()
         page.locator(".flash-success").wait_for()
 
         with postgres_chromium.new_context() as archive:
@@ -574,6 +599,10 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             archive_page.screenshot(path=artifact_dir / "archive-receipt-application.png", full_page=True)
             archive_page.locator('form[action="/receive/box"] button').click()
             archive_page.locator(".flash-success").wait_for()
+            archive_page.get_by_role("article").get_by_role("link", name="К размещению").click()
+            archive_page.get_by_role("link", name="Размещение и перегруппировка").last.click()
+            assert archive_page.get_by_role("heading", name="Операции с коробкой", exact=False).is_visible()
+            archive_page.screenshot(path=artifact_dir / "archive-storage-application.png", full_page=True)
 
         with postgres_chromium.new_context() as central:
             central_page = central.new_page()
@@ -585,7 +614,46 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page.get_by_role("button", name="Создать черновик заявки").click()
             central_page.get_by_role("button", name="Отправить в архив").wait_for()
             central_page.screenshot(path=artifact_dir / "central-request-draft-application.png", full_page=True)
+            request_id = parse_qs(urlsplit(central_page.url).query)["selected_request"][0]
             central_page.get_by_role("button", name="Отправить в архив").click()
+            central_page.locator(".flash-success").wait_for()
+
+            with postgres_chromium.new_context() as archive:
+                archive_page = archive.new_page()
+                _login(archive_page, base_url, f"browser-archive-{suffix}")
+                archive_page.locator(".sidebar nav").get_by_role("link", name="Заявки ЦО").click()
+                archive_page.locator(f'a[href$="selected_request={request_id}"]').click()
+                archive_page.get_by_role("button", name="Начать обработку всей заявки").click()
+                fulfillment = archive_page.locator('form[action="/requests/archive/grouped/draft"]')
+                fulfillment.get_by_role("combobox", name="Курьер").select_option(label=courier_name)
+                fulfillment.get_by_role("button", name="Сформировать полное отправление").click()
+                archive_page.get_by_role("button", name="Передать всё отправление курьеру").click()
+                archive_page.locator(".flash-success").wait_for()
+
+            central_page.locator(".sidebar nav").get_by_role("link", name="Получение карт").click()
+            central_page.get_by_role("article").filter(has_text=courier_name).get_by_role(
+                "link", name="Открыть отправление"
+            ).click()
+            central_page.get_by_role("checkbox", name=f"Получена карта {number}").check()
+            central_page.get_by_role("button", name="Подтвердить получение выбранных карт").click()
+            central_page.locator(".flash-success").wait_for()
+            central_page.locator(".sidebar nav").get_by_role("link", name="Отправка коробок").click()
+            central_page.get_by_text("Создать коробку и выбрать карты", exact=True).click()
+            central_page.get_by_role("button", name="Создать коробку", exact=True).click()
+            central_page.locator(".flash-success").wait_for()
+            central_page.get_by_role("link", name="Открыть коробку").first.click()
+            scanner = central_page.get_by_label("Сканируйте QR медицинской карты")
+            scanner.fill(payload)
+            scanner.press("Enter")
+            central_page.locator(".flash-success").wait_for()
+            assert central_page.get_by_text(number, exact=True).is_visible()
+            central_page.screenshot(path=artifact_dir / "central-packing-application.png", full_page=True)
+            central_page.get_by_role("link", name="Распределение и черновики").click()
+            dispatch = central_page.locator('form[action="/central/transfer/draft"]')
+            dispatch.get_by_role("checkbox").first.check()
+            dispatch.get_by_label("Получатель").select_option(index=1)
+            dispatch.get_by_label("Курьер").select_option(label=courier_name)
+            dispatch.get_by_role("button", name="Сохранить черновик").click()
             central_page.locator(".flash-success").wait_for()
     finally:
         context.close()
@@ -685,6 +753,10 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 page.get_by_role("link", name="Заявки ЦО в работе", exact=False).click()
                 assert page.locator("#queue").is_visible()
                 page.screenshot(path=artifact_dir / "analytics-queue-application.png", full_page=True)
+                boxes_chart = page.locator("#boxes-chart")
+                boxes_chart.get_by_text("Значения по периодам", exact=True).click()
+                assert boxes_chart.get_by_role("table").get_by_role("row").count() == 8
+                page.screenshot(path=artifact_dir / "analytics-history-application.png", full_page=True)
                 nav.get_by_role("link", name="Хранение", exact=True).click()
                 page.wait_for_url("**/analytics/storage")
                 assert nav.get_by_role("link").all_inner_texts() == ["Аналитика движения", "Хранение"]
