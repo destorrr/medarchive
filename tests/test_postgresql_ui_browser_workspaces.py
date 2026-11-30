@@ -646,6 +646,13 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert archive_page.get_by_role("heading", name="Хронология").is_visible()
             archive_page.screenshot(path=artifact_dir / "archive-receipt-application.png", full_page=True)
             archive_page.once("dialog", lambda dialog: dialog.accept())
+            archive_page.locator('form[action="/receive/discrepancy"] button[aria-label^="Не поступила"]').click()
+            assert archive_page.get_by_role("button", name="Снять отметку").is_visible()
+            assert archive_page.locator('form[action="/receive/box"]').count() == 0
+            archive_page.once("dialog", lambda dialog: dialog.accept())
+            archive_page.get_by_role("button", name="Снять отметку").click()
+            assert archive_page.locator('form[action="/receive/box"]').count() == 1
+            archive_page.once("dialog", lambda dialog: dialog.accept())
             archive_page.locator('form[action="/receive/box"] button').click()
             archive_page.locator(".flash-success").wait_for()
             archive_page.get_by_role("article").get_by_role("link", name="К размещению").click()

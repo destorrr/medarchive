@@ -225,7 +225,7 @@ async def resolve_discrepancy(
         shipment = await PostgreSQLShipmentWorkflow(session).resolve_box_discrepancy(
             shipment_id=shipment_id, discrepancy_id=discrepancy_id, actor_id=user.id, command_id=command_id
         )
-        message = "Отправление принято полностью." if shipment.status == "received" else "Расхождение обработано."
+        message = "Отправление принято полностью." if shipment.status == "received" else "Отметка снята. Теперь можно подтвердить приёмку коробки."
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
