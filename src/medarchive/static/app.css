@@ -995,3 +995,32 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .branch-box-workspace .packing-action { margin: 10px 0; }
 .branch-box-workspace .packing-action summary { display: inline-block; }
 .branch-box-workspace .packing-action[open] form { margin-top: 10px; }
+
+/* UX-08 Branch V8: scoped prototype composition. */
+[data-workspace="branch"] .branch-nav-hint { color:#637987; font-size:13px; line-height:1.5; margin:14px 0 0; }
+.branch-v8 { font-size:16px; line-height:1.5; }
+.branch-v8 h1 { font-size:25px; line-height:1.25; margin:0 0 6px; }
+.branch-v8 h2 { font-size:19px; margin:22px 0 12px; }
+.branch-v8 .btn { font-size:inherit; font-weight:400; border-radius:9px; padding:10px 14px; min-height:0; line-height:1.25; }
+.branch-v8 .branch-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
+.branch-v8 .branch-create { margin:22px 0 8px; }
+.branch-v8 .branch-small { font-size:13px; }
+.branch-v8 .branch-chip { background:#e4f4ed; color:#13674c; border-radius:30px; padding:7px 11px; font-size:13px; font-weight:700; }
+.branch-v8 .branch-print { margin-left:auto; }
+.branch-v8 .branch-boxrow { display:grid; grid-template-columns:minmax(0,1fr) 224px; align-items:center; gap:12px; border-bottom:1px solid #e2ebef; padding:12px 0; }
+.branch-v8 .branch-boxrow p,.branch-v8 .branch-item p { margin:4px 0; }
+.branch-v8 .branch-boxcontrols { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.branch-v8 .branch-boxcontrols .btn { width:100%; padding:9px 8px; }
+.branch-v8 .branch-item { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:1px solid #e2ebef; padding:13px 0; overflow-wrap:anywhere; }
+.branch-v8 .branch-item:last-child { border-bottom:0; }
+.branch-v8 .branch-scan { background:#f5fafb; border:2px dashed #a1c7cf; border-radius:11px; padding:10px 14px; text-align:center; margin:12px 0; }
+.branch-v8 .branch-scan label { font-size:17px; font-weight:700; }
+.branch-v8 .branch-scan p { margin:6px 0; }
+.branch-v8 .branch-scan input { width:min(100%,650px); margin:7px auto 0; background:#fff; }
+.branch-v8 .branch-subpanel { border:1px solid #dce6eb; background:#fbfdff; padding:16px; border-radius:10px; margin-top:14px; }
+.branch-v8 .branch-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.branch-v8 label { display:block; font-size:14px; font-weight:650; margin:8px 0 5px; }
+.branch-v8 input:not([type=hidden]) { max-width:100%; width:100%; padding:10px; border:1px solid #bccdd8; border-radius:8px; }
+.branch-v8 :focus-visible { outline:3px solid #f6b84d; outline-offset:2px; }
+.branch-v8 [hidden] { display:none!important; }
+@media(max-width:760px) { .branch-v8 .branch-grid { grid-template-columns:1fr; } .branch-v8 .branch-boxrow { grid-template-columns:minmax(0,1fr) 160px; gap:6px; } .branch-v8 .branch-boxcontrols .btn { font-size:12px; padding:8px 5px; } .branch-v8 .branch-print { margin-left:0; } }

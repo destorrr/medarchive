@@ -50,6 +50,7 @@ async def _packing_context(
     box = None
     boxes: list[Box] = []
     cards: list[Card] = []
+    box_counts = {}
     if location is not None:
         active_manifest_box = (
             select(ShipmentBox.box_id)
@@ -69,6 +70,15 @@ async def _packing_context(
             boxes = list((await session.scalars(
                 statement.order_by(Box.created_at.desc(), Box.id.desc())
             )).all())
+            if boxes:
+                counts = await session.execute(
+                    select(BoxCycle.box_id, func.count(BoxCardMembership.id))
+                    .join(BoxCardMembership, BoxCardMembership.box_cycle_id == BoxCycle.id)
+                    .where(BoxCycle.box_id.in_([item.id for item in boxes]),
+                           BoxCycle.ended_at.is_(None), BoxCardMembership.removed_at.is_(None))
+                    .group_by(BoxCycle.box_id)
+                )
+                box_counts = dict(counts.all())
         else:
             box = await session.scalar(statement.where(Box.id == box_id))
         if box is not None:
@@ -112,6 +122,7 @@ async def _packing_context(
         "location": location,
         "box": box,
         "boxes": boxes,
+        "box_counts": box_counts,
         "cards": cards,
         "error": error,
         "success": success,
@@ -160,7 +171,7 @@ async def _render_packing(
         ).order_by(Card.full_name, Card.card_number))).all())
     context.update(manual=manual, matches=matches, lookup=lookup, query=query)
     return request.app.state.templates.TemplateResponse(
-        request=request, name="postgresql_packing.html", context=context
+        request=request, name="components/branch_lookup.html" if request.headers.get("HX-Request") == "true" and request.url.path == "/packing/lookup" else "postgresql_packing.html", context=context
     )
 
 

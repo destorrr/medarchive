@@ -732,3 +732,5 @@ Final backlog reconciliation 2026-11-29: 9a2d126 Foundation #1968 / 46281979040 
 - Администратор V6: формы изменения и активации филиала, курьера и полки вынесены в карточки. В поиске администратора можно открыть историю коробки по номеру или найти карту по точному номеру. Четыре вкладки сотрудника сохранены.
 - Аналитика V5: раскрываемая таблица значений по периодам использует те же ряды PostgreSQL, что и графики и итоги.
 - Проверки: полный локальный набор 443 прошли и 90 пропущены; целевой серверный набор Foundation 37 прошли. Визуальные сравнения собраны для восьми рабочих состояний на синтетических данных. Технические проверки не закрывают B09-1 и B11-1 до приёмки владельцем.
+
+Branch V8 owner rejected prior partial parity; F-01/F-02: direct prototype-shaped packing list/count/writeoff, compact scanner, toggle panels, HTMX debounced lookup, two-column manual form and separate duplicate confirmation. Retain contextual standalone registration and print per approved operations. CI pending; reserved-box read-only state and unified shipment screen remain to implement, no other role changes. B09-1/B11-1 open.

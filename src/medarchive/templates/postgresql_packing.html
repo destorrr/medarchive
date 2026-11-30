@@ -1,149 +1,59 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-header operation-page-header">
-    <div>
-        <h1>{{ "Наполнение коробки" if box else "Коробки филиала" }}</h1>
-        {% if not box %}<p class="page-description">Создайте коробку или откройте существующую.</p>{% endif %}
-    </div>
-    {% if box %}
-    <a class="btn btn-secondary" href="/packing">Ко всем коробкам</a>
-    <a class="btn btn-secondary" href="/boxes/{{ box.id }}/label" target="_blank" rel="noopener">Печать QR-этикетки</a>
-    {% endif %}
-</header>
-
+<div class="branch-v8">
+<h1>{{ "Наполнение коробки" if box else "Коробки" }}{% if not box %}<span class="sr-only"> филиала</span>{% endif %}</h1>
+{% if not box %}<div class="muted">Создайте коробку или откройте существующую</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
-
 {% if not box %}
-<div class="workspace-actions">
-    <form method="post" action="/packing/new-box">
-        <input type="hidden" name="command_id" value="{{ command_key() }}">
-        <button class="btn btn-primary" type="submit">Создать коробку</button>
-    </form>
-    <a class="btn btn-secondary" href="/cards/register">Зарегистрировать карту отдельно</a>
+<div class="branch-actions branch-create">
+<form method="post" action="/packing/new-box"><input type="hidden" name="command_id" value="{{ command_key() }}"><button class="btn btn-primary" type="submit" aria-label="Создать коробку">+ Создать коробку</button></form>
+<a class="btn btn-secondary" href="/cards/register">Зарегистрировать карту отдельно</a>
 </div>
-{% if boxes %}
-<div class="workspace-registry">
-    {% for item in boxes %}
-    <article class="workspace-row">
-        <div><strong>{{ item.box_number }}</strong><div class="muted">Создана {{ item.created_at.strftime('%d.%m.%Y %H:%M') }}</div></div>
-        <div class="workspace-actions">
-            <a class="btn btn-secondary" href="/packing?box_id={{ item.id }}">Открыть<span class="sr-only"> коробку {{ item.box_number }}</span></a>
-            <a class="btn btn-secondary" href="/boxes/{{ item.id }}/label" target="_blank" rel="noopener">QR-этикетка</a>
-        </div>
-    </article>
-    {% endfor %}
-</div>
+{% for item in boxes %}
+<div class="branch-boxrow"><div><strong>{{ item.box_number }}</strong><p class="muted branch-small">{{ box_counts.get(item.id, 0) }} карт · В филиале</p></div>
+<div class="branch-boxcontrols"><a class="btn btn-secondary" href="/packing?box_id={{ item.id }}">Открыть<span class="sr-only"> коробку {{ item.box_number }}</span></a>
+<form method="post" action="/packing/write-off-box" onsubmit="return confirm('Списать пустую коробку?');"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.id }}"><button class="btn btn-secondary" type="submit"{% if box_counts.get(item.id, 0) %} disabled{% endif %}>Списать</button></form></div></div>
+{% else %}<p class="muted">Коробок пока нет.</p>{% endfor %}
 {% else %}
-<p class="muted">Коробок пока нет.</p>
+<div class="branch-actions"><a class="btn btn-secondary" href="/packing">← Ко всем коробкам</a><strong>{{ box.box_number }}</strong><span class="branch-chip">{{ cards|length }} карт</span><a class="btn btn-secondary branch-print" href="/boxes/{{ box.id }}/label" target="_blank" rel="noopener">Печать QR-этикетки</a></div>
+<form method="post" action="/packing/scan-card" class="branch-scan">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}">
+<label for="qr_payload">▣ Сканируйте QR медицинской карты</label><p class="muted branch-small">Новая карта автоматически создаётся и добавляется в эту коробку.</p>
+<input type="text" id="qr_payload" name="qr_payload" required {% if not query and not manual %}autofocus{% endif %} autocomplete="off" spellcheck="false" placeholder="Поле сканирования — готово к считыванию">
+</form>
+<div class="branch-actions"><button type="button" class="btn btn-secondary" data-branch-toggle="search-panel" aria-controls="search-panel" aria-expanded="{{ 'true' if query else 'false' }}">Найти карту по ФИО</button><button type="button" class="btn btn-secondary" data-branch-toggle="manual-panel" aria-controls="manual-panel" aria-expanded="{{ 'true' if manual and not matches else 'false' }}">Создать карту вручную</button></div>
+<div class="branch-subpanel" id="search-panel"{% if not query %} hidden{% endif %}>
+<form method="post" action="/packing/lookup" hx-post="/packing/lookup" hx-target="#search-results" hx-trigger="input changed delay:350ms from:#packing-query, submit" hx-sync="this:replace"><input type="hidden" name="box_id" value="{{ box.id }}"><label for="packing-query">Поиск по ФИО или его части, номеру карты или телефону</label><input id="packing-query" name="query" value="{{ query }}" placeholder="Введите фамилию" autocomplete="off"></form>
+<div id="search-results" aria-live="polite">{% include "components/branch_lookup.html" %}</div></div>
+<div class="branch-subpanel" id="manual-panel"{% if not manual or matches %} hidden{% endif %}>
+<h2>Создать карту и добавить в коробку</h2>
+<form method="post" action="/packing/manual-card"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}">
+<div class="branch-grid"><div><label for="manual-number">Номер карты *</label><input id="manual-number" name="card_number" required value="{{ manual.card_number if manual else '' }}"></div><div><label for="manual-name">ФИО *</label><input id="manual-name" name="full_name" required value="{{ manual.full_name if manual else '' }}"></div><div><label for="manual-birth">Дата рождения *</label><input id="manual-birth" name="birth_date" type="date" required value="{{ manual.birth_date if manual else '' }}"></div><div><label for="manual-phone">Телефон</label><input id="manual-phone" name="phone" type="tel" value="{{ manual.phone if manual else '' }}"></div></div>
+<p><button class="btn btn-primary" type="submit">Создать и добавить</button></p></form></div>
+{% if matches %}<div class="branch-subpanel" id="conflict-panel"><strong>Возможное совпадение ФИО</strong>
+{% for match in matches %}<p>{{ match.full_name }} — {{ match.card_number }} — {{ match.date_of_birth }} — {{ match.phone or '—' }}</p>{% endfor %}
+<form method="post" action="/packing/manual-card" class="branch-actions"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}">{% for key,value in manual.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}<input type="hidden" name="confirmed" value="true"><button class="btn btn-primary" type="submit">Это другая карта, создать</button><a class="btn btn-secondary" href="/packing?box_id={{ box.id }}">Отмена</a></form></div>{% endif %}
+<h2>Состав коробки</h2>
+{% for card in cards %}<article class="branch-item"><div><strong>{{ card.full_name }}</strong><p class="branch-small muted">№<span class="operation-card-number">{{ card.card_number }}</span> · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p></div><form method="post" action="/packing/remove-card"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary" type="submit">Убрать из коробки</button></form></article>
+{% else %}<p class="muted">Коробка пуста.</p>{% endfor %}
 {% endif %}
-{% else %}
-<div class="workspace-actions">
-    <strong>{{ box.box_number }}</strong>
-    <span class="badge badge-success">{{ cards|length }} карт</span>
 </div>
-<div class="branch-box-workspace">
-        <form method="post" action="/packing/scan-card" class="operation-form workspace-scan">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-            <input type="hidden" name="box_id" value="{{ box.id }}">
-            <div class="form-group">
-                <label for="qr_payload">Сканируйте QR медицинской карты</label>
-                <input type="text" id="qr_payload" name="qr_payload" required
-                       {% if not query and not manual %}autofocus{% endif %}
-                       autocomplete="off" spellcheck="false" placeholder="Поле сканирования">
-            </div>
-            <button class="btn btn-primary" type="submit">Добавить по QR</button>
-        </form>
-        <details class="packing-action"{% if query %} open{% endif %}>
-            <summary class="btn btn-secondary">Найти существующую карту</summary>
-        <form method="post" action="/packing/lookup" class="operation-form">
-            <input type="hidden" name="box_id" value="{{ box.id }}">
-            <label for="packing-query">Найти существующую карту</label>
-            <input id="packing-query" name="query" value="{{ query }}" placeholder="ФИО, номер карты или телефон" required>
-            <button class="btn btn-secondary" type="submit">Найти</button>
-        </form>
-        {% if query %}
-        {% if lookup %}
-        <ul>
-            {% for result in lookup %}
-            <li>
-                <strong>{{ result.full_name }}</strong> — {{ result.card_number }} — {{ result.date_of_birth }} — {{ result.phone or '—' }}
-                <form method="post" action="/packing/add-existing">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                    <input type="hidden" name="box_id" value="{{ box.id }}">
-                    <input type="hidden" name="card_id" value="{{ result.id }}">
-                    <button class="btn btn-secondary" type="submit">Добавить в коробку</button>
-                </form>
-            </li>
-            {% endfor %}
-        </ul>
-        {% else %}
-        <p>Доступные для добавления карты не найдены. Можно зарегистрировать новую карту.</p>
-        {% endif %}
-        {% endif %}
-        </details>
-        <details class="packing-action"{% if manual %} open{% endif %}>
-            <summary class="btn btn-secondary">Создать карту вручную</summary>
-            <form method="post" action="/packing/manual-card" class="operation-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                <input type="hidden" name="box_id" value="{{ box.id }}">
-                <label for="manual-number">Номер карты</label>
-                <input id="manual-number" name="card_number" required value="{{ manual.card_number if manual else '' }}">
-                <label for="manual-name">ФИО пациента</label>
-                <input id="manual-name" name="full_name" required value="{{ manual.full_name if manual else '' }}">
-                <label for="manual-birth">Дата рождения</label>
-                <input id="manual-birth" name="birth_date" type="date" required value="{{ manual.birth_date if manual else '' }}">
-                <label for="manual-phone">Телефон (необязательно)</label>
-                <input id="manual-phone" name="phone" type="tel" value="{{ manual.phone if manual else '' }}">
-                {% if matches %}
-                <p>Найдены карты с таким ФИО. Проверьте совпадения:</p>
-                <ul>{% for match in matches %}<li>{{ match.full_name }} — {{ match.card_number }} — {{ match.date_of_birth }} — {{ match.phone or '—' }}</li>{% endfor %}</ul>
-                <label><input type="checkbox" name="confirmed" value="true" required> Создаю отдельную медицинскую карту</label>
-                {% endif %}
-                <button class="btn btn-primary" type="submit">Создать и добавить</button>
-            </form>
-        </details>
-    <section aria-labelledby="box-content-title">
-        <h2 id="box-content-title">Состав коробки</h2>
-        {% if cards %}
-        <div class="workspace-registry">
-            {% for card in cards %}
-            <article class="workspace-row">
-                <div><strong>{{ card.full_name }}</strong>
-                    <div class="muted">№ <span class="operation-card-number">{{ card.card_number }}</span> · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</div>
-                </div>
-                <form method="post" action="/packing/remove-card">
-                    <input type="hidden" name="command_id" value="{{ command_key() }}">
-                    <input type="hidden" name="box_id" value="{{ box.id }}">
-                    <input type="hidden" name="card_id" value="{{ card.id }}">
-                    <button class="btn btn-secondary" type="submit">Убрать из коробки</button>
-                </form>
-            </article>
-            {% endfor %}
-        </div>
-        {% else %}
-        <div class="empty-state compact-empty">
-            <strong>Коробка пока пустая</strong>
-            <span>Добавьте карту или спишите коробку, если она больше не нужна.</span>
-        </div>
-        <form method="post" action="/packing/write-off-box" class="operation-actions" onsubmit="return confirm('Списать пустую коробку? Повторное использование будет запрещено.');">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-            <input type="hidden" name="box_id" value="{{ box.id }}">
-            <button class="btn btn-danger-ghost" type="submit">Списать пустую коробку</button>
-        </form>
-        {% endif %}
-    </section>
-</div>
-{% endif %}
 <script>
 (() => {
     const field = document.getElementById("qr_payload");
     if (!field) return;
     field.addEventListener("keydown", event => {
-        if (event.key !== "Enter" || event.shiftKey || event.ctrlKey ||
-            event.altKey || event.metaKey || event.isComposing) return;
+        if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
         event.preventDefault();
         if (field.value.trim()) field.form.requestSubmit();
     });
+    document.querySelectorAll("[data-branch-toggle]").forEach(button => button.addEventListener("click", () => {
+        const panel = document.getElementById(button.dataset.branchToggle);
+        panel.hidden = !panel.hidden;
+        button.setAttribute("aria-expanded", String(!panel.hidden));
+        if (!panel.hidden) panel.querySelector("input:not([type=hidden])")?.focus();
+        else field.focus();
+    }));
 })();
 </script>
 {% endblock %}

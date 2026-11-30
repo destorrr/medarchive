@@ -52,7 +52,8 @@ async def test_postgresql_packing_page_renders_redesigned_empty_state():
             token = get_auth().create_session_token(actor)
             response = await client.get("/packing", cookies={"session": token})
             assert response.status_code == 200
-            assert "Коробки филиала" in response.text
+            assert "Коробки" in response.text
+            assert "Создайте коробку или откройте существующую" in response.text
             assert "Коробок пока нет." in response.text
             assert 'action="/packing/new-box"' in response.text
             assert 'href="/transfer"' in response.text

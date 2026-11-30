@@ -78,6 +78,7 @@
                 {{ nav_link('/history', 'Журнал движений', path == '/history') }}
             {% endif %}
         </nav>
+        {% if workspace == 'branch' %}<p class="branch-nav-hint">Создайте коробку, добавьте карты и оформите отправление.</p>{% endif %}
     </aside>
     <main class="main ma-panel" id="main-content">
         {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}

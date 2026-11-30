@@ -512,6 +512,12 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         assert page.locator("input#qr_payload").count() == 1
         assert not page.locator("#packing-query").is_visible()
         assert not page.locator("#manual-name").is_visible()
+        page.get_by_role("button", name="Найти карту по ФИО").click()
+        assert page.locator("#packing-query").is_visible()
+        page.get_by_role("button", name="Найти карту по ФИО").click()
+        page.get_by_role("button", name="Создать карту вручную").click()
+        assert page.locator("#manual-name").is_visible()
+        page.get_by_role("button", name="Создать карту вручную").click()
         scan(payload)
         page.locator(".flash-success").wait_for()
         assert page.locator(".operation-card-number").count() == 1
@@ -522,7 +528,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         scan("invalid QR")
         page.locator(".flash-error").wait_for()
         assert page.locator(".operation-card-number").count() == 1
-        page.get_by_role("link", name="Ко всем коробкам").click()
+        page.get_by_role("link", name="Ко всем коробкам", exact=False).click()
         page.get_by_role("link", name="Открыть коробку", exact=False).click()
         assert page.locator(".operation-card-number").count() == 1
         artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
