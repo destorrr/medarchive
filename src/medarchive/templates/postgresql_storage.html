@@ -50,10 +50,16 @@
 </section>
 {% endif %}
 {% else %}
-<a class="btn btn-secondary" href="{{ link(page=page) }}">К коробкам</a>
-<section class="card"><h1>Коробка {{ detail.box.box_number }}</h1>
-{% if workspace == 'archive' %}<a class="btn btn-secondary" href="/placement?selected_box={{ detail.box.id }}">Размещение и перегруппировка</a>{% endif %}<p>{{ detail.box.section_name or 'Без размещения' }} / {{ detail.box.shelf_name or '—' }}</p>
-<h3>Текущий состав</h3>{% for c in detail.cards %}<p>{{ c.card_number }} · {{ c.full_name }}</p>{% else %}<p>Пустая коробка.</p>{% endfor %}
-<p><a href="/history/box/{{ detail.box.id }}">История операций коробки</a></p><h3>История циклов</h3>{% for c in detail.cycles %}<p>Цикл {{ c.cycle_number }} · {{ c.started_at }} — {{ c.ended_at or 'Открыт' }} · Записей состава: {{ c.member_count }}</p>{% else %}<p>Циклов нет.</p>{% endfor %}
-</section>{% endif %}
+<div class="archive-v14">
+<a class="btn btn-secondary" href="/storage">← К хранению</a>
+<h1 style="margin-top:16px">Коробка {{ detail.box.box_number }}</h1>
+<p>Карт: {{ detail.cards|length }} · {% if detail.box.shelf_name %}Размещение: {{ detail.box.section_name }} / {{ detail.box.shelf_name }}{% else %}Без размещения{% endif %}</p>
+{% if workspace == 'archive' %}<a class="btn btn-primary" href="/placement?selected_box={{ detail.box.id }}">Размещение и перегруппировка</a>{% endif %}
+<details class="archive-v14-sub"><summary>Состав коробки · {{ detail.cards|length }} карт — Показать карты</summary>
+<div class="table-wrap"><table class="data"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
+{% for c in detail.cards %}<tr><td>{{ c.card_number }}</td><td>{{ c.full_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
+</tbody></table></div></details>
+<h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Активен' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><p>Записей состава: {{ c.member_count }}</p></details>{% else %}<p>Циклов хранения нет.</p>{% endfor %}
+<h3>История</h3><a href="/history/box/{{ detail.box.id }}">История операций коробки</a>
+</div>{% endif %}
 {% endblock %}

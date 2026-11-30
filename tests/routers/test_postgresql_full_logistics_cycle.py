@@ -272,6 +272,8 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             blocked = await client.post("/receive/box", data={"shipment_id": str(branch_shipment.id), "box_id": str(extra_box_id)})
             assert blocked.status_code == 200
             assert "Сначала снимите отметку" in blocked.text
+            await session.refresh(archive_shelf)
+            await session.refresh(archive_actor)
             discrepancies = (await session.execute(text("""
                 SELECT id FROM shipment_discrepancies WHERE shipment_id = :sid ORDER BY kind
             """), {"sid": branch_shipment.id})).scalars().all()
@@ -541,6 +543,8 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 "shelf_id": str(archive_shelf.id), "operation": "place",
             })
             assert invalid_batch.status_code == 200
+            await session.refresh(archive_shelf)
+            await session.refresh(other_shelf)
             assert await session.scalar(select(BoxPlacement.id).where(
                 BoxPlacement.box_id == branch_box_id, BoxPlacement.removed_at.is_(None)
             )) is None

@@ -145,7 +145,7 @@ async def storage_detail(session, box_id):
     if box is None:
         return None
     cards = (await session.execute(text("""
-        SELECT c.id,c.card_number,c.full_name FROM box_cycles bc
+        SELECT c.id,c.card_number,c.full_name,c.date_of_birth FROM box_cycles bc
         JOIN box_card_memberships m ON m.box_cycle_id=bc.id AND m.removed_at IS NULL
         JOIN cards c ON c.id=m.card_id
         WHERE bc.box_id=:id AND bc.ended_at IS NULL
