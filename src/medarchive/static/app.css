@@ -1069,3 +1069,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .archive-v14 dialog::backdrop { background:#18344280; }
 .archive-v14 dialog label { display:block; margin:11px 0; }
 .archive-v14 dialog label.archive-v14-item { display:flex; justify-content:flex-start; }
+
+#archive-request-print { display:none; }
+@media print { body:has(#archive-request-print) * { visibility:hidden; } body:has(#archive-request-print) #archive-request-print, body:has(#archive-request-print) #archive-request-print * { visibility:visible; } #archive-request-print { display:block; position:absolute; inset:0; color:#111; font:11pt Arial,sans-serif; } #archive-request-print table { width:100%; border-collapse:collapse; } #archive-request-print th,#archive-request-print td { border:1px solid #777; padding:7px; text-align:left; } }

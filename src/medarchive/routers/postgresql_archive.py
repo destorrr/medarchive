@@ -1233,14 +1233,32 @@ async def grouped_archive_page(
                    sh.section_name,sh.shelf_name
             FROM archive_request_items i JOIN cards c ON c.id=i.card_id
             LEFT JOIN box_card_memberships m ON m.card_id=c.id AND m.removed_at IS NULL
-            LEFT JOIN box_cycles bc ON bc.id=m.box_cycle_id AND bc.ended_at IS NULL
+            LEFT JOIN box_card_memberships original ON original.id=i.source_membership_id
+            LEFT JOIN box_cycles bc ON bc.id=coalesce(original.box_cycle_id,m.box_cycle_id)
             LEFT JOIN boxes b ON b.id=bc.box_id
             LEFT JOIN box_placements bp ON bp.box_id=b.id AND bp.removed_at IS NULL
             LEFT JOIN archive_shelves sh ON sh.id=bp.shelf_id
             WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
             ORDER BY c.full_name,c.card_number
         """), {"id": parent["id"]})).mappings().all()
-        entries.append({"parent": parent, "items": items})
+        history = []
+        if selected_request:
+            history = (await session.execute(text("""
+                SELECT e.occurred_at,u.full_name AS actor,
+                    CASE e.event_type
+                        WHEN 'archive_request.processing_started' THEN 'Начата обработка'
+                        WHEN 'archive_request.item_extracted' THEN 'Карта извлечена'
+                        WHEN 'archive_request.item_marked_not_found' THEN 'Карта не найдена'
+                        WHEN 'archive_request.item_removed_by_archive' THEN 'Карта исключена архивом'
+                        WHEN 'archive_request.item_result_corrected' THEN 'Результат исправлен'
+                        WHEN 'archive_request.completed' THEN 'Заявка завершена'
+                        WHEN 'archive_request.cancelled' THEN 'Заявка отменена'
+                        ELSE e.event_type END AS label
+                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
+                WHERE e.aggregate_type='archive_request' AND e.aggregate_id=:id
+                ORDER BY e.occurred_at,e.id
+            """), {"id":parent["id"]})).mappings().all()
+        entries.append({"parent": parent, "items": items, "history": history})
     couriers = (await session.execute(text("""
         SELECT id,full_name FROM couriers WHERE is_active ORDER BY full_name
     """))).mappings().all()

@@ -686,6 +686,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 archive_page.locator(f'a[href$="selected_request={request_id}"]').click()
                 archive_page.once("dialog", lambda dialog: dialog.accept())
                 archive_page.get_by_role("button", name="Начать обработку всей заявки").click()
+                archive_page.get_by_role("button", name="Подготовить единое отправление", exact=False).click()
                 fulfillment = archive_page.locator('form[action="/requests/archive/grouped/draft"]')
                 fulfillment.get_by_role("combobox", name="Курьер").select_option(label=courier_name)
                 fulfillment.get_by_role("button", name="Сформировать полное отправление").click()

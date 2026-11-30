@@ -26,6 +26,7 @@
 <h1 style="margin-top:16px">Заявка № {{ parent.id }}</h1>
 <p class="muted">ЦО → Архив (заявка на выдачу) · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · {{ states.get(parent.status,parent.status) }}</p>
 {% if parent.status == 'processing' %}<p><span class="badge badge-success">Готовы: {{ entry['items']|selectattr('status','equalto','extracted')|list|length }} / {{ entry['items']|length }}</span>{% if parent.shipment_id %} <span class="badge badge-neutral">Список карт отправления утверждён</span>{% endif %}</p>{% endif %}
+<div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="window.print()">Распечатать реестр карт</button></div>
 <h2>Карты в заявке</h2>
 {% if parent.status == 'submitted' %}
 <form method="post" action="/requests/archive/grouped/start" onsubmit="return confirm('Начать обработку всех карт заявки? Курьеру они пока не передаются.');">
@@ -37,22 +38,25 @@
 {% if item.box_number %}<p>Коробка {{ item.box_number }}{% if item.shelf_name %} · {{ item.section_name }} / {{ item.shelf_name }}{% endif %}</p>{% endif %}
 </div><div><span class="badge badge-neutral">{{ states.get(item.status,item.status) }}</span>
 {% if parent.status == 'processing' and not parent.shipment_id %}
+<select aria-label="Изменить результат {{ item.card_number }}" onchange="if(this.value) document.getElementById(this.value).showModal(); this.value=''"><option value="">Изменить результат…</option>{% if item.status == 'extracted' %}<option value="missing-{{ item.id }}">Не найдена</option><option value="remove-{{ item.id }}">Исключена архивом</option>{% elif item.status in ['not_found','removed_by_archive'] %}<option value="restore-{{ item.id }}">Исправить: готова</option>{% endif %}</select>
 {% if item.status == 'extracted' %}
+<dialog id="missing-{{ item.id }}"><h2>Изменить результат {{ item.card_number }}</h2><p>Указать «Не найдена»?</p>
 <form method="post" action="/requests/archive/grouped/not-found">
-<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}<input name="comment" aria-label="Комментарий" placeholder="Комментарий (необязательно)"><button class="btn btn-secondary">Не найдена</button></form>
-<form method="post" action="/requests/archive/grouped/remove">
-<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}{{ box_select('box_id') }}<input name="comment" aria-label="Комментарий исключения" placeholder="Комментарий при первом исключении"><button class="btn btn-secondary">Исключить и вернуть</button></form>
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}<button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></form></dialog>
+<dialog id="remove-{{ item.id }}"><h2>Исключить {{ item.card_number }}</h2><p>Карта возвращается в коробку. Причина обязательна при первом исключении.</p><form method="post" action="/requests/archive/grouped/remove">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}{{ box_select('box_id') }}<input name="comment" aria-label="Комментарий исключения" placeholder="Комментарий при первом исключении"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></form></dialog>
 {% elif item.status in ['not_found','removed_by_archive'] %}
-<form method="post" action="/requests/archive/grouped/restore">
-<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}{{ box_select('box_id') }}<button class="btn btn-secondary">Вернуть в состав выдачи</button></form>
+<dialog id="restore-{{ item.id }}"><h2>Исправить результат {{ item.card_number }}</h2><p>Подтвердите повторное обнаружение и извлечение карты.</p><form method="post" action="/requests/archive/grouped/restore">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}{{ box_select('box_id') }}<button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></form></dialog>
 {% endif %}
 {% endif %}
 </div></article>
 {% endfor %}
 </div>
 {% if parent.status == 'processing' and not parent.shipment_id %}
-<form method="post" action="/requests/archive/grouped/draft">
-<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}{{ courier_select() }}<button class="btn btn-primary">Сформировать полное отправление</button></form>
+<button type="button" class="btn btn-primary" onclick="document.getElementById('draft-dialog').showModal()">Подготовить единое отправление ({{ entry['items']|selectattr('status','equalto','extracted')|list|length }})</button>
+<dialog id="draft-dialog"><h2>Подготовить отправление в ЦО</h2><p>В отправление войдут все готовые карты. После создания черновика изменить результаты обработки нельзя.</p><form method="post" action="/requests/archive/grouped/draft">
+<input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}{{ courier_select() }}<button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Сформировать полное отправление</button></form></dialog>
 {% endif %}
 {% if parent.shipment_id %}
 <p>Отправление № {{ parent.shipment_number }} · {{ states.get(parent.shipment_status,parent.shipment_status) }} · {{ parent.courier_name or '—' }}</p>
@@ -64,13 +68,16 @@
 {% endif %}
 {% endif %}
 {% if parent.status in ['submitted','processing'] and (not parent.shipment_id or parent.shipment_status == 'draft') %}
-<form method="post" action="/requests/archive/grouped/cancel">
+<button type="button" class="btn btn-secondary" onclick="document.getElementById('cancel-dialog').showModal()">Отменить всю заявку</button>
+<dialog id="cancel-dialog"><h2>Отмена всей заявки</h2><p>До передачи курьеру можно отменить только всю заявку с обязательной причиной.</p><form method="post" action="/requests/archive/grouped/cancel">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}
 {% for item in entry['items'] if item.status == 'extracted' %}
 <p><label>Возврат {{ item.card_number }} (по умолчанию исходная коробка) {{ box_select('return_box_' ~ item.id,false) }}</label></p>
 {% endfor %}
-<input name="reason" required aria-label="Причина отмены" placeholder="Причина отмены"><button class="btn btn-secondary">Отменить всю заявку</button></form>
+<label>Причина отмены<textarea name="reason" required aria-label="Причина отмены"></textarea></label><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></form></dialog>
 {% endif %}
+<h3>Хронология заявки</h3><ul class="object-timeline">{% for e in entry.history %}<li>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.label }} · {{ e.actor or 'Система' }}</li>{% else %}<li>История пока пуста.</li>{% endfor %}</ul>
+<section id="archive-request-print"><h1>Реестр карт для поиска в архиве</h1><p>Заявка {{ parent.id }} · Получатель: ЦО</p><table><thead><tr><th>№</th><th>Номер карты</th><th>ФИО пациента</th><th>Коробка</th><th>Расположение</th><th>Результат</th><th>Отметка</th></tr></thead><tbody>{% for item in entry['items'] %}<tr><td>{{ loop.index }}</td><td>{{ item.card_number }}</td><td>{{ item.full_name }}</td><td>{{ item.box_number or '—' }}</td><td>{{ item.section_name or '—' }} / {{ item.shelf_name or '—' }}</td><td>{{ states.get(item.status,item.status) }}</td><td></td></tr>{% endfor %}</tbody></table><p>Исполнитель: _____________________　Дата: _____________________</p></section>
 {% endif %}
 {% else %}<p class="muted">Заявок нет.</p>{% endfor %}
 </div>
