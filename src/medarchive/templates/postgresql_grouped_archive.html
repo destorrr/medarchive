@@ -1,40 +1,41 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-header operation-page-header"><div><h1>{{ "Карточка заявки ЦО" if selected_request else "Заявки ЦО" }}</h1><p class="page-description">Обработайте все карты заявки, затем оформите единое отправление.</p></div></header>
+<div class="archive-v14">
+{% if not selected_request %}<h1>Заявки ЦО</h1><p class="muted">Обработка всех позиций до единого отправления. Заявки не закрепляются за одним сотрудником.</p>{% endif %}
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
-{% set states = {'submitted':'Ожидает обработки','processing':'В обработке','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает извлечения','extracted':'Подготовлена','not_found':'Не найдена','removed_by_archive':'Исключена','issued_pending_receipt':'В пути','draft':'Черновик отправления','in_transit':'Передано','partially_received':'Частично получено','received':'Получено'} %}
+{% set states = {'submitted':'Новая','processing':'В обработке','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает извлечения','extracted':'Готова к передаче','not_found':'Не найдена','removed_by_archive':'Исключена','issued_pending_receipt':'В пути','draft':'Черновик отправления','in_transit':'Передано','partially_received':'Частично получено','received':'Получено'} %}
 {% macro hidden(parent, item=None) %}<input type="hidden" name="request_id" value="{{ parent.id }}">{% if item %}<input type="hidden" name="item_id" value="{{ item.id }}">{% endif %}{% if parent.shipment_id %}<input type="hidden" name="shipment_id" value="{{ parent.shipment_id }}">{% endif %}{% endmacro %}
 {% macro box_select(name, required=true) %}<select name="{{ name }}" aria-label="Коробка" {% if required %}required{% endif %}><option value="">Выберите коробку</option>{% for box in boxes %}<option value="{{ box.id }}">{{ box.box_number }}</option>{% endfor %}</select>{% endmacro %}
 {% macro courier_select() %}<select name="courier_id" aria-label="Курьер" required><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}">{{ courier.full_name }}</option>{% endfor %}</select>{% endmacro %}
-{% set completed = request.query_params.get('register') == 'completed' %}
+{% set mode = request.query_params.get('register','active') %}
 {% if selected_request %}
-<a class="btn btn-secondary" href="/requests/archive/grouped">К заявкам</a>
+<a class="btn btn-secondary" href="/requests/archive/grouped">← К заявкам</a>
 {% else %}
-<nav class="workspace-actions" aria-label="Реестры заявок">
-    <a class="btn btn-{{ 'secondary' if completed else 'primary' }}" href="/requests/archive/grouped"{% if not completed %} aria-current="page"{% endif %}>Текущие</a>
-    <a class="btn btn-{{ 'primary' if completed else 'secondary' }}" href="/requests/archive/grouped?register=completed"{% if completed %} aria-current="page"{% endif %}>Завершённые</a>
+<nav class="archive-v14-tabs" aria-label="Реестры заявок">
+{% for key,label in [('active','В работе'),('new','Новые'),('completed','Завершённые и отменённые'),('all','Все')] %}
+<a class="btn btn-{{ 'primary' if mode == key else 'secondary' }}" href="/requests/archive/grouped?register={{ key }}"{% if mode == key %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
 </nav>
 {% endif %}
-{% for entry in entries if selected_request or (entry.parent.status in ['completed', 'cancelled']) == completed %}
+{% for entry in entries if selected_request or mode == 'all' or (mode == 'new' and entry.parent.status == 'submitted') or (mode == 'completed' and entry.parent.status in ['completed','cancelled']) or (mode == 'active' and entry.parent.status in ['submitted','processing']) %}
 {% set parent = entry.parent %}
-<article class="workspace-row">
-    <strong>{{ parent.requester }} · {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }}</strong>
-    <span class="badge badge-neutral">{{ states.get(parent.status,parent.status) }}</span>
-    <span>{{ entry['items']|length }} карт</span>
-    {% if not selected_request %}<a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}">Открыть заявку</a>{% endif %}
-</article>
-{% if selected_request %}
-<p>Заявка № {{ parent.id }}</p>
+{% if not selected_request %}
+<article class="archive-v14-item workspace-row"><div><strong>№ {{ parent.id }}</strong><p class="muted">ЦО · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · {{ states.get(parent.status,parent.status) }}</p></div><a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}">Открыть заявку</a></article>
+{% else %}
+<h1 style="margin-top:16px">Заявка № {{ parent.id }}</h1>
+<p class="muted">ЦО → Архив (заявка на выдачу) · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · {{ states.get(parent.status,parent.status) }}</p>
+{% if parent.status == 'processing' %}<p><span class="badge badge-success">Готовы: {{ entry['items']|selectattr('status','equalto','extracted')|list|length }} / {{ entry['items']|length }}</span>{% if parent.shipment_id %} <span class="badge badge-neutral">Список карт отправления утверждён</span>{% endif %}</p>{% endif %}
 <h2>Карты в заявке</h2>
 {% if parent.status == 'submitted' %}
-<form method="post" action="/requests/archive/grouped/start">
+<form method="post" action="/requests/archive/grouped/start" onsubmit="return confirm('Начать обработку всех карт заявки? Курьеру они пока не передаются.');">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Начать обработку всей заявки</button></form>
 {% endif %}
-<div class="table-wrap"><table class="data"><thead><tr><th>Карта</th><th>Результат</th><th>Размещение / действие</th></tr></thead><tbody>
+<div class="archive-v14-items">
 {% for item in entry['items'] %}
-<tr><td>{{ item.full_name }} · {{ item.card_number }}</td><td>{{ states.get(item.status,item.status) }}</td><td>
+<article class="archive-v14-item"><div><strong>{{ item.card_number }}</strong><p class="muted">{{ item.full_name }}</p>
 {% if item.box_number %}<p>Коробка {{ item.box_number }}{% if item.shelf_name %} · {{ item.section_name }} / {{ item.shelf_name }}{% endif %}</p>{% endif %}
+</div><div><span class="badge badge-neutral">{{ states.get(item.status,item.status) }}</span>
 {% if parent.status == 'processing' and not parent.shipment_id %}
 {% if item.status == 'extracted' %}
 <form method="post" action="/requests/archive/grouped/not-found">
@@ -46,9 +47,9 @@
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent,item) }}{{ box_select('box_id') }}<button class="btn btn-secondary">Вернуть в состав выдачи</button></form>
 {% endif %}
 {% endif %}
-</td></tr>
+</div></article>
 {% endfor %}
-</tbody></table></div>
+</div>
 {% if parent.status == 'processing' and not parent.shipment_id %}
 <form method="post" action="/requests/archive/grouped/draft">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}{{ courier_select() }}<button class="btn btn-primary">Сформировать полное отправление</button></form>
@@ -58,7 +59,7 @@
 {% if parent.shipment_status == 'draft' and parent.issued_by == actor_id %}
 <form method="post" action="/requests/archive/grouped/courier">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}{{ courier_select() }}<button class="btn btn-secondary">Изменить курьера</button></form>
-<form method="post" action="/requests/archive/grouped/handover">
+<form method="post" action="/requests/archive/grouped/handover" onsubmit="return confirm('Подтвердите передачу всех готовых карт курьеру.');">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Передать всё отправление курьеру</button></form>
 {% endif %}
 {% endif %}
@@ -71,5 +72,6 @@
 <input name="reason" required aria-label="Причина отмены" placeholder="Причина отмены"><button class="btn btn-secondary">Отменить всю заявку</button></form>
 {% endif %}
 {% endif %}
-{% else %}<p>Заявок пока нет.</p>{% endfor %}
+{% else %}<p class="muted">Заявок нет.</p>{% endfor %}
+</div>
 {% endblock %}

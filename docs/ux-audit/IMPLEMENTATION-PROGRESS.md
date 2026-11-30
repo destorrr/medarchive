@@ -768,3 +768,5 @@ Archive V14: Foundation #2006/#2007 failed on expired SQLAlchemy test objects af
 Archive V14: Foundation #2008/#2009 failed on protected discrepancy test expecting old order; Dedicated #375 succeeded. Updated runtime ACL test to assert receipt blocked until mark cleared. Box detail now has direct place/move dialog and remove confirmation returning to box; repack still links to existing focused operation. CI pending.
 
 Archive V14: Foundation #2010/#2011 passed application/protected tests but failed obsolete browser navigation to placement page; Dedicated #376 passed. Browser now checks direct box dialogs. Added inline repack dialog, reservation-filtered cards, target/new box and cycle membership history. CI pending. Box history remains linked.
+
+Archive V14: Foundation #2012/#2013 and Dedicated #377 passed at 2b941c1. Added inline box operation history; started grouped archive request V14 four tabs, list and detail layout, ready count and start/handover confirmations. Remaining request dialogs, printing, source history and no-ready behavior pending. CI pending.

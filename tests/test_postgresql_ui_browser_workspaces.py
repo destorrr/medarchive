@@ -684,10 +684,12 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 _login(archive_page, base_url, f"browser-archive-{suffix}")
                 archive_page.locator(".sidebar nav").get_by_role("link", name="Заявки ЦО").click()
                 archive_page.locator(f'a[href$="selected_request={request_id}"]').click()
+                archive_page.once("dialog", lambda dialog: dialog.accept())
                 archive_page.get_by_role("button", name="Начать обработку всей заявки").click()
                 fulfillment = archive_page.locator('form[action="/requests/archive/grouped/draft"]')
                 fulfillment.get_by_role("combobox", name="Курьер").select_option(label=courier_name)
                 fulfillment.get_by_role("button", name="Сформировать полное отправление").click()
+                archive_page.once("dialog", lambda dialog: dialog.accept())
                 archive_page.get_by_role("button", name="Передать всё отправление курьеру").click()
                 archive_page.locator(".flash-success").wait_for()
 

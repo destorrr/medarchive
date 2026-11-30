@@ -80,6 +80,6 @@
 <p class="muted">Полки не изменятся. Карты, связанные с незавершёнными заявками, выбирать нельзя.</p>
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog></div>{% endif %}
 <h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Активен' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><ul class="object-timeline">{% for m in detail.membership if m.cycle_id == c.id %}<li>{{ m.added_at }} · {{ m.card_number }} — включена в цикл · {{ m.added_by or "—" }}</li>{% if m.removed_at %}<li>{{ m.removed_at }} · {{ m.card_number }} — извлечена из цикла · {{ m.removed_by or "—" }}</li>{% endif %}{% else %}<li>Записей состава нет.</li>{% endfor %}</ul></details>{% else %}<p>Циклов хранения нет.</p>{% endfor %}
-<h3>История</h3><a href="/history/box/{{ detail.box.id }}">История операций коробки</a>
+<h3>История</h3><ul class="object-timeline">{% for event in detail.history %}<li>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.action }} · {{ event.actor }}</li>{% else %}<li>История пока пуста.</li>{% endfor %}</ul>
 </div>{% endif %}
 {% endblock %}

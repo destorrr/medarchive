@@ -921,6 +921,16 @@ async def storage_page(
     def link(**updates):
         return request.url.path + "?" + urlencode({**filters,"view":view,**updates})
     ctx = _dashboard_context(request,user,None)
+    if detail:
+        history = (await session.execute(
+            select(DomainEvent, User.full_name).outerjoin(User, User.id == DomainEvent.actor_user_id)
+            .where(DomainEvent.aggregate_type == "box", DomainEvent.aggregate_id == box_id)
+            .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
+        )).all()
+        detail["history"] = [dict(timestamp=event.occurred_at,
+            action=EVENT_LABELS.get(event.event_type, event.event_type),
+            actor=(event.payload or {}).get("actor_name") or actor or "Система")
+            for event, actor in history]
     ctx.update(command_key=uuid.uuid4, repack_targets=await storage_rows(session) if detail and user.role == 'archive' else [], view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
                rows=rows[(page-1)*50:page*50], total=len(rows),
                total_cards=sum(r["card_count"] for r in rows),
