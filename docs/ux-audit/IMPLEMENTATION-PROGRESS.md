@@ -778,3 +778,5 @@ Archive V14: CI #2016/#2017/#379 passed at cf1e008. Migration 0062 replaces auto
 Archive V14: CI #2018/#2019 failed on two obsolete automatic-completion assertions, Dedicated #380 on old expected migration head. Updated both tests to verify processing before explicit completion and the dedicated head check. Added original shelf lookup at extraction and linked shipment history. New CI pending.
 
 Archive V14: Foundation #2020/#2021 failed on the remaining runtime protected grouped processing test; Dedicated #381 passed. Updated test to verify explicit completion, permission rejection and idempotent replay. Implemented outgoing archive register tabs, seven-day dates for history/all and navigation to parent request. New CI pending.
+
+Archive V14: Foundation #2022/#2023 failed because ORM Shipment lacks target-only request_id; Dedicated #382 passed. Replaced ORM access with target-schema checked SQL projection and preserved old-schema register. Implemented occupancy four metrics, expandable active section/shelf hierarchy and table with card-number/name search. CI pending.

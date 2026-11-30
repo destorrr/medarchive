@@ -898,9 +898,10 @@ async def storage_page(
         placement = "unplaced"
     if view not in ("map", "table"):
         raise HTTPException(422)
+    archive_occupancy = request.url.path == "/storage/occupancy" and user.role == "archive"
     try:
         rows = await storage_rows(session, section=section, shelf=shelf,
-                                  number=number, placement=placement, sort=sort)
+                                  number=number, placement=placement, sort=sort, search_cards=archive_occupancy)
     except ValueError as exc:
         raise HTTPException(422, detail=str(exc)) from exc
     detail = await storage_detail(session, box_id) if box_id else None
@@ -931,7 +932,16 @@ async def storage_page(
             action=EVENT_LABELS.get(event.event_type, event.event_type),
             actor=(event.payload or {}).get("actor_name") or actor or "Система")
             for event, actor in history]
-    ctx.update(command_key=uuid.uuid4, repack_targets=await storage_rows(session) if detail and user.role == 'archive' else [], view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
+    occupancy_rows = await storage_rows(session, placement="placed") if archive_occupancy else []
+    report_sections = {}
+    if archive_occupancy:
+        for active_shelf in shelves:
+            report_sections.setdefault(active_shelf["section_name"], {})[active_shelf["shelf_name"]] = []
+        for row in occupancy_rows:
+            report_sections.setdefault(row["section_name"], {}).setdefault(row["shelf_name"], []).append(row)
+    ctx.update(archive_occupancy=archive_occupancy, report_sections=report_sections,
+               occupancy_rows=occupancy_rows, occupancy_cards=sum(r["card_count"] for r in occupancy_rows),
+               command_key=uuid.uuid4, repack_targets=await storage_rows(session) if detail and user.role == 'archive' else [], view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
                rows=rows[(page-1)*50:page*50], total=len(rows),
                total_cards=sum(r["card_count"] for r in rows),
                placed=sum(r["placement_id"] is not None for r in rows),

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.exc import IntegrityError
 from urllib.parse import quote
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -180,8 +180,11 @@ async def shipment_list(
         query = query.where(Shipment.from_location_id == location.id)
     elif direction == "incoming":
         query = query.where(Shipment.to_location_id == location.id)
-    if user.role == "archive":
-        query = query.where(Shipment.from_location_id == location.id, Shipment.request_id.is_not(None))
+    archive_outgoing = user.role == "archive" and bool(await session.scalar(text(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='shipments' AND column_name='request_id')"
+    )))
+    if archive_outgoing:
+        query = query.where(Shipment.from_location_id == location.id, text("shipments.request_id IS NOT NULL"))
         direction = "outgoing"
         if "register" not in request.query_params:
             register = "current"
@@ -210,6 +213,11 @@ async def shipment_list(
         query.order_by(Shipment.created_at.desc(), Shipment.shipment_number.desc())
         .limit(200)
     )).all()
+    request_ids = {}
+    if archive_outgoing and rows:
+        request_ids = dict((await session.execute(text(
+            "SELECT id,request_id FROM shipments WHERE id=ANY(CAST(:ids AS uuid[]))"
+        ), {"ids": [row[0].id for row in rows]})).all())
     items = []
     courier_names = await _courier_names_at_assignment(session, [row[0].id for row in rows])
     for shipment, origin, target, courier, box_count, card_count in rows:
@@ -217,7 +225,7 @@ async def shipment_list(
             card_count = len(await manifest_cards(session, shipment))
         items.append({
             "id": shipment.id, "number": shipment.shipment_number,
-            "request_id": shipment.request_id,
+            "request_id": request_ids.get(shipment.id),
             "source": await _department_name(session, origin), "destination": await _department_name(session, target),
             "courier": (courier.full_name if shipment.status == "draft" else courier_names.get(shipment.id, courier.full_name)), "status": shipment.status,
             "status_label": STATUS_LABELS[shipment.status],
@@ -230,7 +238,7 @@ async def shipment_list(
         context=_context(
             request, user, location, shipments=items, selected_status=status,
             created_from=created_from, created_to=created_to, register=register, direction=direction,
-            show_period=user.role == "branch" or register == "history", archive_outgoing=user.role == "archive",
+            show_period=user.role == "branch" or register == "history", archive_outgoing=archive_outgoing,
         ),
     )
 

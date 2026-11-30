@@ -1072,3 +1072,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 
 #archive-request-print { display:none; }
 @media print { body:has(#archive-request-print) * { visibility:hidden; } body:has(#archive-request-print) #archive-request-print, body:has(#archive-request-print) #archive-request-print * { visibility:visible; } #archive-request-print { display:block; position:absolute; inset:0; color:#111; font:11pt Arial,sans-serif; } #archive-request-print table { width:100%; border-collapse:collapse; } #archive-request-print th,#archive-request-print td { border:1px solid #777; padding:7px; text-align:left; } }
+
+.archive-occupancy .report-section { margin:12px 0; }
+.archive-occupancy .report-shelf { margin:10px 0 0 18px; }
+.archive-occupancy summary { cursor:pointer; padding:10px; }
+.archive-occupancy .report-toggle { float:right; color:#27758a; }
+.archive-occupancy .report-filters { flex-wrap:wrap; align-items:end; }
+.archive-occupancy .report-filters label { display:grid; gap:5px; }

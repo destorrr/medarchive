@@ -103,7 +103,7 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
     return series
 
 
-async def storage_rows(session, *, section="", shelf="", number="", placement="all", sort="number"):
+async def storage_rows(session, *, section="", shelf="", number="", placement="all", sort="number", search_cards=False):
     """One authorized archive inventory projection for table and visual modes."""
     if placement not in ("all", "placed", "unplaced") or sort not in ("number", "count"):
         raise ValueError("Недопустимый фильтр хранения")
@@ -122,13 +122,18 @@ async def storage_rows(session, *, section="", shelf="", number="", placement="a
           AND b.current_shipment_id IS NULL
           AND (:section='' OR sh.section_name=:section)
           AND (:shelf='' OR sh.shelf_name=:shelf)
-          AND (:number='' OR strpos(lower(b.box_number),lower(:number))>0)
+          AND (:number='' OR strpos(lower(b.box_number),lower(:number))>0
+            OR (:search_cards AND EXISTS (
+                SELECT 1 FROM box_cycles bc JOIN box_card_memberships cm ON cm.box_cycle_id=bc.id AND cm.removed_at IS NULL
+                JOIN cards c ON c.id=cm.card_id WHERE bc.box_id=b.id AND bc.ended_at IS NULL
+                AND (strpos(lower(c.card_number),lower(:number))>0 OR strpos(lower(c.full_name),lower(:number))>0)
+            )))
           AND (:placement='all' OR (:placement='placed' AND p.id IS NOT NULL)
                                 OR (:placement='unplaced' AND p.id IS NULL))
         ORDER BY CASE WHEN :sort='count' THEN COALESCE(m.card_count,0) END DESC,
                  b.box_number,b.id
     """), {"section":section,"shelf":shelf,"number":number.strip(),
-            "placement":placement,"sort":sort})).mappings().all()
+            "placement":placement,"sort":sort,"search_cards":search_cards})).mappings().all()
     return [dict(row) for row in rows]
 
 
