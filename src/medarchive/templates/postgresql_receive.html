@@ -1,45 +1,29 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-header operation-page-header receipt-page-header">
-    <div>
-        <p class="eyebrow">Операции архива</p>
-        <h1>Приёмка отправлений</h1>
-        <p class="page-description">Принимайте отправления из филиалов и центрального офиса по отдельным коробкам.</p>
-    </div>
-</header>
-{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+<div class="archive-v14">
+<h1>Приёмка отправлений</h1>
+<p class="muted">Подтверждайте фактически поступившие коробки по одной, без пересчёта карт.</p>
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
-
-<section class="card operation-panel receipt-panel">
-    <div class="panel-heading">
-        <div>
-            <p class="eyebrow">Ожидают приёмки</p>
-            <h2>Отправления в архив</h2>
-            <p class="page-description">Подтверждайте каждую поступившую коробку. Отправление закрывается после приёмки всех коробок.</p>
-        </div>
-        <span class="badge badge-in_transit">{% if incoming %}{{ incoming|length }} в пути{% else %}Нет ожидающих{% endif %}</span>
-    </div>
-    {% if incoming %}
-    <div class="workspace-registry">
-        {% for shipment in incoming %}
-        <article class="workspace-row receipt-shipment">
-            <span><strong>Отправление № {{ shipment.number }}</strong><span class="receipt-secondary">{{ shipment.source }} · {{ shipment.courier }}</span></span>
-            <span>{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</span>
-            <a class="btn btn-secondary" href="/receive?selected_shipment={{ shipment.id }}">Открыть отправление</a>
-        </article>
-        {% endfor %}
-    </div>
-    {% else %}
-    <div class="empty-state receipt-empty">
-        <span class="empty-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z"/><circle cx="7.5" cy="18" r="1.5"/><circle cx="17.5" cy="18" r="1.5"/></svg>
-        </span>
-        <strong>Нет отправлений, ожидающих приёмки</strong>
-        <span>Когда курьер передаст отправление вашему подразделению, оно появится здесь вместе с манифестом.</span>
-    </div>
-    {% endif %}
-</section>
-
+<nav class="archive-v14-tabs" aria-label="Реестр приёмки">
+{% for key,label in [('active','В работе'),('done','Завершённые'),('all','Все')] %}
+<a class="btn btn-{{ 'primary' if mode == key else 'secondary' }}" href="/receive?mode={{ key }}&amp;created_from={{ created_from }}&amp;created_to={{ created_to }}"{% if mode == key %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>
+{% if mode != 'active' %}
+<form method="get" action="/receive" class="archive-v14-row">
+<input type="hidden" name="mode" value="{{ mode }}">
+<label>Создано с <input type="date" name="created_from" value="{{ created_from }}" onchange="this.form.requestSubmit()"></label>
+<label>По <input type="date" name="created_to" value="{{ created_to }}" onchange="this.form.requestSubmit()"></label>
+<noscript><button type="submit">Применить</button></noscript>
+</form>
+{% endif %}
+{% for shipment in incoming %}
+<article class="archive-v14-item receipt-shipment">
+<div><strong>№ {{ shipment.number }}</strong><p class="muted">{{ shipment.source }} · Создано: {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · Получено {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }} коробок</p><span class="sr-only">{{ shipment.courier }}</span></div>
+<a class="btn btn-secondary" aria-label="Открыть отправление" href="/receive?selected_shipment={{ shipment.id }}">Открыть</a>
+</article>
+{% else %}<p class="muted">Отправлений с таким статусом нет.</p>{% endfor %}
+{% if incidents and mode != 'done' %}
 <section class="card operation-panel receipt-panel review-panel">
     <div class="panel-heading">
         <div>
@@ -63,7 +47,7 @@
                 <div><span>Состав</span><strong>{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</strong></div>
             </div>
             <details class="manifest-details incident-manifest">
-                <summary>Проверить полный манифест</summary>
+                <summary>Проверить полный состав</summary>
                 <div class="manifest-content">
                     {% for box in shipment.boxes %}
                     <div class="manifest-group">
@@ -100,4 +84,7 @@
     </div>
     {% endif %}
 </section>
+
+{% endif %}
+</div>
 {% endblock %}

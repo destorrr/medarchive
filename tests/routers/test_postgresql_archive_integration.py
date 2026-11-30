@@ -83,7 +83,7 @@ async def test_postgresql_archive_pages_render_with_archive_role():
         assert "Archive UI Integration" in receive.text
         assert 'href="/search"' in placement.text
         assert 'href="/history"' in placement.text
-        assert 'href="/shipments?register=history&amp;direction=incoming"' in receive.text
+        assert 'href="/receive?mode=done&amp;created_from=' in receive.text
         assert 'href="/writeoff"' in requests.text
 
         viewer = User(

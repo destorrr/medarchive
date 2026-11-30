@@ -1055,3 +1055,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .archive-v14-home { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
 .archive-v14-home .workspace-tile { padding:15px; border-radius:10px; background:#f4f9fb; border:1px solid #dce8ec; color:#233c4b; text-decoration:none; }
 .archive-v14-home .workspace-tile strong { display:block; font-size:28px; margin-bottom:3px; }
+
+/* Approved archive V14 receipt layout. */
+.archive-v14 h1 { font-size:24px; margin:0 0 7px; }
+.archive-v14 h2 { font-size:18px; margin:20px 0 14px; }
+.archive-v14 h3 { font-size:15px; margin:20px 0 8px; }
+.archive-v14-tabs,.archive-v14-row { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin-bottom:14px; }
+.archive-v14-item { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; padding:12px 0; border-bottom:1px solid #e5edf0; }
+.archive-v14-item p { margin:4px 0; }
+.archive-v14-sub { padding:15px; margin-top:13px; border:1px solid #dfe9ed; border-radius:10px; background:#f7fafc; }

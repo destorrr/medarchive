@@ -21,8 +21,6 @@
 {% elif workspace == 'archive' %}
     {% if path in ['/storage', '/placement', '/search', '/history', '/storage/occupancy'] %}
         {{ section_links('Работа с хранилищем', [('/storage', 'Реестр коробок'), ('/placement', 'Размещение и перегруппировка'), ('/search', 'Поиск карт'), ('/history', 'История объектов')]) }}
-    {% elif path == '/receive' or (path == '/shipments' and request.query_params.get('direction') == 'incoming') %}
-        {{ section_links('Работа с приёмкой', [('/receive', 'Текущая приёмка'), ('/shipments?register=history&direction=incoming', 'Завершённая приёмка')]) }}
     {% elif path.startswith('/requests') or path == '/writeoff' %}
         {{ section_links('Работа с заявками', [('/requests', 'Заявки ЦО'), ('/writeoff', 'Запросы на списание')]) }}
     {% endif %}

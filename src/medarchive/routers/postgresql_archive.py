@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request, HTTPException
@@ -97,10 +98,25 @@ async def receive_page(
     session: AsyncSession = Depends(get_pg_session),
 ):
     archive = await _archive_location(session)
+    mode = request.query_params.get("mode", "active")
+    if mode not in ("active", "done", "all"):
+        mode = "active"
+    today = date.today()
+    created_from = request.query_params.get("created_from", (today - timedelta(days=6)).isoformat())
+    created_to = request.query_params.get("created_to", today.isoformat())
     incoming = []
     incidents = await exception_shipments(session, archive.id) if archive is not None else []
     if archive is not None:
         shipment_scope = Shipment.status.in_(("in_transit", "partially_received"))
+        if not selected_shipment and mode != "active":
+            shipment_scope = Shipment.status.in_(("received",) if mode == "done" else ("in_transit", "partially_received", "received"))
+            for raw, lower in ((created_from, True), (created_to, False)):
+                if raw:
+                    try:
+                        boundary = datetime.combine(date.fromisoformat(raw), time.min if lower else time.max, timezone.utc)
+                        shipment_scope = shipment_scope & (Shipment.created_at >= boundary if lower else Shipment.created_at <= boundary)
+                    except ValueError:
+                        pass
         if selected_shipment:
             shipment_scope = (Shipment.id == selected_shipment) & Shipment.status.in_(
                 ("in_transit", "partially_received", "received")
@@ -128,22 +144,22 @@ async def receive_page(
             manifest_rows = await manifest_cards(session, shipment)
             card_count = len(manifest_rows)
             boxes = list((
-                await session.scalars(
-                    select(Box)
+                await session.execute(
+                    select(Box, ShipmentBox.received_at)
                     .join(ShipmentBox, ShipmentBox.box_id == Box.id)
                     .where(ShipmentBox.shipment_id == shipment.id)
                     .order_by(Box.box_number)
                 )
             ).all())
             manifest_boxes = []
-            for box in boxes:
+            for box, received_at in boxes:
                 members = [
                     {"card_number": card.card_number, "full_name": card.full_name}
                     for box_id, card in manifest_rows if box_id == box.id
                 ]
                 manifest_boxes.append({
                     "id": box.id,
-                    "received": box.current_shipment_id != shipment.id,
+                    "received": received_at is not None,
                     "box_number": box.box_number,
                     "cards": members,
                 })
@@ -161,11 +177,12 @@ async def receive_page(
                 JOIN users u ON u.id = d.recorded_by
                 WHERE d.shipment_id = :sid ORDER BY d.recorded_at
             """), {"sid": shipment.id})).mappings().all()
+            from medarchive.routers.postgresql_shipments import _department_name
             incoming.append({
                 "discrepancies": discrepancies,
                 "id": shipment.id,
                 "number": shipment.shipment_number,
-                "source": source.name,
+                "source": await _department_name(session, source),
                 "courier": courier.full_name,
                 "handed_over_at": shipment.handed_over_at,
                 "created_at": shipment.created_at,
@@ -190,7 +207,8 @@ async def receive_page(
         )
     return await _render_page(
         request, user, session, "postgresql_receive.html",
-        incoming=incoming, incidents=incidents, error=error, success=message, command_key=uuid.uuid4,
+        incoming=incoming, incidents=incidents, mode=mode, created_from=created_from, created_to=created_to,
+        error=error, success=message, command_key=uuid.uuid4,
     )
 
 
