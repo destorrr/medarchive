@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Хранение — МедАрхив{% endblock %}
 {% block content %}
-<header class="page-header"><div><h1>Хранение</h1><p>Фактическое размещение коробок в архиве</p></div></header>
+<header class="page-header"><div><h1>{{ 'Загрузка архива' if path == '/storage/occupancy' else 'Хранение' }}</h1><p>Фактическое размещение коробок в архиве</p></div></header>
 <section class="card">
 <nav class="workspace-actions" aria-label="Вид реестра">
 {% for key, label in [('map', 'Визуально'), ('table', 'Табличный реестр')] %}
 <a class="btn btn-{{ 'primary' if view == key else 'secondary' }}" href="{{ link(view=key,box_id=detail.box.id) if detail else link(view=key) }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
 {% endfor %}
 </nav>
-<form method="get" action="/storage" class="workspace-actions analytics-filters">
+<form method="get" action="{{ path }}" class="workspace-actions analytics-filters">
 <input type="hidden" name="view" value="{{ view }}">
 <label>Секция <select name="section"><option value="">Все</option>{% for name in shelves|map(attribute='section_name')|unique %}<option {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 <label>Полка <select name="shelf"><option value="">Все</option>{% for name in shelves|map(attribute='shelf_name')|unique %}<option {% if filters.shelf==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
@@ -17,10 +17,19 @@
 <label>Сортировка <select name="sort"><option value="number">По номеру</option><option value="count" {% if filters.sort=='count' %}selected{% endif %}>По количеству карт</option></select></label>
 <button class="btn btn-primary">Применить</button>
 </form>
+{% if path == '/storage/occupancy' %}
+<div class="role-home-tiles" aria-label="Показатели загрузки">
+    {% for label, count in [('Коробок на полках', placed), ('Коробок без размещения', total-placed), ('Медицинских карт', total_cards)] %}
+    <div class="workspace-tile"><strong>{{ count }}</strong><span>{{ label }}</span></div>
+    {% endfor %}
+</div>
+{% else %}
 <p>Коробок: {{ total }} · На полках: {{ placed }} · Без размещения: {{ total-placed }} · Карт: {{ total_cards }}</p>
+{% endif %}
 
 </section>
 {% if view=='map' %}
+{% if path == '/storage/occupancy' %}<h2>Загрузка по секциям и полкам</h2>{% endif %}
 <section class="dashboard-stats">
 {% for key,group in groups.items() %}
 <a class="workspace-tile" href="{{ link(view='table',section=key[0] if key[0]!='Без размещения' else '',shelf=key[1] if key[1]!='—' else '',placement='unplaced' if key[1]=='—' else 'placed') }}"><strong>{{ key[0] }}</strong><div>{{ key[1] }}</div><div>{{ group.boxes }} коробок · {{ group.cards }} карт</div></a>

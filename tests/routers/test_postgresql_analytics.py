@@ -39,7 +39,11 @@ async def test_analytics_role_grant_and_filters(pg_session):
             for actor in (branch_user, archive_user, co_user):
                 client.cookies.set("session", get_auth().create_session_token(actor))
                 assert (await client.get("/analytics")).status_code == 403
-                assert (await client.get("/dashboard")).status_code == 200
+                home = await client.get("/dashboard")
+                assert home.status_code == (303 if actor.role == "branch" else 200)
+                if actor.role == "branch":
+                    assert home.headers["location"] == "/packing"
+                assert (await client.get("/analytics/storage")).status_code == 403
                 storage = await client.get("/storage")
                 assert storage.status_code == (200 if actor.role == "archive" else 403)
                 if actor.role == "archive":
@@ -52,6 +56,7 @@ async def test_analytics_role_grant_and_filters(pg_session):
             page = await client.get("/analytics")
             assert page.status_code == 200
             assert (await client.get("/storage?view=table")).status_code == 200
+            assert (await client.get("/analytics/storage?view=table")).status_code == 200
             assert "Передано архивом" in page.text
             assert (await client.get("/analytics?days=8")).status_code == 422
             await PostgreSQLAdminService(session).set_permission(

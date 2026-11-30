@@ -142,6 +142,7 @@ async def shipment_list(
     request: Request,
     status: str | None = None,
     register: Literal["all", "current", "history"] = "all",
+    direction: Literal["all", "incoming", "outgoing"] | None = None,
     created_from: date | None = None,
     created_to: date | None = None,
     user: User = Depends(shipment_reader),
@@ -165,6 +166,12 @@ async def shipment_list(
         .join(Courier, Courier.id == Shipment.courier_id)
         .where(_visibility(location))
     )
+    if direction is None:
+        direction = "outgoing" if user.role in ("archive", "central_office") else "all"
+    if direction == "outgoing":
+        query = query.where(Shipment.from_location_id == location.id)
+    elif direction == "incoming":
+        query = query.where(Shipment.to_location_id == location.id)
     terminal_statuses = ("received", "cancelled")
     if register == "current":
         query = query.where(Shipment.status.notin_(terminal_statuses))
@@ -200,7 +207,7 @@ async def shipment_list(
         request=request, name="postgresql_shipments.html",
         context=_context(
             request, user, location, shipments=items, selected_status=status,
-            created_from=created_from, created_to=created_to, register=register,
+            created_from=created_from, created_to=created_to, register=register, direction=direction,
             show_period=user.role == "branch" or register == "history",
         ),
     )

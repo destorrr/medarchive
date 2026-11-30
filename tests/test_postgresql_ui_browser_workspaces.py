@@ -479,7 +479,7 @@ def test_postgresql_role_workspaces_render_responsively_in_chromium(
         assert not page_errors, page_errors
         context.close()
 
-def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, postgres_chromium):
+def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, postgres_chromium, tmp_path):
     base_url, suffix, target = postgres_browser_server
     if not target:
         pytest.skip("Target QR acceptance runs on the active schema")
@@ -487,10 +487,12 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
     try:
         page = context.new_page()
         _login(page, base_url, f"browser-branch-{suffix}")
+        page.wait_for_url("**/packing")
+        assert page.locator(".sidebar nav a").all_inner_texts() == ["Коробки", "Отправления"]
+        page.get_by_role("link", name="Зарегистрировать карту отдельно").click()
         number = "QR-" + uuid.uuid4().hex
         payload = json.dumps(dict(version=1, card_number=number,
-                                  full_name="Synthetic QR patient", birth_date="1980-01-01"))
-        page.goto(f"{base_url}/cards/register")
+                                  full_name=f"Synthetic QR patient {suffix}", birth_date="1980-01-01"))
         def scan(value):
             field = page.locator("#qr_payload")
             assert field.evaluate("(el) => document.activeElement === el")
@@ -519,6 +521,68 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         page.get_by_role("link", name="Ко всем коробкам").click()
         page.get_by_role("link", name="Открыть коробку", exact=False).click()
         assert page.locator(".operation-card-number").count() == 1
+        artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=artifact_dir / "branch-packed-application.png", full_page=True)
+        reference = context.new_page()
+        prototype = Path(__file__).resolve().parents[1] / (
+            "docs/ux-audit/prototypes/UX-08-01-BRANCH-APPROVED-V8.html"
+        )
+        reference.set_content(prototype.read_text(encoding="utf-8"))
+        reference.locator("#create-box").click()
+        reference.locator("#demo-qr").click()
+        reference.screenshot(path=artifact_dir / "branch-packed-reference.png", full_page=True)
+        reference.close()
+
+        page.locator(".sidebar nav").get_by_role("link", name="Отправления", exact=True).click()
+        assert page.get_by_role("navigation", name="Работа с отправлениями").count() == 1
+        page.get_by_role("link", name="Реестр отправлений").click()
+        assert page.get_by_label("Создано с").count() == 1
+
+        # Create a synthetic courier through the actual administration form.
+        with postgres_chromium.new_context() as admin:
+            admin_page = admin.new_page()
+            _login(admin_page, base_url, f"browser-admin-{suffix}")
+            admin_page.locator(".sidebar nav").get_by_role("link", name="Курьеры").click()
+            courier_name = f"Синтетический курьер {suffix}"
+            admin_page.locator("#courier-full-name").fill(courier_name)
+            admin_page.locator('form[action="/admin/couriers"] button[type=submit]').click()
+            admin_page.get_by_text(courier_name, exact=True).first.wait_for()
+
+        page.get_by_role("link", name="Распределение и черновики").click()
+        draft = page.locator('form[action="/transfer/draft"]')
+        draft.locator('input[name="box_id"]').check()
+        draft.locator('#to_location_id option').last.wait_for(state="attached")
+        draft.locator('#to_location_id').select_option(index=1)
+        draft.locator('#courier_id').select_option(label=courier_name)
+        draft.get_by_role("button", name="Сохранить черновик").click()
+        page.get_by_role("heading", name="Черновики").wait_for()
+        page.screenshot(path=artifact_dir / "branch-shipment-draft-application.png", full_page=True)
+        page.get_by_role("button", name="Передать курьеру").click()
+        page.locator(".flash-success").wait_for()
+
+        with postgres_chromium.new_context() as archive:
+            archive_page = archive.new_page()
+            _login(archive_page, base_url, f"browser-archive-{suffix}")
+            archive_page.locator(".sidebar nav").get_by_role("link", name="Приёмка").click()
+            shipment = archive_page.locator(".receipt-shipment").filter(has_text=courier_name)
+            shipment.locator("summary").first.click()
+            archive_page.screenshot(path=artifact_dir / "archive-receipt-application.png", full_page=True)
+            shipment.locator('form[action="/receive/box"] button').click()
+            archive_page.locator(".flash-success").wait_for()
+
+        with postgres_chromium.new_context() as central:
+            central_page = central.new_page()
+            _login(central_page, base_url, f"browser-central-{suffix}")
+            central_page.locator(".sidebar nav").get_by_role("link", name="Заявки в архив").click()
+            central_page.get_by_label("ФИО пациента").fill(f"Synthetic QR patient {suffix}")
+            central_page.get_by_role("button", name="Найти карты").click()
+            central_page.get_by_role("checkbox", name=f"Synthetic QR patient {suffix}", exact=False).check()
+            central_page.get_by_role("button", name="Создать черновик заявки").click()
+            central_page.get_by_role("button", name="Отправить в архив").wait_for()
+            central_page.screenshot(path=artifact_dir / "central-request-draft-application.png", full_page=True)
+            central_page.get_by_role("button", name="Отправить в архив").click()
+            central_page.locator(".flash-success").wait_for()
     finally:
         context.close()
 
@@ -562,3 +626,54 @@ def test_approved_workspace_composition(postgres_browser_server, postgres_chromi
             page.screenshot(path=artifact_dir / f"{prototype}-application.png", full_page=True)
             page.set_viewport_size({"width": 390, "height": 900})
             assert main.bounding_box()["y"] > nav.bounding_box()["y"]
+
+
+def test_approved_workspace_navigation(postgres_browser_server, postgres_chromium, tmp_path):
+    base_url, suffix, target = postgres_browser_server
+    if not target:
+        pytest.skip("The approved navigation uses the active PostgreSQL schema")
+    cases = {
+        "branch": ("/packing", ["Коробки", "Отправления"]),
+        "central": ("/dashboard", ["Главная", "Карты ЦО", "Заявки в архив", "Получение карт",
+                                    "Отправка коробок", "Отправления"]),
+        "archive": ("/dashboard", ["Главная", "Приёмка", "Хранение", "Заявки ЦО",
+                                    "Отправления", "Загрузка архива"]),
+        "admin": ("/admin", ["Главная", "Пользователи", "Подразделения", "Курьеры",
+                             "Структура архива", "Поиск объектов", "Аудит безопасности"]),
+    }
+    nested = {
+        ("central", "Карты ЦО"): "Внешнее хранение",
+        ("central", "Отправка коробок"): "Распределение и черновики",
+        ("archive", "Хранение"): "Размещение и перегруппировка",
+        ("admin", "Поиск объектов"): "Восстановление карт",
+    }
+    artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    for role, (start, expected) in cases.items():
+        with postgres_chromium.new_context() as context:
+            page = context.new_page()
+            _login(page, base_url, f"browser-{role}-{suffix}")
+            page.wait_for_url(base_url + start)
+            nav = page.get_by_role("navigation", name="Разделы системы")
+            assert nav.get_by_role("link").all_inner_texts() == expected
+            for label in expected:
+                nav.get_by_role("link", name=label, exact=True).click()
+                assert page.locator("main h1").is_visible()
+                assert nav.get_by_role("link").all_inner_texts() == expected
+                if role == "admin" and label == "Пользователи":
+                    page.get_by_text("Карточка сотрудника", exact=True).first.click()
+                    page.screenshot(path=artifact_dir / "admin-user-application.png", full_page=True)
+                if action := nested.get((role, label)):
+                    page.get_by_role("link", name=action, exact=True).click()
+                    assert page.locator("main h1").is_visible()
+                    assert nav.get_by_role("link").all_inner_texts() == expected
+            if role == "admin":
+                page.goto(base_url + "/admin")
+                page.get_by_role("link", name="Аналитика", exact=False).click()
+                assert nav.get_by_role("link").all_inner_texts() == ["Аналитика движения", "Хранение"]
+                page.get_by_role("link", name="Заявки ЦО в работе", exact=False).click()
+                assert page.locator("#queue").is_visible()
+                page.screenshot(path=artifact_dir / "analytics-queue-application.png", full_page=True)
+                nav.get_by_role("link", name="Хранение", exact=True).click()
+                page.wait_for_url("**/analytics/storage")
+                assert nav.get_by_role("link").all_inner_texts() == ["Аналитика движения", "Хранение"]

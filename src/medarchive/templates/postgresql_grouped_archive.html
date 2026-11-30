@@ -7,7 +7,12 @@
 {% macro hidden(parent, item=None) %}<input type="hidden" name="request_id" value="{{ parent.id }}">{% if item %}<input type="hidden" name="item_id" value="{{ item.id }}">{% endif %}{% if parent.shipment_id %}<input type="hidden" name="shipment_id" value="{{ parent.shipment_id }}">{% endif %}{% endmacro %}
 {% macro box_select(name, required=true) %}<select name="{{ name }}" aria-label="Коробка" {% if required %}required{% endif %}><option value="">Выберите коробку</option>{% for box in boxes %}<option value="{{ box.id }}">{{ box.box_number }}</option>{% endfor %}</select>{% endmacro %}
 {% macro courier_select() %}<select name="courier_id" aria-label="Курьер" required><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}">{{ courier.full_name }}</option>{% endfor %}</select>{% endmacro %}
-{% for entry in entries %}
+{% set completed = request.query_params.get('register') == 'completed' %}
+<nav class="workspace-actions" aria-label="Реестры заявок">
+    <a class="btn btn-{{ 'secondary' if completed else 'primary' }}" href="/requests/archive/grouped"{% if not completed %} aria-current="page"{% endif %}>Текущие</a>
+    <a class="btn btn-{{ 'primary' if completed else 'secondary' }}" href="/requests/archive/grouped?register=completed"{% if completed %} aria-current="page"{% endif %}>Завершённые</a>
+</nav>
+{% for entry in entries if (entry.parent.status in ['completed', 'cancelled']) == completed %}
 {% set parent = entry.parent %}
 <details class="card operation-panel request-panel">
 <summary class="workspace-row">

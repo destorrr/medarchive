@@ -12,82 +12,77 @@
     {% block head %}{% endblock %}
 </head>
 {% set path = request.url.path %}
-{% set workspace = 'analytics' if path == '/analytics' else {'Филиал': 'branch', 'Центральный офис': 'central', 'Архив': 'archive', 'Администратор': 'admin'}.get(role_label|default(''), 'default') %}
+{% set workspace = 'analytics' if path.startswith('/analytics') else {'Филиал': 'branch', 'Центральный офис': 'central', 'Архив': 'archive', 'Администратор': 'admin'}.get(role_label|default(''), 'default') %}
 <body class="ma-design" data-workspace="{{ workspace }}">
 <a class="skip-link" href="#main-content">К основному содержимому</a>
 <header class="workspace-header">
     <div><b>МедАрхив</b> · {{ 'Управленческая аналитика' if workspace == 'analytics' else 'Администрирование' if workspace == 'admin' else role_label }}</div>
     <div class="workspace-account">
         <span>{{ user_full_name }}{% if user_branch and user_branch != role_label %} · {{ user_branch }}{% endif %}</span>
+        {% if workspace == "analytics" %}<a href="/dashboard">Рабочее место</a>{% endif %}
         <form method="post" action="/logout"><button type="submit">Выйти из системы</button></form>
     </div>
 </header>
 <div class="app-shell">
     <aside class="sidebar ma-panel" aria-label="Основная навигация">
-        {% set navigation = menu_items|default([]) %}
-        {% if workspace == 'analytics' %}
-            {% set navigation = [{'url': '/analytics', 'label': 'Аналитика движения'}] %}
-            {% if role_label in ['Архив', 'Администратор'] %}
-                {% set navigation = navigation + [{'url': '/storage', 'label': 'Хранение'}] %}
-            {% endif %}
-            {% set navigation = navigation + [{'url': '/dashboard', 'label': 'Рабочее место'}] %}
-        {% else %}
-            {% set existing = navigation|map(attribute='url')|list %}
-            {% if request.app.state.config.postgres_enabled and workspace in ['branch', 'central', 'archive'] and '/shipments' not in existing %}
-                {% set navigation = navigation + [{'url': '/shipments', 'label': 'Реестр отправлений'}] %}
-            {% endif %}
-            {% if workspace == 'admin' and '/search' not in existing %}
-                {% set navigation = navigation + [{'url': '/search', 'label': 'Поиск объектов'}] %}
-            {% endif %}
-            {% if role_label in ['Центральный офис', 'Архив'] and '/writeoff' not in existing %}
-                {% set navigation = navigation + [{'url': '/writeoff', 'label': 'Запросы на списание'}] %}
-            {% endif %}
-        {% endif %}
-        {% if navigation %}
         <nav aria-label="Разделы системы">
-            {% set nav_labels = {
-                '/dashboard': 'Главная', '/packing': 'Коробки', '/transfer': 'Передача курьеру',
-                '/requests/new': 'Заявки в архив', '/requests/grouped': 'Заявки в архив',
-                '/central/receive': 'Получение карт', '/central/receive/grouped': 'Получение карт',
-                '/central/packing': 'Коробки ЦО', '/central/transfer': 'Отправка коробок',
-                '/admin': 'Главная', '/admin/branches': 'Подразделения',
-                '/admin/sections': 'Структура архива', '/admin/audit': 'Аудит безопасности',
-                '/search': 'Поиск карт' if workspace != 'admin' else 'Поиск объектов'
-            } %}
             {% set nav_groups = {
-                'branch': [('', ['/packing', '/transfer', '/shipments'])],
-                'central': [('', ['/dashboard', '/search']),
-                            ('Заявки на карты из архива', ['/requests/new', '/requests/grouped', '/central/receive', '/central/receive/grouped']),
-                            ('Отправка коробок в архив', ['/central/packing', '/central/transfer', '/shipments'])],
-                'archive': [('', ['/dashboard', '/receive', '/storage', '/requests', '/requests/archive/grouped', '/shipments'])],
-                'admin': [('', ['/admin', '/admin/users', '/admin/branches', '/admin/couriers', '/admin/sections', '/search', '/admin/audit'])]
+                'branch': [('', [('/packing', 'Коробки', ['/cards/register', '/boxes/']),
+                                 ('/transfer', 'Отправления', ['/shipments'])])],
+                'central': [('', [('/dashboard', 'Главная', []),
+                                  ('/search', 'Карты ЦО', ['/central/custody', '/writeoff', '/history', '/cards/'])]),
+                            ('Заявки на карты из архива', [('/requests/new', 'Заявки в архив', ['/requests/grouped']),
+                                                           ('/central/receive', 'Получение карт', [])]),
+                            ('Отправка коробок в архив', [('/central/packing', 'Отправка коробок', ['/central/transfer', '/boxes/']),
+                                                           ('/shipments', 'Отправления', [])])],
+                'archive': [('', [('/dashboard', 'Главная', []),
+                                 ('/receive', 'Приёмка', []),
+                                 ('/storage', 'Хранение', ['/placement', '/search', '/history', '/boxes/']),
+                                 ('/requests', 'Заявки ЦО', ['/requests/archive/', '/writeoff']),
+                                 ('/shipments', 'Отправления', []),
+                                 ('/storage/occupancy', 'Загрузка архива', [])])],
+                'admin': [('', [('/admin', 'Главная', ['/admin/incidents']),
+                               ('/admin/users', 'Пользователи', []),
+                               ('/admin/branches', 'Подразделения', []),
+                               ('/admin/couriers', 'Курьеры', []),
+                               ('/admin/sections', 'Структура архива', []),
+                               ('/search', 'Поиск объектов', ['/history', '/cards/', '/admin/card-restore']),
+                               ('/admin/audit', 'Аудит безопасности', [])])]
             }.get(workspace, []) %}
-            {% set ordered = namespace(urls=[]) %}
-            {% macro nav_link(item) %}
-                {% set active = path == item.url or
-                    (item.url == '/shipments' and path.startswith('/shipments/')) or
-                    (item.url == '/requests/new' and path == '/requests/grouped') or
-                    (item.url == '/requests' and path.startswith('/requests/archive/')) or
-                    (item.url == '/central/receive' and path == '/central/receive/grouped') %}
-                <a href="{{ item.url }}"{% if active %} class="active" aria-current="{{ 'page' if path == item.url else 'location' }}"{% endif %}>
-                    <span>{{ item.label if workspace == 'analytics' else nav_labels.get(item.url, item.label) }}</span>
-                    {% if item.badge is defined and item.badge %}<span class="cnt" aria-label="Ожидает обработки: {{ item.badge }}">{{ item.badge }}</span>{% endif %}
-                </a>
+            {% macro nav_link(url, label, active) %}
+                <a href="{{ url }}"{% if active %} class="active" aria-current="{{ 'page' if path == url else 'location' }}"{% endif %}>{{ label }}</a>
             {% endmacro %}
-            {% for heading, urls in nav_groups %}
-                {% set ordered.urls = ordered.urls + urls %}
+            {% for heading, entries in nav_groups %}
                 {% if heading %}<div class="workspace-nav-heading">{{ heading }}</div>{% endif %}
-                {% for url in urls %}
-                    {% for item in navigation if item.url == url %}{{ nav_link(item) }}{% endfor %}
+                {% for url, label, aliases in entries %}
+                    {% set match = namespace(active=path == url or (url not in ['/admin', '/storage'] and path.startswith(url ~ '/'))) %}
+                    {% for alias in aliases %}
+                        {% if path == alias or (alias.endswith('/') and path.startswith(alias)) or path.startswith(alias ~ '/') %}
+                            {% set match.active = true %}
+                        {% endif %}
+                    {% endfor %}
+                    {% if workspace == 'archive' and path == '/shipments' and request.query_params.get('direction') == 'incoming' %}
+                        {% set match.active = url == '/receive' %}
+                    {% endif %}
+                    {{ nav_link(url, label, match.active) }}
                 {% endfor %}
             {% endfor %}
-            {% for item in navigation if item.url not in ordered.urls %}{{ nav_link(item) }}{% endfor %}
+            {% if workspace == 'analytics' %}
+                {{ nav_link('/analytics', 'Аналитика движения', path == '/analytics') }}
+                {% if role_label in ['Архив', 'Администратор'] %}
+                    {{ nav_link('/analytics/storage', 'Хранение', path == '/analytics/storage') }}
+                {% endif %}
+            {% elif workspace == 'default' %}
+                {{ nav_link('/dashboard', 'Главная', path == '/dashboard') }}
+                {{ nav_link('/search', 'Поиск', path == '/search') }}
+                {{ nav_link('/history', 'Журнал движений', path == '/history') }}
+            {% endif %}
         </nav>
-        {% endif %}
     </aside>
     <main class="main ma-panel" id="main-content">
         {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
         {% if flash %}<div class="flash flash-{{ flash.type }}" role="status">{{ flash.text }}</div>{% endif %}
+        {% include "components/workspace_actions.html" %}
         {% block content %}{% endblock %}
     </main>
 </div>

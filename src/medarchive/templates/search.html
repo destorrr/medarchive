@@ -4,7 +4,7 @@
 <header class="page-header search-page-heading">
     <div>
         <p class="eyebrow">Архив и учёт</p>
-        <h1>{% if patient_only %}Поиск медицинских карт{% else %}Поиск карт и коробок{% endif %}</h1>
+        <h1>{% if workspace == "central" %}Карты ЦО{% elif workspace == "admin" %}Поиск объектов{% elif patient_only %}Поиск медицинских карт{% else %}Поиск карт и коробок{% endif %}</h1>
         <p class="page-description">{% if patient_only %}Найдите медицинскую карту по ФИО пациента.{% else %}Найдите медицинскую карту по ФИО или коробку по номеру и проверьте текущее местонахождение.{% endif %}</p>
     </div>
 </header>

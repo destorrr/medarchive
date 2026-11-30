@@ -24,17 +24,22 @@
     {% endif %}
 </section>
 {% set states = {'draft':'Черновик','submitted':'Отправлена в архив','processing':'В обработке','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает обработки','extracted':'Подготовлена','not_found':'Не найдена','removed_by_archive':'Исключена архивом','issued_pending_receipt':'В пути'} %}
-{% for entry in requests %}
+{% set completed = request.query_params.get('register') == 'completed' %}
+<nav class="workspace-actions" aria-label="Реестры заявок">
+    <a class="btn btn-{{ 'secondary' if completed else 'primary' }}" href="/requests/grouped"{% if not completed %} aria-current="page"{% endif %}>Текущие</a>
+    <a class="btn btn-{{ 'primary' if completed else 'secondary' }}" href="/requests/grouped?register=completed"{% if completed %} aria-current="page"{% endif %}>Завершённые</a>
+</nav>
+{% for entry in requests if (entry.parent.status in ['completed', 'cancelled']) == completed %}
 <details class="card operation-panel request-panel"{% if entry.parent.status == 'draft' %} open{% endif %}>
     <summary class="workspace-row">
-        <strong>Заявка от {{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry.items|length }} карт</strong>
+        <strong>Заявка от {{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт</strong>
         <span class="badge badge-neutral">{{ states.get(entry.parent.status, entry.parent.status) }}</span>
     </summary>
     {% if entry.parent.status == 'draft' %}
     <form method="post" action="/requests/grouped/edit">
         <input type="hidden" name="command_id" value="{{ command_key() }}">
         <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
-        {% for item in entry.items %}
+        {% for item in entry['items'] %}
         <p><label><input type="checkbox" name="card_ids" value="{{ item.card_id }}" checked> {{ item.full_name }} · {{ item.card_number }}</label></p>
         {% endfor %}
         {% for card in cards %}
@@ -53,7 +58,7 @@
         <button class="btn btn-secondary">Отменить черновик</button>
     </form>
     {% else %}
-        {% for item in entry.items %}
+        {% for item in entry['items'] %}
         <p>{{ item.full_name }} · {{ item.card_number }} — {{ states.get(item.status,item.status) }}</p>
         {% endfor %}
     {% endif %}

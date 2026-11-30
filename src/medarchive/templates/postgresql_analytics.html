@@ -26,13 +26,13 @@
 <p>Календарные дни UTC, текущий день включён. Текущие очереди выше не зависят от фильтров.</p>
 <div class="analytics-totals">
     {% for item in series %}
-    <div class="workspace-tile"><strong>{{ item.label }}</strong><span class="analytics-metric">{{ item.total }}</span></div>
+    <a class="workspace-tile" href="{{ '#boxes-chart' if loop.first else '#cards-chart' }}"><strong>{{ item.label }}</strong><span class="analytics-metric">{{ item.total }}</span></a>
     {% endfor %}
 </div>
 {% from 'components/presentation.html' import movement_chart %}
-{{ movement_chart('Поступление коробок', series[:1]) }}
+{{ movement_chart('Поступление коробок', series[:1], 'boxes-chart') }}
 {% if series|length > 1 %}
-{{ movement_chart('Передача и получение карт', series[1:]) }}
+{{ movement_chart('Передача и получение карт', series[1:], 'cards-chart') }}
 {% endif %}
 {% if route == 'branch_archive' %}<p>Выдача архивом и приёмка карт ЦО не относятся к выбранному маршруту.</p>{% endif %}
 </section>

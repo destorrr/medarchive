@@ -1,0 +1,31 @@
+{% macro section_links(label, entries) %}
+<nav class="workspace-actions" aria-label="{{ label }}">
+    {% for url, title in entries %}
+    <a class="btn btn-{{ 'primary' if path == url else 'secondary' }}" href="{{ url }}"{% if path == url %} aria-current="page"{% endif %}>{{ title }}</a>
+    {% endfor %}
+</nav>
+{% endmacro %}
+
+{% if workspace == 'branch' %}
+    {% if path == '/transfer' or path.startswith('/shipments') %}
+        {{ section_links('Работа с отправлениями', [('/transfer', 'Распределение и черновики'), ('/shipments', 'Реестр отправлений')]) }}
+    {% elif path == '/cards/register' %}
+        {{ section_links('Работа с коробками', [('/packing', 'Ко всем коробкам')]) }}
+    {% endif %}
+{% elif workspace == 'central' %}
+    {% if path in ['/search', '/central/custody', '/writeoff', '/history'] %}
+        {{ section_links('Работа с картами ЦО', [('/search', 'Поиск карт'), ('/central/custody', 'Внешнее хранение'), ('/writeoff', 'Запросы на списание'), ('/history', 'История')]) }}
+    {% elif path in ['/central/packing', '/central/transfer'] %}
+        {{ section_links('Подготовка коробок к отправке', [('/central/packing', 'Комплектование коробок'), ('/central/transfer', 'Распределение и черновики')]) }}
+    {% endif %}
+{% elif workspace == 'archive' %}
+    {% if path in ['/storage', '/placement', '/search', '/history', '/storage/occupancy'] %}
+        {{ section_links('Работа с хранилищем', [('/storage', 'Реестр коробок'), ('/placement', 'Размещение и перегруппировка'), ('/search', 'Поиск карт'), ('/history', 'История объектов')]) }}
+    {% elif path == '/receive' or (path == '/shipments' and request.query_params.get('direction') == 'incoming') %}
+        {{ section_links('Работа с приёмкой', [('/receive', 'Текущая приёмка'), ('/shipments?register=history&direction=incoming', 'Завершённая приёмка')]) }}
+    {% elif path.startswith('/requests') or path == '/writeoff' %}
+        {{ section_links('Работа с заявками', [('/requests', 'Заявки ЦО'), ('/writeoff', 'Запросы на списание')]) }}
+    {% endif %}
+{% elif workspace == 'admin' and path in ['/search', '/history', '/admin/card-restore'] %}
+    {{ section_links('Работа с объектами', [('/search', 'Поиск объектов'), ('/history', 'История объектов'), ('/admin/card-restore', 'Восстановление карт')]) }}
+{% endif %}

@@ -52,7 +52,7 @@ async def test_postgresql_branch_transfer_page_is_scoped_to_branch():
             response = await client.get("/transfer", cookies={"session": token})
             receive = await client.get("/branch/receive", cookies={"session": token})
             assert response.status_code == 200
-            assert "Передача курьеру" in response.text
+            assert "Отправления филиала" in response.text
             assert 'class="card operation-panel transfer-panel"' in response.text
             assert "Нет коробок, готовых к отправке" in response.text
             shipments_page = await client.get("/shipments", cookies={"session": token})
@@ -61,8 +61,8 @@ async def test_postgresql_branch_transfer_page_is_scoped_to_branch():
             assert receive.status_code == 200
             assert "Приёмка отправлений" in receive.text
             for page in (response, receive):
-                assert 'href="/search"' in page.text
-                assert 'href="/history"' in page.text
+                assert 'href="/packing"' in page.text
+                assert 'href="/transfer"' in page.text
             for user in (archive_actor, central_actor, viewer):
                 forbidden = await client.get("/transfer", cookies={
                     "session": get_auth().create_session_token(user)})

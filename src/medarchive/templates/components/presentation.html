@@ -11,12 +11,12 @@
 <div class="ma-feedback" data-tone="{{ safe_tone }}" role="{{ 'alert' if safe_tone == 'error' else 'status' }}">{{ message }}</div>
 {%- endmacro %}
 
-{% macro movement_chart(title, series) %}
+{% macro movement_chart(title, series, chart_id) %}
 {% set scale = namespace(maximum=1) %}
 {% for item in series %}
     {% for point in item.points %}{% set scale.maximum = [scale.maximum, point.count]|max %}{% endfor %}
 {% endfor %}
-<section class="analytics-chart-panel">
+<section class="analytics-chart-panel" id="{{ chart_id }}">
     <h3>{{ title }}</h3>
     <ul class="analytics-legend">
         {% for item in series %}<li>{{ item.label }}: <strong>{{ item.total }}</strong></li>{% endfor %}

@@ -772,29 +772,16 @@ async def target_role_home(request, user, session):
     from medarchive.services.postgresql_dashboard_read import analytics_allowed, queue_summary
     if user.role == "admin":
         return RedirectResponse("/admin", status_code=303)
-    if user.role not in ("branch", "central_office", "archive"):
+    if user.role == "branch":
+        return RedirectResponse("/packing", status_code=303)
+    if user.role not in ("central_office", "archive"):
         raise HTTPException(403)
     location = (await session.execute(text("""
         SELECT id,name FROM locations WHERE kind=:role AND is_active
-        AND (:role <> 'branch' OR branch_id=CAST(:branch AS uuid))
-    """), {"role": user.role, "branch": user.branch_id})).first()
+    """), {"role": user.role})).first()
     tiles = []
     if location:
-        if user.role == "branch":
-            row = (await session.execute(text("""
-                SELECT
-                  (SELECT count(*) FROM boxes WHERE current_location_id=:loc AND status='active') AS boxes,
-                  (SELECT count(*) FROM box_card_memberships m JOIN box_cycles bc ON bc.id=m.box_cycle_id
-                    JOIN boxes b ON b.id=bc.box_id JOIN cards c ON c.id=m.card_id
-                    WHERE b.current_location_id=:loc AND b.status='active' AND bc.ended_at IS NULL
-                    AND m.removed_at IS NULL AND c.status='active') AS cards,
-                  (SELECT count(*) FROM shipments WHERE from_location_id=:loc
-                    AND status IN ('in_transit','partially_received')) AS outgoing
-            """), {"loc": location.id})).one()
-            tiles = [("Коробки в работе", row.boxes, "/packing"),
-                     ("Карты в коробках", row.cards, "/packing"),
-                     ("Исходящие отправления", row.outgoing, "/shipments")]
-        elif user.role == "central_office":
+        if user.role == "central_office":
             row = (await session.execute(text("""
                 SELECT
                   (SELECT count(*) FROM archive_requests WHERE requested_by=:actor
@@ -865,6 +852,8 @@ async def analytics_page(
 
 
 
+@router.get("/analytics/storage")
+@router.get("/storage/occupancy")
 @router.get("/storage")
 async def storage_page(
     request: Request, view: str = "map", section: str = "", shelf: str = "",
@@ -875,6 +864,10 @@ async def storage_page(
 ):
     from urllib.parse import urlencode
     from medarchive.services.postgresql_dashboard_read import storage_rows, storage_detail
+    if request.url.path == "/analytics/storage":
+        from medarchive.services.postgresql_dashboard_read import analytics_allowed
+        if not await analytics_allowed(session, user):
+            raise HTTPException(403)
     if view not in ("map", "table"):
         raise HTTPException(422)
     try:
@@ -898,7 +891,7 @@ async def storage_page(
     page = max(1,page)
     filters = dict(section=section,shelf=shelf,number=number,placement=placement,sort=sort)
     def link(**updates):
-        return "/storage?" + urlencode({**filters,"view":view,**updates})
+        return request.url.path + "?" + urlencode({**filters,"view":view,**updates})
     ctx = _dashboard_context(request,user,None)
     ctx.update(view=view, filters=filters, shelves=shelves, groups=groups,
                rows=rows[(page-1)*50:page*50], total=len(rows),
