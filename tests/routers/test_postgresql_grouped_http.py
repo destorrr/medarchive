@@ -66,6 +66,9 @@ async def test_p09_grouped_http_lifecycle(pg_session):
             await post("/requests/grouped/create", card_ids=ids)
             parent = await session.scalar(text("SELECT id FROM archive_requests WHERE requested_by=:id"), {"id": uid})
             assert parent is not None and await status("archive_requests", parent) == "draft"
+            detail = await client.get("/requests/grouped", params={"selected_request": str(parent)})
+            assert detail.status_code == 200
+            assert "Карточка заявки" in detail.text and all(n in detail.text for n in numbers)
             await post("/requests/grouped/submit", request_id=str(parent))
             assert await status("archive_requests", parent) == "submitted"
             client.cookies.set("session", archive_token)

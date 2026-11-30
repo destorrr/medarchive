@@ -1060,7 +1060,7 @@ async def _grouped_enabled(session: AsyncSession) -> bool:
 
 @router.get("/requests/grouped")
 async def grouped_requests_page(
-    request: Request, query: str = "", error: str | None = None,
+    request: Request, query: str = "", selected_request: uuid.UUID | None = None, error: str | None = None,
     message: str | None = None, user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -1068,8 +1068,11 @@ async def grouped_requests_page(
         raise HTTPException(404)
     parents = (await session.execute(text("""
         SELECT id,status,created_at FROM archive_requests
-        WHERE requested_by=:actor ORDER BY created_at DESC,id
-    """), {"actor": user.id})).mappings().all()
+        WHERE requested_by=:actor AND (CAST(:selected_id AS uuid) IS NULL OR id=:selected_id)
+        ORDER BY created_at DESC,id
+    """), {"actor": user.id, "selected_id": selected_request})).mappings().all()
+    if selected_request and not parents:
+        raise HTTPException(404)
     requests = []
     for parent in parents:
         items = (await session.execute(text("""
@@ -1103,7 +1106,8 @@ async def grouped_requests_page(
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_grouped_central.html",
         context=_central_requests_context(request, user, requests=requests,
-            cards=cards, query=query, error=error, success=message, command_key=uuid.uuid4),
+            cards=cards, query=query, error=error, success=message,
+            selected_request=selected_request, command_key=uuid.uuid4),
     )
 
 
@@ -1121,7 +1125,7 @@ async def grouped_central_action(
     workflow = PostgreSQLGroupedRequests(session)
     try:
         if action == "create":
-            await workflow.create_draft(actor_id=user.id, card_ids=card_ids, command_id=command_id)
+            request_id = await workflow.create_draft(actor_id=user.id, card_ids=card_ids, command_id=command_id)
         elif action == "edit" and request_id:
             await workflow.edit_draft(request_id=request_id, actor_id=user.id, card_ids=card_ids, command_id=command_id)
         elif action == "submit" and request_id:
@@ -1135,7 +1139,10 @@ async def grouped_central_action(
         await session.rollback()
         return RedirectResponse("/requests/grouped?error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
-    return RedirectResponse("/requests/grouped?message=" + quote("Изменения сохранены.", safe=""), status_code=303)
+    destination = "/requests/grouped?message=" + quote("Изменения сохранены.", safe="")
+    if action in ("create", "edit"):
+        destination += f"&selected_request={request_id}"
+    return RedirectResponse(destination, status_code=303)
 
 
 @router.get("/requests/archive/grouped")
