@@ -599,6 +599,7 @@ async def place_box(
     request: Request,
     box_id: uuid.UUID = Form(...),
     shelf_id: uuid.UUID = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -618,6 +619,8 @@ async def place_box(
         return await placement_page(
             request, error="Коробка уже размещена или полка занята.", user=user, session=session
         )
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)
     return RedirectResponse("/placement?message=Коробка+размещена", status_code=303)
 
 
@@ -651,6 +654,7 @@ async def move_box(
     request: Request,
     box_id: uuid.UUID = Form(...),
     shelf_id: uuid.UUID = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -665,6 +669,8 @@ async def move_box(
         await session.refresh(user)
         return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
                                     else "Перемещение заблокировано.", user=user, session=session)
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)
     return RedirectResponse("/placement?message=" + quote("Коробка перемещена.", safe=""), status_code=303)
 
 
@@ -728,6 +734,7 @@ async def place_card(
 async def remove_box_from_shelf(
     request: Request,
     box_id: uuid.UUID = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -741,6 +748,8 @@ async def remove_box_from_shelf(
         await session.rollback()
         await session.refresh(user)
         return await placement_page(request, error=str(exc), user=user, session=session)
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)
     return RedirectResponse("/placement?message=Коробка+снята+с+полки", status_code=303)
 
 

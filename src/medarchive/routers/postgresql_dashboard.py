@@ -907,7 +907,7 @@ async def storage_page(
     if box_id and detail is None:
         raise HTTPException(404)
     shelves = (await session.execute(text("""
-        SELECT section_name,shelf_name FROM archive_shelves
+        SELECT id,section_name,shelf_name FROM archive_shelves
         WHERE is_active ORDER BY section_name,shelf_name
     """))).mappings().all()
     groups = {}
@@ -921,7 +921,7 @@ async def storage_page(
     def link(**updates):
         return request.url.path + "?" + urlencode({**filters,"view":view,**updates})
     ctx = _dashboard_context(request,user,None)
-    ctx.update(view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
+    ctx.update(command_key=uuid.uuid4, view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
                rows=rows[(page-1)*50:page*50], total=len(rows),
                total_cards=sum(r["card_count"] for r in rows),
                placed=sum(r["placement_id"] is not None for r in rows),

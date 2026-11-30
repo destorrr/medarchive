@@ -54,11 +54,23 @@
 <a class="btn btn-secondary" href="/storage">← К хранению</a>
 <h1 style="margin-top:16px">Коробка {{ detail.box.box_number }}</h1>
 <p>Карт: {{ detail.cards|length }} · {% if detail.box.shelf_name %}Размещение: {{ detail.box.section_name }} / {{ detail.box.shelf_name }}{% else %}Без размещения{% endif %}</p>
-{% if workspace == 'archive' %}<a class="btn btn-primary" href="/placement?selected_box={{ detail.box.id }}">Размещение и перегруппировка</a>{% endif %}
+{% if workspace == 'archive' %}
+<div class="archive-v14-row">
+<button type="button" class="btn btn-primary" onclick="document.getElementById('place-dialog').showModal()">{{ 'Переместить' if detail.box.shelf_name else 'Разместить' }}</button>
+{% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" onsubmit="return confirm('Снять коробку с полки?')"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
+</div>
+<dialog id="place-dialog"><h2>{{ 'Перемещение' if detail.box.shelf_name else 'Размещение' }} {{ detail.box.box_number }}</h2>
+<form method="post" action="{{ '/placement/move-box' if detail.box.shelf_name else '/placement/box' }}">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
+<label>Активная полка <select name="shelf_id" required><option value="">Выберите полку</option>{% for shelf in shelves if shelf.section_name != detail.box.section_name or shelf.shelf_name != detail.box.shelf_name %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select></label>
+<p class="muted">Обычное перемещение не требует причины. История прежнего места сохраняется.</p>
+<div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog>
+{% endif %}
 <details class="archive-v14-sub"><summary>Состав коробки · {{ detail.cards|length }} карт — Показать карты</summary>
 <div class="table-wrap"><table class="data"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
 {% for c in detail.cards %}<tr><td>{{ c.card_number }}</td><td>{{ c.full_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
 </tbody></table></div></details>
+{% if workspace == 'archive' %}<div class="archive-v14-sub"><h3>Перегруппировка карт</h3><p class="muted">Выберите конкретные карты и коробку назначения. Для новой коробки размещение выполняется отдельно.</p><a class="btn btn-secondary" href="/placement?selected_box={{ detail.box.id }}">Переложить карты</a></div>{% endif %}
 <h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Активен' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><p>Записей состава: {{ c.member_count }}</p></details>{% else %}<p>Циклов хранения нет.</p>{% endfor %}
 <h3>История</h3><a href="/history/box/{{ detail.box.id }}">История операций коробки</a>
 </div>{% endif %}

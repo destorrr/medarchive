@@ -113,10 +113,10 @@ async def test_protected_shipment_discrepancy(pg_session):
         await service.record_box_discrepancy(shipment_id=sid,box_id=bid,kind="missing_box",actor_id=rid)
         did=await pg_session.scalar(text("SELECT id FROM public.shipment_discrepancies WHERE shipment_id=:sid"),{"sid":sid})
         with pytest.raises(ShipmentWorkflowError):
-            await service.resolve_box_discrepancy(shipment_id=sid,discrepancy_id=did,actor_id=rid)
-        result=await service.receive_box(shipment_id=sid,box_id=bid,actor_id=rid)
-        assert result.status=="in_transit"
+            await service.receive_box(shipment_id=sid,box_id=bid,actor_id=rid)
         result=await service.resolve_box_discrepancy(shipment_id=sid,discrepancy_id=did,actor_id=rid)
+        assert result.status=="in_transit"
+        result=await service.receive_box(shipment_id=sid,box_id=bid,actor_id=rid)
         assert result.status=="received"
         eid=await pg_session.scalar(text("SELECT id FROM public.domain_events WHERE aggregate_id=:sid AND event_type='shipment.box_received'"),{"sid":sid})
         await service.correct_box_receipt(shipment_id=sid,box_id=bid,original_event_id=eid,reason_code="wrong_box",actor_id=rid)
