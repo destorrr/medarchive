@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime, time, timezone
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -48,6 +49,9 @@ async def _transfer_context(
     destinations = []
     couriers = []
     drafts = []
+    sent = []
+    created_from = request.query_params.get('created_from', '')
+    created_to = request.query_params.get('created_to', '')
     if source is not None:
         active_shipment_box = (
             select(ShipmentBox.box_id)
@@ -106,8 +110,29 @@ async def _transfer_context(
             boxes = list((await session.scalars(select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id).where(
                 ShipmentBox.shipment_id == shipment.id
             ).order_by(Box.box_number))).all())
-            drafts.append({"id": shipment.id, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes})
+            drafts.append({"id": shipment.id, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes, "created_at": shipment.created_at})
 
+    if source is not None:
+        from medarchive.routers.postgresql_shipments import _courier_names_at_assignment, STATUS_LABELS
+        stmt = select(Shipment, Courier).join(Courier, Courier.id == Shipment.courier_id).where(
+            Shipment.from_location_id == source.id, Shipment.status != "draft"
+        )
+        for raw, lower in ((created_from, True), (created_to, False)):
+            if raw:
+                try:
+                    boundary = datetime.combine(date.fromisoformat(raw), time.min if lower else time.max, timezone.utc)
+                    stmt = stmt.where(Shipment.created_at >= boundary if lower else Shipment.created_at <= boundary)
+                except ValueError:
+                    pass
+        sent_rows = (await session.execute(stmt.order_by(Shipment.created_at.desc(), Shipment.shipment_number.desc()))).all()
+        names = await _courier_names_at_assignment(session, [shipment.id for shipment, _ in sent_rows])
+        for shipment, courier in sent_rows:
+            numbers = (await session.scalars(select(Box.box_number).join(
+                ShipmentBox, ShipmentBox.box_id == Box.id
+            ).where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number))).all()
+            sent.append(dict(id=shipment.id, number=shipment.shipment_number,
+                             created_at=shipment.created_at, courier=names.get(shipment.id, courier.full_name),
+                             boxes=numbers, status=STATUS_LABELS[shipment.status]))
     initials = "".join(part[0] for part in (user.full_name or "").split()[:2]).upper()
     if not initials:
         initials = user.username[:1].upper()
@@ -136,6 +161,9 @@ async def _transfer_context(
         ))),
         "ready_boxes": ready_boxes,
         "drafts": drafts,
+        "sent": sent,
+        "created_from": created_from,
+        "created_to": created_to,
         "destinations": destinations,
         "couriers": couriers,
         "error": error,

@@ -734,3 +734,5 @@ Final backlog reconciliation 2026-11-29: 9a2d126 Foundation #1968 / 46281979040 
 - Проверки: полный локальный набор 443 прошли и 90 пропущены; целевой серверный набор Foundation 37 прошли. Визуальные сравнения собраны для восьми рабочих состояний на синтетических данных. Технические проверки не закрывают B09-1 и B11-1 до приёмки владельцем.
 
 Branch V8 owner rejected prior partial parity; F-01/F-02: direct prototype-shaped packing list/count/writeoff, compact scanner, toggle panels, HTMX debounced lookup, two-column manual form and separate duplicate confirmation. Retain contextual standalone registration and print per approved operations. CI pending; reserved-box read-only state and unified shipment screen remain to implement, no other role changes. B09-1/B11-1 open.
+
+Branch V8 F-03–F-05: 36ce951 green #1980/#1981/#361; unified transfer page distribution, group edit, drafts and date-filtered sent registry; existing protected commands unchanged. Legacy schema single-draft compatibility retained. CI pending. F-01 read-only reserved-box state and F-06 owner acceptance remain.

@@ -52,8 +52,10 @@ async def test_postgresql_branch_transfer_page_is_scoped_to_branch():
             response = await client.get("/transfer", cookies={"session": token})
             receive = await client.get("/branch/receive", cookies={"session": token})
             assert response.status_code == 200
-            assert "Отправления филиала" in response.text
-            assert 'class="card operation-panel transfer-panel"' in response.text
+            assert "Отправления" in response.text
+            assert 'id="sent-register"' in response.text
+            assert "Распределение коробок" in response.text
+            assert "Черновики" in response.text
             assert "Нет коробок, готовых к отправке" in response.text
             shipments_page = await client.get("/shipments", cookies={"session": token})
             assert shipments_page.status_code == 200

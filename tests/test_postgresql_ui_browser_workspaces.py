@@ -551,8 +551,9 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         page.locator(".flash-success").wait_for()
 
         page.locator(".sidebar nav").get_by_role("link", name="Отправления", exact=True).click()
-        assert page.get_by_role("navigation", name="Работа с отправлениями").count() == 1
-        page.get_by_role("link", name="Реестр отправлений").click()
+        assert page.get_by_role("heading", name="Реестр отправлений").is_visible()
+        assert page.get_by_role("heading", name="Черновики").is_visible()
+        assert page.get_by_role("heading", name="Распределение коробок").is_visible()
         assert page.get_by_label("Создано с").count() == 1
 
         # Create a synthetic courier through the actual administration form.
@@ -571,7 +572,6 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert admin_page.get_by_role("heading", name="Курьер", exact=True).is_visible()
             admin_page.screenshot(path=artifact_dir / "admin-courier-application.png", full_page=True)
 
-        page.get_by_role("link", name="Распределение и черновики").click()
         draft = page.locator('form[action="/transfer/drafts"]')
         assignments = draft.locator('select[name="box_courier"]')
         assert assignments.count() == 2
@@ -584,7 +584,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         draft.get_by_role("button", name="Создать черновики").click()
         page.get_by_role("heading", name="Черновики").wait_for()
         page.screenshot(path=artifact_dir / "branch-shipment-draft-application.png", full_page=True)
-        drafts = page.locator(".operation-summary").filter(
+        drafts = page.locator(".branch-draft-card").filter(
             has=page.get_by_role("button", name="Передать курьеру")
         )
         assert drafts.count() == 2
