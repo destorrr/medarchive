@@ -742,3 +742,5 @@ Branch V8 F-01/F-06: dc3a683 Foundation #1982/#1983 browser failure (couriers ad
 
 ### F-06 — замечания локальной приёмки филиала V8
 Владелец выявил шесть дефектов: отсутствие сообщения при назначении курьера без коробок, отсутствие фактической блокировки коробки в черновике, несогласованный номер коробки, термин «Манифест», неверные подразделения маршрута, лишняя кнопка отдельной регистрации. Первым исправлением возвращено сообщение V8 и удалена лишняя кнопка; браузерные проверки обновлены. Остальные четыре дефекта открыты. CI и повторная локальная приёмка ожидаются. Прототип не изменён.
+
+F-06: Foundation #1986/#1987 failed because HTTP test still required removed registration link; Dedicated #364 passed. Corrected outdated HTTP assertion, restored department names in shipment register/detail and composition heading, added explicit packing removal guard. Box numbering and actual lock acceptance remain open. CI pending.

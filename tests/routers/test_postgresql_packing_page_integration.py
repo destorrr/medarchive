@@ -57,7 +57,7 @@ async def test_postgresql_packing_page_renders_redesigned_empty_state():
             assert "Коробок пока нет." in response.text
             assert 'action="/packing/new-box"' in response.text
             assert 'href="/transfer"' in response.text
-            assert 'href="/cards/register"' in response.text
+            assert 'href="/cards/register"' not in response.text
     finally:
         async with database.session_factory() as session:
             await session.execute(

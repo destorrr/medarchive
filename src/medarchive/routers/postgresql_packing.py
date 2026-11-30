@@ -78,7 +78,7 @@ async def _packing_context(
                 select(ShipmentBox.box_id, Shipment.status)
                 .join(Shipment, Shipment.id == ShipmentBox.shipment_id)
                 .where(ShipmentBox.box_id.in_(visible_ids),
-                       Shipment.status.in_(("draft", "in_transit", "partially_received")))
+                       Shipment.status.in_(("draft", "in_transit", "partially_received", "exception")), ShipmentBox.received_at.is_(None))
             )
             box_states = dict(reservations.all())
         if box is not None:
@@ -387,6 +387,9 @@ async def remove_card(
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
+        context = await _packing_context(request, user, session, box_id=box_id)
+        if context["box"] is None or context["box_locked"]:
+            raise ValueError("Коробка недоступна для изменения")
         await PostgreSQLShipmentWorkflow(session).remove_card_from_box(
             box_id=box_id, card_id=card_id, actor_id=user.id, command_id=command_id
         )

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from medarchive.adapters.postgresql.models import (
-    Box, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox,
+    Box, Branch, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox,
     ShipmentCard, User,
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
@@ -119,6 +119,14 @@ def _visibility(location: Location):
     )
 
 
+async def _department_name(session: AsyncSession, location: Location) -> str:
+    if location.branch_id is not None:
+        name = await session.scalar(select(Branch.name).where(Branch.id == location.branch_id))
+        if name:
+            return name
+    return location.name
+
+
 async def _manifest(session: AsyncSession, shipment: Shipment):
     box_rows = (await session.scalars(
         select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id)
@@ -196,7 +204,7 @@ async def shipment_list(
             card_count = len(await manifest_cards(session, shipment))
         items.append({
             "id": shipment.id, "number": shipment.shipment_number,
-            "source": origin.name, "destination": target.name,
+            "source": await _department_name(session, origin), "destination": await _department_name(session, target),
             "courier": (courier.full_name if shipment.status == "draft" else courier_names.get(shipment.id, courier.full_name)), "status": shipment.status,
             "status_label": STATUS_LABELS[shipment.status],
             "created_at": shipment.created_at, "handed_over_at": shipment.handed_over_at,
@@ -261,7 +269,7 @@ async def shipment_detail(
     courier_names = await _courier_names_at_assignment(session, [shipment.id])
     detail = {
         "id": shipment.id, "number": shipment.shipment_number,
-        "source": origin.name, "destination": target.name,
+        "source": await _department_name(session, origin), "destination": await _department_name(session, target),
         "courier": courier_names.get(shipment.id, courier.full_name),
         "status": shipment.status, "status_label": STATUS_LABELS[shipment.status],
         "created_at": shipment.created_at, "handed_over_at": shipment.handed_over_at,

@@ -23,7 +23,7 @@
     {% if shipment.exception_note %}<div class="shipment-exception"><strong>Инцидент</strong><p>{{ shipment.exception_note }}</p></div>{% endif %}
   </article>
   <article class="card shipment-manifest">
-    <div class="panel-heading"><div><p class="eyebrow">Состав отправления</p><h2>Манифест</h2></div></div>
+    <div class="panel-heading"><div><h2>Состав отправления</h2></div></div>
     {% for box in boxes %}
     <section class="shipment-manifest-group"><h3>Коробка {{ box.box_number }}</h3>
       {% if box.cards %}<ul>{% for card in box.cards %}<li><strong>{{ card.card_number }}</strong><span>{{ card.full_name }}</span></li>{% endfor %}</ul>
@@ -33,7 +33,7 @@
     {% if standalone_cards %}<section class="shipment-manifest-group"><h3>Отдельные карты</h3>
       <ul>{% for card in standalone_cards %}<li><strong>{{ card.card_number }}</strong><span>{{ card.full_name }}</span></li>{% endfor %}</ul>
     </section>{% endif %}
-    {% if not boxes and not standalone_cards %}<p class="shipment-muted">Манифест пуст.</p>{% endif %}
+    {% if not boxes and not standalone_cards %}<p class="shipment-muted">Состав отправления пуст.</p>{% endif %}
   </article>
   <article class="card shipment-timeline-card">
     <div class="panel-heading"><div><p class="eyebrow">Аудит</p><h2>История статусов</h2></div></div>

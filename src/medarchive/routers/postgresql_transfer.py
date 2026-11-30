@@ -113,7 +113,7 @@ async def _transfer_context(
             drafts.append({"id": shipment.id, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes, "created_at": shipment.created_at})
 
     if source is not None:
-        from medarchive.routers.postgresql_shipments import _courier_names_at_assignment, STATUS_LABELS
+        from medarchive.routers.postgresql_shipments import _courier_names_at_assignment, _department_name, STATUS_LABELS
         stmt = select(Shipment, Courier).join(Courier, Courier.id == Shipment.courier_id).where(
             Shipment.from_location_id == source.id, Shipment.status != "draft"
         )
@@ -127,12 +127,15 @@ async def _transfer_context(
         sent_rows = (await session.execute(stmt.order_by(Shipment.created_at.desc(), Shipment.shipment_number.desc()))).all()
         names = await _courier_names_at_assignment(session, [shipment.id for shipment, _ in sent_rows])
         for shipment, courier in sent_rows:
+            target = await session.get(Location, shipment.to_location_id)
             numbers = (await session.scalars(select(Box.box_number).join(
                 ShipmentBox, ShipmentBox.box_id == Box.id
             ).where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number))).all()
             sent.append(dict(id=shipment.id, number=shipment.shipment_number,
                              created_at=shipment.created_at, courier=names.get(shipment.id, courier.full_name),
-                             boxes=numbers, status=STATUS_LABELS[shipment.status]))
+                             boxes=numbers, status=STATUS_LABELS[shipment.status],
+                             source=await _department_name(session, source),
+                             destination=await _department_name(session, target)))
     initials = "".join(part[0] for part in (user.full_name or "").split()[:2]).upper()
     if not initials:
         initials = user.username[:1].upper()

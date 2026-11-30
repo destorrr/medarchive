@@ -79,7 +79,7 @@
 </section>
 <section class="branch-ship-section" id="sent-register"><div class="branch-section-heading"><h2>Реестр отправлений</h2></div>
 <form method="get" action="/transfer#sent-register" class="branch-actions branch-dates"><label>Создано с <input type="date" name="created_from" value="{{ created_from }}"></label><label>по <input type="date" name="created_to" value="{{ created_to }}"></label><noscript><button class="btn btn-secondary" type="submit">Применить</button></noscript></form>
-{% for item in sent %}<article class="branch-draft-card"><strong><a href="/shipments/{{ item.id }}">Отправление № {{ item.number }}</a></strong><p class="muted branch-small">Создано: {{ item.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ item.courier }} · {{ item.boxes|join(', ') }}</p><p class="muted branch-small">{{ item.status }}</p></article>{% else %}<p class="muted">За выбранный период отправлений нет.</p>{% endfor %}
+{% for item in sent %}<article class="branch-draft-card"><strong><a href="/shipments/{{ item.id }}">Отправление № {{ item.number }}</a></strong><p class="muted branch-small">Создано: {{ item.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ item.source }} → {{ item.destination }} · {{ item.courier }} · {{ item.boxes|join(', ') }}</p><p class="muted branch-small">{{ item.status }}</p></article>{% else %}<p class="muted">За выбранный период отправлений нет.</p>{% endfor %}
 </section>
 </div>
 {% endblock %}
