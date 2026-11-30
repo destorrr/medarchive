@@ -563,6 +563,13 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         assert page.get_by_role("heading", name="Черновики").is_visible()
         assert page.get_by_role("heading", name="Распределение коробок").is_visible()
         assert page.get_by_label("Создано с").count() == 1
+        filters = page.locator("#sent-register .shipment-filter")
+        assert filters.locator('label:has(input[type="date"])').evaluate_all(
+            "(labels) => labels.every(label => getComputedStyle(label).display === 'inline-flex' && getComputedStyle(label).alignItems === 'center')"
+        )
+        assert filters.locator('input[type="date"]').evaluate_all(
+            "(inputs) => inputs.every(input => Math.abs(input.getBoundingClientRect().height - 40) <= 1)"
+        )
 
         # Create a synthetic courier through the actual administration form.
         with postgres_chromium.new_context() as admin:
