@@ -1050,3 +1050,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .branch-v8 .shipment-filter input[type=date] { width:132px; min-width:0; height:40px; margin:0; padding:8px; }
 .branch-v8 .shipment-filter .btn { flex:0 0 auto; min-height:40px; margin:0; }
 @media(max-width:600px) { .branch-v8 .shipment-filter label:has(input[type=date]) { flex-wrap:wrap; white-space:normal; } }
+
+/* Archive V14 home: four task tiles, following the approved prototype. */
+.archive-v14-home { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+.archive-v14-home .workspace-tile { padding:15px; border-radius:10px; background:#f4f9fb; border:1px solid #dce8ec; color:#233c4b; text-decoration:none; }
+.archive-v14-home .workspace-tile strong { display:block; font-size:28px; margin-bottom:3px; }

@@ -3,10 +3,10 @@
 <header class="page-header">
     <div>
         <h1>{{ "Сегодня в архиве" if role_label == "Архив" else "Главная" if role_label == "Центральный офис" else "Работа филиала" }}</h1>
-        <p class="page-description">Выберите задачу, чтобы открыть рабочий список.</p>
+        <p class="page-description">{{ "Выберите задачу и перейдите непосредственно к работе." if role_label == "Архив" else "Выберите задачу, чтобы открыть рабочий список." }}</p>
     </div>
 </header>
-<section class="role-home-tiles">
+<section class="role-home-tiles{% if role_label == 'Архив' %} archive-v14-home{% endif %}">
     {% for label, count, url in tiles %}
     <a class="workspace-tile" href="{{ url }}"><strong>{{ count }}</strong><span>{{ label }}</span></a>
     {% else %}<p>Нет доступной рабочей области.</p>{% endfor %}

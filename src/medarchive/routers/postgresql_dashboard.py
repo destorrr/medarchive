@@ -825,8 +825,12 @@ async def target_role_home(request, user, session):
                        count(*) FILTER (WHERE status='processing') AS processing
                 FROM archive_requests
             """))).one()
-            tiles = [("Входящие коробки", q["incoming"], "/receive"),
-                     ("Коробки без размещения", q["unplaced"], "/storage?placement=unplaced"),
+            incoming = await session.scalar(select(func.count()).select_from(Shipment).where(
+                Shipment.to_location_id == location.id,
+                Shipment.status.in_(("in_transit", "partially_received", "exception")),
+            ))
+            tiles = [("Входящих отправлений", incoming, "/receive"),
+                     ("Коробок без размещения", q["unplaced"], "/storage?placement=unplaced"),
                      ("Новых заявок ЦО", requests.submitted, "/requests/archive/grouped"),
                      ("Заявок в обработке", requests.processing, "/requests/archive/grouped")]
     ctx = _dashboard_context(request, user, location.name if location else None)
