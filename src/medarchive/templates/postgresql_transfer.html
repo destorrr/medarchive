@@ -65,8 +65,8 @@
 <article class="branch-draft-card">
 <div class="branch-section-heading"><div><strong>Черновик № {{ draft.number }}</strong><p class="muted branch-small">Создано: {{ draft.created_at.strftime('%d.%m.%Y %H:%M') }} · <span>Курьер: {{ draft.courier }}</span> · {% for box in draft.boxes %}{{ box.box_number }}{% if not loop.last %}, {% endif %}{% endfor %}</p></div><span class="branch-chip">{{ draft.boxes|length }} кор.</span></div>
 <div class="branch-actions"><button type="button" class="btn btn-secondary" data-edit-draft="{{ draft.id }}" aria-controls="edit-{{ draft.id }}" aria-expanded="false">Обновить черновик</button>
-<form method="post" action="/transfer/draft/{{ draft.id }}/cancel"><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-secondary">Отменить черновик</button></form>
-<form method="post" action="/transfer/draft/{{ draft.id }}/handover"><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-primary">Передать курьеру</button></form></div>
+<form method="post" action="/transfer/draft/{{ draft.id }}/cancel" onsubmit="return confirm('Отменить черновик? Коробки снова будут доступны.');"><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-secondary">Отменить черновик</button></form>
+<form method="post" action="/transfer/draft/{{ draft.id }}/handover" onsubmit="return confirm('Подтвердить фактическую передачу коробок курьеру?');"><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-primary">Передать курьеру</button></form></div>
 <form id="edit-{{ draft.id }}" class="branch-edit-draft" method="post" action="/transfer/draft/{{ draft.id }}/edit" hidden>
 <input type="hidden" name="command_id" value="{{ command_key() }}">
 <p class="muted branch-small">Измените состав и курьера. Коробки из других черновиков недоступны.</p>
@@ -128,19 +128,24 @@
                 error.hidden = false;
                 return;
             }
-            error.hidden = true;
+            const count = choices.filter(c => c.checked && !c.disabled).length;
+            error.textContent = `Курьер назначен ${count} коробкам. Можно выбрать следующую группу.`;
+            error.hidden = false;
             choices.forEach((c,i) => { if(c.checked && !c.disabled) selections[i].value = courier.value; });
             courier.value = "";
             refresh();
         });
-        clear.addEventListener("click", () => { selections.forEach(s => s.value = ""); choices.forEach(c => c.checked = false); refresh(); });
+        clear.addEventListener("click", () => { selections.forEach(s => s.value = ""); choices.forEach(c => c.checked = false); const message = form.querySelector("[data-assignment-error]"); message.textContent = "Распределение очищено."; message.hidden = false; refresh(); });
         refresh();
     }
     function edit(id, open) {
         document.getElementById("edit-" + id).hidden = !open;
         document.querySelector('[data-edit-draft="' + id + '"]').setAttribute("aria-expanded", String(open));
     }
-    document.querySelectorAll("[data-edit-draft]").forEach(b => b.addEventListener("click", () => edit(b.dataset.editDraft, true)));
+    document.querySelectorAll("[data-edit-draft]").forEach(b => b.addEventListener("click", () => {
+        const open = document.getElementById("edit-" + b.dataset.editDraft).hidden;
+        document.querySelectorAll("[data-edit-draft]").forEach(other => edit(other.dataset.editDraft, other === b && open));
+    }));
     document.querySelectorAll("[data-close-draft]").forEach(b => b.addEventListener("click", () => edit(b.dataset.closeDraft, false)));
     document.querySelectorAll(".branch-dates input").forEach(i => i.addEventListener("change", () => i.form.requestSubmit()));
 })();

@@ -522,7 +522,10 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         assert page.locator("#packing-query").is_visible()
         assert not page.locator("#manual-name").is_visible()
         page.get_by_role("button", name="Создать карту вручную").click()
-        page.get_by_role("button", name="Создать карту вручную").click()
+        page.locator("#manual-number").fill("temporary")
+        page.locator("#qr_payload").focus()
+        assert not page.locator("#manual-name").is_visible()
+        assert page.locator("#manual-number").input_value() == ""
         scan(payload)
         page.locator(".flash-success").wait_for()
         assert page.locator(".operation-card-number").count() == 1
@@ -610,10 +613,12 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert reserved.get_by_role("button", name="Убрать из коробки").is_disabled()
         finally:
             reserved.close()
+        page.once("dialog", lambda dialog: dialog.accept())
         drafts.filter(has=page.get_by_text(f"Курьер: {courier_name}", exact=True)).get_by_role("button", name="Передать курьеру").click()
         page.locator(".flash-success").wait_for()
 
         assert drafts.count() == 1
+        page.once("dialog", lambda dialog: dialog.accept())
         drafts.filter(has=page.get_by_text(f"Курьер: {second_courier}", exact=True)).get_by_role("button", name="Передать курьеру").click()
         page.locator(".flash-success").wait_for()
 
