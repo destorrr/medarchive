@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 import uuid
 
@@ -180,12 +180,25 @@ async def shipment_list(
         query = query.where(Shipment.from_location_id == location.id)
     elif direction == "incoming":
         query = query.where(Shipment.to_location_id == location.id)
+    if user.role == "archive":
+        query = query.where(Shipment.from_location_id == location.id, Shipment.request_id.is_not(None))
+        direction = "outgoing"
+        if "register" not in request.query_params:
+            register = "current"
+        if register != "current":
+            today = date.today()
+            if "created_from" not in request.query_params:
+                created_from = today - timedelta(days=6)
+            if "created_to" not in request.query_params:
+                created_to = today
+        else:
+            created_from = created_to = None
     terminal_statuses = ("received", "cancelled")
     if register == "current":
         query = query.where(Shipment.status.notin_(terminal_statuses))
     elif register == "history":
         query = query.where(Shipment.status.in_(terminal_statuses))
-    if user.role != "branch" and register != "history":
+    if user.role not in ("branch", "archive") and register != "history":
         created_from = created_to = None
     if status in STATUS_LABELS:
         query = query.where(Shipment.status == status)
@@ -204,6 +217,7 @@ async def shipment_list(
             card_count = len(await manifest_cards(session, shipment))
         items.append({
             "id": shipment.id, "number": shipment.shipment_number,
+            "request_id": shipment.request_id,
             "source": await _department_name(session, origin), "destination": await _department_name(session, target),
             "courier": (courier.full_name if shipment.status == "draft" else courier_names.get(shipment.id, courier.full_name)), "status": shipment.status,
             "status_label": STATUS_LABELS[shipment.status],
@@ -216,7 +230,7 @@ async def shipment_list(
         context=_context(
             request, user, location, shipments=items, selected_status=status,
             created_from=created_from, created_to=created_to, register=register, direction=direction,
-            show_period=user.role == "branch" or register == "history",
+            show_period=user.role == "branch" or register == "history", archive_outgoing=user.role == "archive",
         ),
     )
 

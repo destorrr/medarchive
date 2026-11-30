@@ -776,3 +776,5 @@ Archive V14: CI 2014/2015/378 passed. Implemented item-result, draft and cancell
 Archive V14: CI #2016/#2017/#379 passed at cf1e008. Migration 0062 replaces automatic no-ready closure with explicit protected complete_empty command; UI confirmation and legacy path updated. Tests for old auto-close expectations still need alignment; new CI pending.
 
 Archive V14: CI #2018/#2019 failed on two obsolete automatic-completion assertions, Dedicated #380 on old expected migration head. Updated both tests to verify processing before explicit completion and the dedicated head check. Added original shelf lookup at extraction and linked shipment history. New CI pending.
+
+Archive V14: Foundation #2020/#2021 failed on the remaining runtime protected grouped processing test; Dedicated #381 passed. Updated test to verify explicit completion, permission rejection and idempotent replay. Implemented outgoing archive register tabs, seven-day dates for history/all and navigation to parent request. New CI pending.
