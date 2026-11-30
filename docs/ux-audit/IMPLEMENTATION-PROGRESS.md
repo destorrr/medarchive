@@ -746,3 +746,5 @@ Branch V8 F-01/F-06: dc3a683 Foundation #1982/#1983 browser failure (couriers ad
 F-06: Foundation #1986/#1987 failed because HTTP test still required removed registration link; Dedicated #364 passed. Corrected outdated HTTP assertion, restored department names in shipment register/detail and composition heading, added explicit packing removal guard. Box numbering and actual lock acceptance remain open. CI pending.
 
 F-06: Foundation #1988/#1989 and Dedicated #365 succeeded at 75af0730. D-17 requires a short readable unique number, V8 demonstrates BX-125, BX-126. Added PostgreSQL sequence and migration 0060 for new box display numbers BX-<integer>, retaining existing identifiers, protected packing ACL and ledger. Added protected packing numbering assertion. CI and local acceptance pending.
+
+F-06: CI #1990/#1991/#366 failed after successful migration 0060 because two workflow assertions still required 0059_credential_ledger. Updated both exact revision assertions to 0060; no change to migration or security checks. CI pending.
