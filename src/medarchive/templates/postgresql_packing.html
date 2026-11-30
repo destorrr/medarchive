@@ -10,12 +10,13 @@
 <a class="btn btn-secondary" href="/cards/register">Зарегистрировать карту отдельно</a>
 </div>
 {% for item in boxes %}
-<div class="branch-boxrow"><div><strong>{{ item.box_number }}</strong><p class="muted branch-small">{{ box_counts.get(item.id, 0) }} карт · В филиале</p></div>
+<div class="branch-boxrow"><div><strong>{{ item.box_number }}</strong><p class="muted branch-small">{{ box_counts.get(item.id, 0) }} карт · {{ "В черновике" if box_states.get(item.id) == "draft" else "Передана курьеру" if item.id in box_states else "В филиале" }}</p></div>
 <div class="branch-boxcontrols"><a class="btn btn-secondary" href="/packing?box_id={{ item.id }}">Открыть<span class="sr-only"> коробку {{ item.box_number }}</span></a>
-<form method="post" action="/packing/write-off-box" onsubmit="return confirm('Списать пустую коробку?');"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.id }}"><button class="btn btn-secondary" type="submit"{% if box_counts.get(item.id, 0) %} disabled{% endif %}>Списать</button></form></div></div>
+<form method="post" action="/packing/write-off-box" onsubmit="return confirm('Списать пустую коробку?');"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.id }}"><button class="btn btn-secondary" type="submit"{% if box_counts.get(item.id, 0) or item.id in box_states %} disabled{% endif %}>Списать</button></form></div></div>
 {% else %}<p class="muted">Коробок пока нет.</p>{% endfor %}
 {% else %}
 <div class="branch-actions"><a class="btn btn-secondary" href="/packing">← Ко всем коробкам</a><strong>{{ box.box_number }}</strong><span class="branch-chip">{{ cards|length }} карт</span><a class="btn btn-secondary branch-print" href="/boxes/{{ box.id }}/label" target="_blank" rel="noopener">Печать QR-этикетки</a></div>
+{% if box_locked %}<p class="muted" role="status">Коробка {{ "в черновике" if box_states.get(box.id) == "draft" else "передана курьеру" }}. Состав доступен только для просмотра.</p>{% else %}
 <form method="post" action="/packing/scan-card" class="branch-scan">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}">
 <label for="qr_payload">▣ Сканируйте QR медицинской карты</label><p class="muted branch-small">Новая карта автоматически создаётся и добавляется в эту коробку.</p>
@@ -33,8 +34,9 @@
 {% if matches %}<div class="branch-subpanel" id="conflict-panel"><strong>Возможное совпадение ФИО</strong>
 {% for match in matches %}<p>{{ match.full_name }} — {{ match.card_number }} — {{ match.date_of_birth }} — {{ match.phone or '—' }}</p>{% endfor %}
 <form method="post" action="/packing/manual-card" class="branch-actions"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}">{% for key,value in manual.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}<input type="hidden" name="confirmed" value="true"><button class="btn btn-primary" type="submit">Это другая карта, создать</button><a class="btn btn-secondary" href="/packing?box_id={{ box.id }}">Отмена</a></form></div>{% endif %}
+{% endif %}
 <h2>Состав коробки</h2>
-{% for card in cards %}<article class="branch-item"><div><strong>{{ card.full_name }}</strong><p class="branch-small muted">№<span class="operation-card-number">{{ card.card_number }}</span> · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p></div><form method="post" action="/packing/remove-card"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary" type="submit">Убрать из коробки</button></form></article>
+{% for card in cards %}<article class="branch-item"><div><strong>{{ card.full_name }}</strong><p class="branch-small muted">№<span class="operation-card-number">{{ card.card_number }}</span> · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p></div><form method="post" action="/packing/remove-card"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary" type="submit"{% if box_locked %} disabled{% endif %}>Убрать из коробки</button></form></article>
 {% else %}<p class="muted">Коробка пуста.</p>{% endfor %}
 {% endif %}
 </div>

@@ -572,6 +572,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert admin_page.get_by_role("heading", name="Курьер", exact=True).is_visible()
             admin_page.screenshot(path=artifact_dir / "admin-courier-application.png", full_page=True)
 
+        # The courier directory was changed in another browser session.
+        page.reload()
         draft = page.locator('form[action="/transfer/drafts"]')
         assignments = draft.locator('select[name="box_courier"]')
         assert assignments.count() == 2
@@ -588,6 +590,18 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             has=page.get_by_role("button", name="Передать курьеру")
         )
         assert drafts.count() == 2
+        reserved = context.new_page()
+        try:
+            reserved.goto(f"{base_url}/packing")
+            locked_row = reserved.locator(".branch-boxrow").filter(has_text="В черновике").first
+            assert locked_row.get_by_role("button", name="Списать").is_disabled()
+            locked_row.get_by_role("link", name="Открыть коробку", exact=False).click()
+            assert reserved.get_by_text("Состав доступен только для просмотра.", exact=False).is_visible()
+            assert reserved.locator(".operation-card-number").count() == 1
+            assert reserved.locator("#qr_payload").count() == 0
+            assert reserved.get_by_role("button", name="Убрать из коробки").is_disabled()
+        finally:
+            reserved.close()
         drafts.filter(has=page.get_by_text(f"Курьер: {courier_name}", exact=True)).get_by_role("button", name="Передать курьеру").click()
         page.locator(".flash-success").wait_for()
 

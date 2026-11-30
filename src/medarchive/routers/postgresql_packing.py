@@ -51,20 +51,11 @@ async def _packing_context(
     boxes: list[Box] = []
     cards: list[Card] = []
     box_counts = {}
+    box_states = {}
     if location is not None:
-        active_manifest_box = (
-            select(ShipmentBox.box_id)
-            .join(Shipment, Shipment.id == ShipmentBox.shipment_id)
-            .where(
-                ShipmentBox.box_id == Box.id,
-                Shipment.status.in_(("draft", "in_transit")),
-            )
-            .exists()
-        )
         statement = select(Box).where(
             Box.current_location_id == location.id,
             Box.status == "active",
-            ~active_manifest_box,
         )
         if box_id is None:
             boxes = list((await session.scalars(
@@ -81,6 +72,15 @@ async def _packing_context(
                 box_counts = dict(counts.all())
         else:
             box = await session.scalar(statement.where(Box.id == box_id))
+        visible_ids = [item.id for item in boxes] if box_id is None else ([box.id] if box is not None else [])
+        if visible_ids:
+            reservations = await session.execute(
+                select(ShipmentBox.box_id, Shipment.status)
+                .join(Shipment, Shipment.id == ShipmentBox.shipment_id)
+                .where(ShipmentBox.box_id.in_(visible_ids),
+                       Shipment.status.in_(("draft", "in_transit", "partially_received")))
+            )
+            box_states = dict(reservations.all())
         if box is not None:
             cards = list((
                 await session.scalars(
@@ -123,6 +123,8 @@ async def _packing_context(
         "box": box,
         "boxes": boxes,
         "box_counts": box_counts,
+        "box_states": box_states,
+        "box_locked": box is not None and box.id in box_states,
         "cards": cards,
         "error": error,
         "success": success,
@@ -140,7 +142,7 @@ async def _render_packing(
     matches = kwargs.pop('matches', [])
     context = await _packing_context(request, user, session, **kwargs)
     lookup = []
-    if query and context["box"] is not None:
+    if query and context["box"] is not None and not context["box_locked"]:
         active_membership = select(BoxCardMembership.card_id).where(
             BoxCardMembership.card_id == Card.id,
             BoxCardMembership.removed_at.is_(None),
@@ -249,6 +251,9 @@ async def scan_card(
         )
         if box is None:
             raise ValueError("Коробка не найдена или недоступна в вашем филиале")
+        packing = await _packing_context(request, user, session, box_id=box_id)
+        if packing["box_locked"]:
+            raise ValueError("Коробка недоступна для изменения")
         card, created = await PostgreSQLCardIntakeService(session).register_from_qr(
             payload=qr_payload, actor_id=user.id, command_id=uuid.uuid5(command_id, "register:" + str(box_id)) if command_id else None
         )
@@ -306,8 +311,8 @@ async def manual_card(
                   birth_date=birth_date, phone=phone)
     try:
         context = await _packing_context(request, user, session, box_id=box_id)
-        if context["box"] is None:
-            raise ValueError("Коробка недоступна")
+        if context["box"] is None or context["box_locked"]:
+            raise ValueError("Коробка недоступна для изменения")
         card, matches = await PostgreSQLCardIntakeService(session).register_manual(
             actor_id=user.id, confirmed=confirmed, command_id=uuid.uuid5(command_id, "register:" + str(box_id)) if command_id else None, **manual
         )
@@ -353,8 +358,8 @@ async def add_existing_card(
 ):
     try:
         context = await _packing_context(request, user, session, box_id=box_id)
-        if context["box"] is None:
-            raise ValueError("Коробка недоступна")
+        if context["box"] is None or context["box_locked"]:
+            raise ValueError("Коробка недоступна для изменения")
         await PostgreSQLShipmentWorkflow(session).add_card_to_box(
             box_id=box_id, card_id=card_id, actor_id=user.id, command_id=command_id
         )
