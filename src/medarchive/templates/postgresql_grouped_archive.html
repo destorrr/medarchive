@@ -63,13 +63,17 @@
 {% endif %}
 {% endif %}
 {% if parent.shipment_id %}
-<p>Отправление № {{ parent.shipment_number }} · {{ states.get(parent.shipment_status,parent.shipment_status) }} · {{ parent.courier_name or '—' }}</p>
+<section class="archive-v14-sub"><h3>Связанное отправление № {{ parent.shipment_number }}</h3>
+<p>Статус: {{ states.get(parent.shipment_status,parent.shipment_status) }} · Курьер: {{ parent.courier_name or '—' }}</p>
+<p class="muted">Маршрут: Архив → ЦО{% if parent.shipment_created_at %} · Создано: {{ parent.shipment_created_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}</p>
+{% if parent.shipment_status in ['in_transit','partially_received'] %}<p class="muted">Все подготовленные карты переданы курьеру. Архив ожидает подтверждения получения в ЦО.</p>{% endif %}
 {% if parent.shipment_status == 'draft' and parent.issued_by == actor_id %}
 <form method="post" action="/requests/archive/grouped/courier">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}{{ courier_select() }}<button class="btn btn-secondary">Изменить курьера</button></form>
 <form method="post" action="/requests/archive/grouped/handover" onsubmit="return confirm('Подтвердите передачу всех готовых карт курьеру.');">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Передать всё отправление курьеру</button></form>
 {% endif %}
+<h3>Хронология отправления</h3><ul class="object-timeline">{% for e in entry.shipment_history %}<li>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.label }} · {{ e.actor or 'Система' }}</li>{% else %}<li>История пока пуста.</li>{% endfor %}</ul></section>
 {% endif %}
 {% if parent.status in ['submitted','processing'] and (not parent.shipment_id or parent.shipment_status == 'draft') %}
 <button type="button" class="btn btn-secondary" onclick="document.getElementById('cancel-dialog').showModal()">Отменить всю заявку</button>

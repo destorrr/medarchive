@@ -774,3 +774,5 @@ Archive V14: Foundation #2012/#2013 and Dedicated #377 passed at 2b941c1. Added 
 Archive V14: CI 2014/2015/378 passed. Implemented item-result, draft and cancellation dialogs, printable register, request chronology and source box lookup. Explicit no-ready completion remains pending (protected process currently auto-completes); original shelf snapshot and shipment chronology still pending. CI pending.
 
 Archive V14: CI #2016/#2017/#379 passed at cf1e008. Migration 0062 replaces automatic no-ready closure with explicit protected complete_empty command; UI confirmation and legacy path updated. Tests for old auto-close expectations still need alignment; new CI pending.
+
+Archive V14: CI #2018/#2019 failed on two obsolete automatic-completion assertions, Dedicated #380 on old expected migration head. Updated both tests to verify processing before explicit completion and the dedicated head check. Added original shelf lookup at extraction and linked shipment history. New CI pending.

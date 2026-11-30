@@ -1216,7 +1216,7 @@ async def grouped_archive_page(
     parents = (await session.execute(text("""
         SELECT r.id,r.status,r.created_at,u.full_name AS requester,
                s.id AS shipment_id,s.status AS shipment_status,s.issued_by,
-               s.shipment_number,cs.courier_name
+               s.shipment_number,s.created_at AS shipment_created_at,cs.courier_name
         FROM archive_requests r JOIN users u ON u.id=r.requested_by
         LEFT JOIN shipments s ON s.request_id=r.id
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
@@ -1236,7 +1236,13 @@ async def grouped_archive_page(
             LEFT JOIN box_card_memberships original ON original.id=i.source_membership_id
             LEFT JOIN box_cycles bc ON bc.id=coalesce(original.box_cycle_id,m.box_cycle_id)
             LEFT JOIN boxes b ON b.id=bc.box_id
-            LEFT JOIN box_placements bp ON bp.box_id=b.id AND bp.removed_at IS NULL
+            LEFT JOIN LATERAL (
+                SELECT p.shelf_id FROM box_placements p WHERE p.box_id=b.id
+                AND ((original.id IS NULL AND p.removed_at IS NULL)
+                    OR (original.id IS NOT NULL AND p.placed_at<=original.removed_at
+                        AND (p.removed_at IS NULL OR p.removed_at>=original.removed_at)))
+                ORDER BY p.placed_at DESC LIMIT 1
+            ) bp ON true
             LEFT JOIN archive_shelves sh ON sh.id=bp.shelf_id
             WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
             ORDER BY c.full_name,c.card_number
@@ -1258,7 +1264,24 @@ async def grouped_archive_page(
                 WHERE e.aggregate_type='archive_request' AND e.aggregate_id=:id
                 ORDER BY e.occurred_at,e.id
             """), {"id":parent["id"]})).mappings().all()
-        entries.append({"parent": parent, "items": items, "history": history})
+        shipment_history = []
+        if selected_request and parent["shipment_id"]:
+            shipment_history = (await session.execute(text("""
+                SELECT e.occurred_at,u.full_name AS actor,
+                    CASE e.event_type
+                        WHEN 'shipment.created' THEN 'Отправление создано'
+                        WHEN 'shipment.draft_created' THEN 'Создан черновик'
+                        WHEN 'shipment.handed_over' THEN 'Передано курьеру'
+                        WHEN 'shipment.received' THEN 'Получено в ЦО'
+                        WHEN 'shipment.cancelled' THEN 'Отправление отменено'
+                        WHEN 'shipment.courier_changed' THEN 'Курьер изменён'
+                        ELSE e.event_type END AS label
+                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
+                WHERE e.aggregate_type='shipment' AND e.aggregate_id=:id
+                ORDER BY e.occurred_at,e.id
+            """), {"id":parent["shipment_id"]})).mappings().all()
+        entries.append({"parent": parent, "items": items, "history": history,
+                        "shipment_history": shipment_history})
     couriers = (await session.execute(text("""
         SELECT id,full_name FROM couriers WHERE is_active ORDER BY full_name
     """))).mappings().all()
