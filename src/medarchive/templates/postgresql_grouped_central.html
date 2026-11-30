@@ -36,14 +36,20 @@
 </nav>
 {% endif %}
 {% for entry in requests if selected_request or (entry.parent.status in ['completed', 'cancelled']) == completed %}
-<details class="card operation-panel request-panel"{% if selected_request %} open{% endif %}>
-    <summary class="workspace-row">
-        <strong>Заявка от {{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт</strong>
-        <span class="badge badge-neutral">{{ states.get(entry.parent.status, entry.parent.status) }}</span>
-    </summary>
+<article class="workspace-row">
+    <div>
+        <strong>Заявка № {{ entry.parent.id }}</strong>
+        <p class="muted">{{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт</p>
+    </div>
+    <span class="badge badge-neutral">{{ states.get(entry.parent.status, entry.parent.status) }}</span>
     {% if not selected_request %}
-    <p><a class="btn btn-secondary" href="/requests/grouped?selected_request={{ entry.parent.id }}">Открыть заявку</a></p>
-    {% elif entry.parent.status == 'draft' %}
+    <a class="btn btn-secondary" href="/requests/grouped?selected_request={{ entry.parent.id }}">Открыть заявку</a>
+    {% endif %}
+</article>
+{% if selected_request %}
+<p>Автор: {{ user_full_name }}</p>
+<h2>Карты в заявке</h2>
+    {% if entry.parent.status == 'draft' %}
     <form method="post" action="/requests/grouped/edit">
         <input type="hidden" name="command_id" value="{{ command_key() }}">
         <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
@@ -70,6 +76,6 @@
         <p>{{ item.full_name }} · {{ item.card_number }} — {{ states.get(item.status,item.status) }}</p>
         {% endfor %}
     {% endif %}
-</details>
+{% endif %}
 {% else %}<p>Заявок пока нет.</p>{% endfor %}
 {% endblock %}

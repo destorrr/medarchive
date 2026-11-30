@@ -508,6 +508,9 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         page.goto(f"{base_url}/packing")
         page.get_by_role("button", name="Создать коробку").click()
         page.locator("#qr_payload").wait_for()
+        assert page.locator("input#qr_payload").count() == 1
+        assert not page.locator("#packing-query").is_visible()
+        assert not page.locator("#manual-name").is_visible()
         scan(payload)
         page.locator(".flash-success").wait_for()
         assert page.locator(".operation-card-number").count() == 1
@@ -566,9 +569,10 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             _login(archive_page, base_url, f"browser-archive-{suffix}")
             archive_page.locator(".sidebar nav").get_by_role("link", name="Приёмка").click()
             shipment = archive_page.locator(".receipt-shipment").filter(has_text=courier_name)
-            shipment.locator("summary").first.click()
+            shipment.get_by_role("link", name="Открыть отправление").click()
+            assert archive_page.get_by_role("heading", name="Хронология").is_visible()
             archive_page.screenshot(path=artifact_dir / "archive-receipt-application.png", full_page=True)
-            shipment.locator('form[action="/receive/box"] button').click()
+            archive_page.locator('form[action="/receive/box"] button').click()
             archive_page.locator(".flash-success").wait_for()
 
         with postgres_chromium.new_context() as central:
@@ -661,7 +665,14 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 assert page.locator("main h1").is_visible()
                 assert nav.get_by_role("link").all_inner_texts() == expected
                 if role == "admin" and label == "Пользователи":
-                    page.get_by_text("Карточка сотрудника", exact=True).first.click()
+                    page.get_by_role("link", name="Карточка сотрудника", exact=True).first.click()
+                    tabs = page.get_by_role("navigation", name="Вкладки карточки сотрудника")
+                    assert tabs.get_by_role("link").all_inner_texts() == [
+                        "Профиль", "Полномочия", "Безопасность", "История изменений"
+                    ]
+                    for tab in ("Полномочия", "Безопасность", "История изменений", "Профиль"):
+                        tabs.get_by_role("link", name=tab, exact=True).click()
+                        assert page.get_by_role("heading", name="Карточка сотрудника").is_visible()
                     page.screenshot(path=artifact_dir / "admin-user-application.png", full_page=True)
                 if action := nested.get((role, label)):
                     page.get_by_role("link", name=action, exact=True).click()

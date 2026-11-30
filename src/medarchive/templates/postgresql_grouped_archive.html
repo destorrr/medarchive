@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-header operation-page-header"><div><h1>Заявки ЦО</h1><p class="page-description">Обработайте все карты заявки, затем оформите единое отправление.</p></div></header>
+<header class="page-header operation-page-header"><div><h1>{{ "Карточка заявки ЦО" if selected_request else "Заявки ЦО" }}</h1><p class="page-description">Обработайте все карты заявки, затем оформите единое отправление.</p></div></header>
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 {% set states = {'submitted':'Ожидает обработки','processing':'В обработке','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает извлечения','extracted':'Подготовлена','not_found':'Не найдена','removed_by_archive':'Исключена','issued_pending_receipt':'В пути','draft':'Черновик отправления','in_transit':'Передано','partially_received':'Частично получено','received':'Получено'} %}
@@ -8,18 +8,24 @@
 {% macro box_select(name, required=true) %}<select name="{{ name }}" aria-label="Коробка" {% if required %}required{% endif %}><option value="">Выберите коробку</option>{% for box in boxes %}<option value="{{ box.id }}">{{ box.box_number }}</option>{% endfor %}</select>{% endmacro %}
 {% macro courier_select() %}<select name="courier_id" aria-label="Курьер" required><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}">{{ courier.full_name }}</option>{% endfor %}</select>{% endmacro %}
 {% set completed = request.query_params.get('register') == 'completed' %}
+{% if selected_request %}
+<a class="btn btn-secondary" href="/requests/archive/grouped">К заявкам</a>
+{% else %}
 <nav class="workspace-actions" aria-label="Реестры заявок">
     <a class="btn btn-{{ 'secondary' if completed else 'primary' }}" href="/requests/archive/grouped"{% if not completed %} aria-current="page"{% endif %}>Текущие</a>
     <a class="btn btn-{{ 'primary' if completed else 'secondary' }}" href="/requests/archive/grouped?register=completed"{% if completed %} aria-current="page"{% endif %}>Завершённые</a>
 </nav>
-{% for entry in entries if (entry.parent.status in ['completed', 'cancelled']) == completed %}
+{% endif %}
+{% for entry in entries if selected_request or (entry.parent.status in ['completed', 'cancelled']) == completed %}
 {% set parent = entry.parent %}
-<details class="card operation-panel request-panel">
-<summary class="workspace-row">
+<article class="workspace-row">
     <strong>{{ parent.requester }} · {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }}</strong>
     <span class="badge badge-neutral">{{ states.get(parent.status,parent.status) }}</span>
     <span>{{ entry['items']|length }} карт</span>
-</summary>
+    {% if not selected_request %}<a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}">Открыть заявку</a>{% endif %}
+</article>
+{% if selected_request %}
+<p>Заявка № {{ parent.id }}</p>
 <h2>Карты в заявке</h2>
 {% if parent.status == 'submitted' %}
 <form method="post" action="/requests/archive/grouped/start">
@@ -64,6 +70,6 @@
 {% endfor %}
 <input name="reason" required aria-label="Причина отмены" placeholder="Причина отмены"><button class="btn btn-secondary">Отменить всю заявку</button></form>
 {% endif %}
-</details>
+{% endif %}
 {% else %}<p>Заявок пока нет.</p>{% endfor %}
 {% endblock %}

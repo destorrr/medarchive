@@ -398,7 +398,10 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             client.cookies.set("session", archive_token)
             incoming = await client.get("/receive")
             assert incoming.status_code == 200
-            assert card.card_number in incoming.text
+            assert f'href="/receive?selected_shipment={shipment.id}"' in incoming.text
+            detail = await client.get("/receive", params={"selected_shipment": str(shipment.id)})
+            assert detail.status_code == 200
+            assert card.card_number in detail.text
             receipt = await client.post(
                 "/receive/confirm",
                 data={"shipment_id": str(shipment.id), "confirmed": "true"},

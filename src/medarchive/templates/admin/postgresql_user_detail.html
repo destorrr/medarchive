@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Карточка сотрудника — МедАрхив{% endblock %}
+{% block content %}
+<a class="btn btn-secondary" href="/admin/users">К списку пользователей</a>
+<h1>Карточка сотрудника</h1>
+<p><strong>{{ u.full_name }}</strong> · {{ 'Активен' if u.is_active else 'Неактивен' }}</p>
+<nav class="workspace-actions" aria-label="Вкладки карточки сотрудника">
+    {% for key, label in [('profile','Профиль'), ('permissions','Полномочия'), ('security','Безопасность'), ('history','История изменений')] %}
+    <a class="btn btn-{{ 'primary' if tab == key else 'secondary' }}" href="/admin/users/{{ u.id }}?tab={{ key }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</nav>
+<section class="card">
+{% if tab == 'profile' %}
+<p>Логин: {{ u.username }}</p>
+<form id="user-{{ u.id }}" class="admin-user-edit-form" method="post" action="/admin/users/{{ u.id }}/edit">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <label>ФИО сотрудника <input name="full_name" required value="{{ u.full_name }}"></label>
+    <div class="form-group"><select aria-label="Роль пользователя {{ u.username }}" name="role" form="user-{{ u.id }}">{% for r in role_options %}<option value="{{ r.value }}" {% if r.value == u.role %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></div>
+    <div class="form-group"><select aria-label="Филиал пользователя {{ u.username }}" name="branch_id" form="user-{{ u.id }}"><option value="">— Без филиала —</option>{% for b in branches %}{% if b.is_active or b.id == u.branch_id %}<option value="{{ b.id }}" {% if b.id == u.branch_id %}selected{% endif %}>{{ b.code }} — {{ b.name }}{% if not b.is_active %} (отключён){% endif %}</option>{% endif %}{% endfor %}</select></div>
+
+    {% if u.id != user.id %}<label>Ваш пароль (для назначения или активации администратора)<input type="password" name="admin_password" autocomplete="current-password"></label>{% endif %}
+    <div class="admin-user-controls">
+        {% if u.id == user.id %}
+        <input type="hidden" name="is_active" value="true"><span class="badge badge-info">Ваша учётная запись</span>
+        {% else %}
+        <label class="admin-active-toggle"><input type="checkbox" name="is_active" value="true" {% if u.is_active %}checked{% endif %}> Активен</label>
+        {% endif %}
+        <button type="submit" class="btn btn-secondary btn-sm">Сохранить</button>
+    </div>
+</form>
+{% elif tab == 'security' %}
+{% if u.id != user.id and u.is_active and u.role in ['branch', 'central_office', 'archive', 'admin'] %}
+<h2>Сброс пароля</h2>
+<form method="post" action="/admin/users/{{ u.id }}/reset-password">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <label>Ваш действующий пароль <input type="password" name="admin_password" autocomplete="current-password" required></label>
+    <button type="submit" class="btn btn-secondary btn-sm" aria-label="Сгенерировать временный пароль для {{ u.username }}">Сгенерировать временный пароль</button>
+</form>
+{% else %}<p>Сброс пароля недоступен для этой учётной записи.</p>{% endif %}
+{% elif tab == 'permissions' %}
+{% if u.id != user.id and u.is_active and u.role in ['branch', 'central_office', 'archive', 'admin'] %}
+{% set can_correct = 'card_correct' in permissions.get(u.id, []) %}
+<form method="post" action="/admin/users/{{ u.id }}/permissions/card_correct">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="enabled" value="{{ 'false' if can_correct else 'true' }}">
+    <span>Исправление данных карты: {{ 'разрешено' if can_correct else 'не разрешено' }}</span>
+    <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_correct else 'Назначить' }}</button>
+</form>
+{% if u.role == 'archive' or 'card_writeoff_execute' in permissions.get(u.id, []) %}
+{% set can_writeoff = 'card_writeoff_execute' in permissions.get(u.id, []) %}
+<form method="post" action="/admin/users/{{ u.id }}/permissions/card_writeoff_execute">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="enabled" value="{{ 'false' if can_writeoff else 'true' }}">
+    <span>Исполнение списания карт: {{ 'разрешено' if can_writeoff else 'не разрешено' }}</span>
+    <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_writeoff else 'Назначить' }}</button>
+</form>
+{% endif %}
+{% if u.role == 'archive' or 'placement_correct' in permissions.get(u.id, []) %}
+{% set can_placement_correct = 'placement_correct' in permissions.get(u.id, []) %}
+<form method="post" action="/admin/users/{{ u.id }}/permissions/placement_correct">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="enabled" value="{{ 'false' if can_placement_correct else 'true' }}">
+    <span>Исправление размещения: {{ 'разрешено' if can_placement_correct else 'не разрешено' }}</span>
+    <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_placement_correct else 'Назначить' }}</button>
+</form>
+{% endif %}
+{% if u.role in ['central_office', 'archive'] %}
+{% set can_dashboard = 'dashboard_view' in permissions.get(u.id, []) %}
+<form method="post" action="/admin/users/{{ u.id }}/permissions/dashboard_view">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="enabled" value="{{ 'false' if can_dashboard else 'true' }}">
+    <span>Аналитика: {{ 'разрешена' if can_dashboard else 'не разрешена' }}</span>
+    <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_dashboard else 'Назначить' }}</button>
+</form>
+{% endif %}
+{% else %}<p>Изменение полномочий недоступно для этой учётной записи.</p>{% endif %}
+{% else %}
+<h2>История изменений</h2>
+<ul class="object-timeline">
+    {% for event in events %}
+    <li><time datetime="{{ event.occurred_at.isoformat() }}">{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</time> · {{ event.event_type }}</li>
+    {% else %}<li>Изменений пока нет.</li>{% endfor %}
+</ul>
+{% endif %}
+</section>
+{% endblock %}

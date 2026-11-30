@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block content %}
+<a class="btn btn-secondary" href="/receive">К входящим</a>
+<h1>Отправление № {{ shipment.number }}</h1>
+<p>{{ shipment.source }} · {{ shipment.courier }}</p>
+<p>Создано {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · Получено {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }} коробок</p>
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+{% if shipment.boxes|selectattr('received')|list %}<a class="btn btn-secondary" href="/placement">К размещению</a>{% endif %}
+<details class="manifest-details">
+    <summary>Открыть манифест</summary>
+    <div class="manifest-content">
+        {% for box in shipment.boxes %}
+        <div class="manifest-group">
+            <strong>Коробка {{ box.box_number }}</strong>
+            <ul>{% for card in box.cards %}<li><span>{{ card.card_number }}</span> · {{ card.full_name }}</li>{% endfor %}</ul>
+        </div>
+        {% endfor %}
+        {% if shipment.standalone_cards %}
+        <div class="manifest-group">
+            <strong>Отдельные карты</strong>
+            <ul>{% for card in shipment.standalone_cards %}<li><span>{{ card.card_number }}</span> · {{ card.full_name }}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}
+    </div>
+</details>
+                <h2>Коробки в отправлении</h2>
+{% for box in shipment.boxes %}
+{% if box.received %}<p>{{ box.box_number }} — принята</p>{% else %}
+<form method="post" action="/receive/box" class="receipt-confirm-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+    <input type="hidden" name="box_id" value="{{ box.id }}">
+    <button class="btn btn-primary" type="submit">Принять {{ box.box_number }}</button>
+</form>
+<form method="post" action="/receive/discrepancy">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+    <input type="hidden" name="box_id" value="{{ box.id }}">
+    <input type="hidden" name="kind" value="missing_box">
+    <button class="btn btn-secondary" type="submit">Не поступила {{ box.box_number }}</button>
+</form>
+{% endif %}
+{% endfor %}
+<section>
+    <h2>Расхождения</h2>
+    {% for d in shipment.discrepancies %}
+    <p>{{ "Недостающая" if d.kind == "missing_box" else "Лишняя" }} коробка {{ d.box_number if d.box_number is not none else "не идентифицирована" }} · {{ d.recorded_at }} · {{ d.full_name }} · {{ "Обработано" if d.resolved else "Ожидает обработки" }}</p>
+    {% if not d.resolved %}
+    <form method="post" action="/receive/discrepancy/resolve">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+        <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+        <input type="hidden" name="discrepancy_id" value="{{ d.id }}">
+        <button class="btn btn-secondary" type="submit">Подтвердить обработку</button>
+    </form>
+    {% endif %}
+    {% endfor %}
+    {% if not shipment.received_at %}
+    <form method="post" action="/receive/discrepancy">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+        <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+        <input type="hidden" name="kind" value="extra_box">
+        <label for="extra-{{ shipment.id }}">Номер лишней коробки (если известен)</label>
+        <input id="extra-{{ shipment.id }}" name="box_number">
+        <button class="btn btn-secondary" type="submit">Зафиксировать лишнюю коробку</button>
+    </form>
+    {% endif %}
+</section>
+{% if shipment.standalone_cards and not shipment.received_at %}
+<form method="post" action="/receive/confirm" class="receipt-confirm-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+    <label class="receipt-check"><input type="checkbox" name="confirmed" value="true" required> Полный состав проверен, расхождений нет</label>
+    <button class="btn btn-primary" type="submit">Принять целиком</button>
+</form>
+{% endif %}
+
+<h2>Хронология</h2>
+<ul class="object-timeline">
+    <li>Создано · {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }}</li>
+    {% if shipment.handed_over_at %}<li>Передано курьеру · {{ shipment.handed_over_at.strftime('%d.%m.%Y %H:%M') }}</li>{% endif %}
+    {% for event in events if event.event_type not in ('shipment.created','shipment.handed_over') %}
+    <li>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ {
+        'shipment.received':'Отправление принято', 'shipment.box_received':'Коробка принята',
+        'shipment.discrepancy_recorded':'Расхождение зафиксировано',
+        'shipment.discrepancy_resolved':'Расхождение обработано'
+    }.get(event.event_type, event.event_type) }}</li>
+    {% endfor %}
+</ul>
+{% endblock %}

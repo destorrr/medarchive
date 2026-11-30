@@ -22,80 +22,11 @@
     {% if incoming %}
     <div class="workspace-registry">
         {% for shipment in incoming %}
-        <details class="receipt-shipment">
-            <summary class="workspace-row">
-                <span><strong>Отправление № {{ shipment.number }}</strong><span class="receipt-secondary">{{ shipment.source }} · {{ shipment.courier }}</span></span>
-                <span>{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</span>
-                <span class="muted">{{ shipment.handed_over_at }}</span>
-            </summary>
-            <div class="receipt-shipment-content">
-                    <details class="manifest-details">
-                        <summary>Открыть манифест</summary>
-                        <div class="manifest-content">
-                            {% for box in shipment.boxes %}
-                            <div class="manifest-group">
-                                <strong>Коробка {{ box.box_number }}</strong>
-                                <ul>{% for card in box.cards %}<li><span>{{ card.card_number }}</span> · {{ card.full_name }}</li>{% endfor %}</ul>
-                            </div>
-                            {% endfor %}
-                            {% if shipment.standalone_cards %}
-                            <div class="manifest-group">
-                                <strong>Отдельные карты</strong>
-                                <ul>{% for card in shipment.standalone_cards %}<li><span>{{ card.card_number }}</span> · {{ card.full_name }}</li>{% endfor %}</ul>
-                            </div>
-                            {% endif %}
-                        </div>
-                    </details>
-                <h3>Коробки в отправлении</h3>
-                    {% for box in shipment.boxes %}
-                    {% if box.received %}<p>{{ box.box_number }} — принята</p>{% else %}
-                    <form method="post" action="/receive/box" class="receipt-confirm-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                        <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
-                        <input type="hidden" name="box_id" value="{{ box.id }}">
-                        <button class="btn btn-primary" type="submit">Принять {{ box.box_number }}</button>
-                    </form>
-                    <form method="post" action="/receive/discrepancy">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                        <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
-                        <input type="hidden" name="box_id" value="{{ box.id }}">
-                        <input type="hidden" name="kind" value="missing_box">
-                        <button class="btn btn-secondary" type="submit">Не поступила {{ box.box_number }}</button>
-                    </form>
-                    {% endif %}
-                    {% endfor %}
-                    <details>
-                        <summary>Расхождения</summary>
-                        {% for d in shipment.discrepancies %}
-                        <p>{{ "Недостающая" if d.kind == "missing_box" else "Лишняя" }} коробка {{ d.box_number if d.box_number is not none else "не идентифицирована" }} · {{ d.recorded_at }} · {{ d.full_name }} · {{ "Обработано" if d.resolved else "Ожидает обработки" }}</p>
-                        {% if not d.resolved %}
-                        <form method="post" action="/receive/discrepancy/resolve">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                            <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
-                            <input type="hidden" name="discrepancy_id" value="{{ d.id }}">
-                            <button class="btn btn-secondary" type="submit">Подтвердить обработку</button>
-                        </form>
-                        {% endif %}
-                        {% endfor %}
-                        <form method="post" action="/receive/discrepancy">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                            <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
-                            <input type="hidden" name="kind" value="extra_box">
-                            <label for="extra-{{ shipment.id }}">Номер лишней коробки (если известен)</label>
-                            <input id="extra-{{ shipment.id }}" name="box_number">
-                            <button class="btn btn-secondary" type="submit">Зафиксировать лишнюю коробку</button>
-                        </form>
-                    </details>
-                    {% if shipment.standalone_cards %}
-                    <form method="post" action="/receive/confirm" class="receipt-confirm-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                        <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
-                        <label class="receipt-check"><input type="checkbox" name="confirmed" value="true" required> Полный состав проверен, расхождений нет</label>
-                        <button class="btn btn-primary" type="submit">Принять целиком</button>
-                    </form>
-                    {% endif %}
-            </div>
-        </details>
+        <article class="workspace-row receipt-shipment">
+            <span><strong>Отправление № {{ shipment.number }}</strong><span class="receipt-secondary">{{ shipment.source }} · {{ shipment.courier }}</span></span>
+            <span>{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</span>
+            <a class="btn btn-secondary" href="/receive?selected_shipment={{ shipment.id }}">Открыть отправление</a>
+        </article>
         {% endfor %}
     </div>
     {% else %}

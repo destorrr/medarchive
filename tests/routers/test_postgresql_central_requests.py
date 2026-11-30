@@ -113,7 +113,9 @@ async def test_postgresql_central_office_creates_archive_card_request():
             assert "central-request-results-form" in search.text
             assert "Создать заявки на выбранные карты" in search.text
             assert 'href="/search"' in search.text
-            assert 'href="/history"' in search.text
+            cards_workspace = await client.get("/search")
+            assert cards_workspace.status_code == 200
+            assert 'href="/history"' in cards_workspace.text
 
             client.cookies.set("session", token)
             created = await client.post(
@@ -167,7 +169,7 @@ async def test_postgresql_central_office_creates_archive_card_request():
             assert "Внешнее хранение карт" in central_custody.text
             for page in (central_receive, central_packing, central_transfer, central_custody):
                 assert 'href="/search"' in page.text
-                assert 'href="/history"' in page.text
+            assert 'href="/history"' in central_custody.text
 
             # Archive staff may fulfil requests, but cannot create them on behalf of CO.
             client.cookies.set("session", get_auth().create_session_token(archive_actor))

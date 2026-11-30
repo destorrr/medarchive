@@ -192,8 +192,11 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
 
             users_page = await client.get("/admin/users")
             assert users_page.status_code == 200, users_page.text
-            assert f'form="user-{user_id}"' in users_page.text
-            assert 'name="is_active"' in users_page.text
+            assert f'href="/admin/users/{user_id}"' in users_page.text
+            employee_page = await client.get(f"/admin/users/{user_id}")
+            assert employee_page.status_code == 200
+            assert f'action="/admin/users/{user_id}/edit"' in employee_page.text
+            assert 'name="is_active"' in employee_page.text
 
             # A branch employee can use the dashboard but cannot call admin APIs.
             from medarchive.dependencies import get_auth

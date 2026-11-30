@@ -988,3 +988,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 @media (max-width: 800px) {
   .workspace-nav-heading { flex-basis: 100%; }
 }
+
+.branch-box-workspace .workspace-scan { text-align: center; }
+.branch-box-workspace .workspace-scan label { font-size: 17px; }
+.branch-box-workspace .workspace-scan input { width: min(100%, 650px); }
+.branch-box-workspace .packing-action { margin: 10px 0; }
+.branch-box-workspace .packing-action summary { display: inline-block; }
+.branch-box-workspace .packing-action[open] form { margin-top: 10px; }

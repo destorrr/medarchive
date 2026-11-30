@@ -81,9 +81,10 @@ async def test_postgresql_archive_pages_render_with_archive_role():
         assert "Очередь заявок" in requests.text
         assert "archive-request-header" in requests.text
         assert "Archive UI Integration" in receive.text
-        for page in (receive, placement, requests):
-            assert 'href="/search"' in page.text
-            assert 'href="/history"' in page.text
+        assert 'href="/search"' in placement.text
+        assert 'href="/history"' in placement.text
+        assert 'href="/shipments?register=history&amp;direction=incoming"' in receive.text
+        assert 'href="/writeoff"' in requests.text
 
         viewer = User(
             id=uuid.uuid4(), username=f"archive-viewer-{uuid.uuid4().hex[:12]}",

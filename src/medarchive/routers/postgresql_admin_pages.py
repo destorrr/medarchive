@@ -186,6 +186,35 @@ async def users_page(
     )
 
 
+@router.get("/admin/users/{user_id}")
+async def user_detail_page(
+    request: Request,
+    user_id: uuid.UUID,
+    tab: str = "profile",
+    user: User = Depends(admin_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    employee = await session.get(User, user_id)
+    if employee is None or tab not in {"profile", "permissions", "security", "history"}:
+        raise HTTPException(404)
+    service = PostgreSQLAdminService(session)
+    events = []
+    if tab == "history":
+        events = (await session.scalars(
+            select(AdminSecurityAudit)
+            .where(AdminSecurityAudit.target_user_id == user_id)
+            .order_by(AdminSecurityAudit.occurred_at.desc(), AdminSecurityAudit.id.desc())
+            .limit(50)
+        )).all()
+    return request.app.state.templates.TemplateResponse(
+        request=request,
+        name="admin/postgresql_user_detail.html",
+        context=_context(request, user, u=employee, tab=tab, events=events,
+                         branches=await service.list_branches(), role_options=ROLE_OPTIONS,
+                         permissions=await service.list_user_permissions()),
+    )
+
+
 @router.post("/admin/users")
 async def users_create(
     request: Request,

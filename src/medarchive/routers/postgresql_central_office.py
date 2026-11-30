@@ -658,7 +658,7 @@ async def central_receive_resolve(
 
 @router.get("/central/receive/grouped")
 async def grouped_receive_page(
-    request: Request, message: str | None = None, error: str | None = None,
+    request: Request, selected_shipment: uuid.UUID | None = None, message: str | None = None, error: str | None = None,
     user: User = Depends(central_only), session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
@@ -670,9 +670,14 @@ async def grouped_receive_page(
         JOIN archive_requests r ON r.id=s.request_id
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
         WHERE l.kind='central_office' AND l.is_active
-        AND s.status IN ('in_transit','partially_received') AND r.status='processing'
+        AND (
+          (CAST(:selected_id AS uuid) IS NULL AND s.status IN ('in_transit','partially_received') AND r.status='processing')
+          OR (s.id=:selected_id AND s.status IN ('in_transit','partially_received','received'))
+        )
         ORDER BY s.handed_over_at,s.shipment_number
-    """))).mappings().all()
+    """), {"selected_id": selected_shipment})).mappings().all()
+    if selected_shipment and not shipments:
+        raise HTTPException(404)
     incoming = []
     for shipment in shipments:
         cards = (await session.execute(text("""
@@ -686,7 +691,8 @@ async def grouped_receive_page(
         incoming.append({"shipment": shipment, "cards": cards,
                          "received_count": sum(c["received_at"] is not None for c in cards)})
     return await _render(request, user, session, "postgresql_grouped_receive.html",
-                         incoming=incoming, error=error, success=message, command_key=uuid.uuid4)
+                         incoming=incoming, error=error, success=message, selected_shipment=selected_shipment,
+                         command_key=uuid.uuid4)
 
 
 @router.post("/central/receive/grouped/confirm")
@@ -706,4 +712,8 @@ async def grouped_receive_confirm(
         await session.rollback()
         return RedirectResponse("/central/receive?error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Приёмка не выполнена.", safe=""), status_code=303)
-    return RedirectResponse("/central/receive?message=" + quote("Получение карт подтверждено.", safe=""), status_code=303)
+    return RedirectResponse(
+        f"/central/receive/grouped?selected_shipment={shipment_id}&message="
+        + quote("Получение карт подтверждено.", safe=""),
+        status_code=303,
+    )

@@ -72,7 +72,7 @@ async def test_p09_grouped_http_lifecycle(pg_session):
             await post("/requests/grouped/submit", request_id=str(parent))
             assert await status("archive_requests", parent) == "submitted"
             client.cookies.set("session", archive_token)
-            page = await client.get("/requests/archive/grouped")
+            page = await client.get("/requests/archive/grouped", params={"selected_request": str(parent)})
             assert page.status_code == 200 and all(n in page.text for n in numbers)
             await post("/requests/archive/grouped/start", request_id=str(parent))
             assert await status("archive_requests", parent) == "processing"
@@ -86,7 +86,9 @@ async def test_p09_grouped_http_lifecycle(pg_session):
             ), {"id": shipment})).all())
             assert len(items) == 3
             client.cookies.set("session", co_token)
-            page = await client.get("/central/receive/grouped")
+            registry = await client.get("/central/receive/grouped")
+            assert registry.status_code == 200 and f"selected_shipment={shipment}" in registry.text
+            page = await client.get("/central/receive/grouped", params={"selected_shipment": str(shipment)})
             assert page.status_code == 200 and all(n in page.text for n in numbers)
             await post("/central/receive/grouped/confirm", shipment_id=str(shipment), item_ids=[str(items[0])])
             assert await status("shipments", shipment) == "partially_received"

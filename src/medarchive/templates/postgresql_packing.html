@@ -2,8 +2,8 @@
 {% block content %}
 <header class="page-header operation-page-header">
     <div>
-        <h1>{{ "Упаковка коробки" if box else "Коробки филиала" }}</h1>
-        <p class="page-description">{{ "Добавляйте карты по QR или вручную." if box else "Упаковка коробки и подготовка к отправке" }}</p>
+        <h1>{{ "Наполнение коробки" if box else "Коробки филиала" }}</h1>
+        {% if not box %}<p class="page-description">Создайте коробку или откройте существующую.</p>{% endif %}
     </div>
     {% if box %}
     <a class="btn btn-secondary" href="/packing">Ко всем коробкам</a>
@@ -37,39 +37,24 @@
 <p class="muted">Коробок пока нет.</p>
 {% endif %}
 {% else %}
-<section class="operation-summary">
-    <div class="operation-summary-main">
-        <p class="eyebrow">Текущая коробка</p>
-        <h2>{{ box.box_number }}</h2>
-        <p class="page-description">Местонахождение: {{ location.name }}</p>
-    </div>
-    <div class="operation-metric">
-        <span class="operation-metric-value">{{ cards|length }}</span>
-        <span class="operation-metric-label">карт в коробке</span>
-    </div>
-    <span class="badge badge-packing">Упаковывается</span>
-</section>
-
+<div class="workspace-actions">
+    <strong>{{ box.box_number }}</strong>
+    <span class="badge badge-success">{{ cards|length }} карт</span>
+</div>
 <div class="branch-box-workspace">
-    <section class="card operation-panel" aria-labelledby="scan-card-title">
-        <div class="panel-heading">
-            <div>
-                <p class="eyebrow">Добавление</p>
-                <h2 id="scan-card-title">Добавить медицинскую карту</h2>
-                <p class="page-description">Используйте данные QR-кода из внешней медицинской системы.</p>
-            </div>
-        </div>
         <form method="post" action="/packing/scan-card" class="operation-form workspace-scan">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
             <input type="hidden" name="box_id" value="{{ box.id }}">
             <div class="form-group">
-                <label for="qr_payload">Данные QR-кода (JSON UTF-8)</label>
-                <textarea id="qr_payload" name="qr_payload" rows="5" required class="code-input" autofocus
-                    placeholder='{"version":1,"card_number":"...","full_name":"...","birth_date":"ГГГГ-ММ-ДД","phone":"..."}'></textarea>
-                <p class="form-help">Новая карта регистрируется и добавляется автоматически, если данные не конфликтуют.</p>
+                <label for="qr_payload">Сканируйте QR медицинской карты</label>
+                <input type="text" id="qr_payload" name="qr_payload" required
+                       {% if not query and not manual %}autofocus{% endif %}
+                       autocomplete="off" spellcheck="false" placeholder="Поле сканирования">
             </div>
             <button class="btn btn-primary" type="submit">Добавить по QR</button>
         </form>
+        <details class="packing-action"{% if query %} open{% endif %}>
+            <summary class="btn btn-secondary">Найти существующую карту</summary>
         <form method="post" action="/packing/lookup" class="operation-form">
             <input type="hidden" name="box_id" value="{{ box.id }}">
             <label for="packing-query">Найти существующую карту</label>
@@ -95,8 +80,9 @@
         <p>Доступные для добавления карты не найдены. Можно зарегистрировать новую карту.</p>
         {% endif %}
         {% endif %}
-        <details {% if manual %}open{% endif %}>
-            <summary>Создать карту вручную</summary>
+        </details>
+        <details class="packing-action"{% if manual %} open{% endif %}>
+            <summary class="btn btn-secondary">Создать карту вручную</summary>
             <form method="post" action="/packing/manual-card" class="operation-form">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
                 <input type="hidden" name="box_id" value="{{ box.id }}">
@@ -116,17 +102,8 @@
                 <button class="btn btn-primary" type="submit">Создать и добавить</button>
             </form>
         </details>
-    </section>
-
-    <section class="card operation-panel" aria-labelledby="box-content-title">
-        <div class="panel-heading">
-            <div>
-                <p class="eyebrow">Состав</p>
-                <h2 id="box-content-title">Состав коробки</h2>
-                <p class="page-description">Список карт, включённых в текущий цикл упаковки.</p>
-            </div>
-            <span class="badge badge-neutral">{{ cards|length }} карт</span>
-        </div>
+    <section aria-labelledby="box-content-title">
+        <h2 id="box-content-title">Состав коробки</h2>
         {% if cards %}
         <div class="table-wrap">
             <table class="data operation-data-table">

@@ -1,17 +1,19 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="page-header operation-page-header">
-<div><h1>Приёмка карт из архива</h1><p class="page-description">Отметьте фактически полученные карты. Можно подтвердить одну или несколько карт.</p></div>
+<div><h1>{{ "Отправление № " ~ incoming[0].shipment.shipment_number if selected_shipment else "Приёмка карт из архива" }}</h1><p class="page-description">Отметьте фактически полученные карты. Можно подтвердить одну или несколько карт.</p></div>
 </header>
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+{% if selected_shipment %}<a class="btn btn-secondary" href="/central/receive">К получению карт</a>{% endif %}
 {% for entry in incoming %}
-<details class="card operation-panel request-panel">
-<summary class="workspace-row">
+<article class="workspace-row">
     <strong>Отправление № {{ entry.shipment.shipment_number }}</strong>
     <span>Курьер: {{ entry.shipment.courier_name or '—' }}</span>
     <span class="badge badge-neutral">Получено {{ entry.received_count }} из {{ entry.cards|length }}</span>
-</summary>
+    {% if not selected_shipment %}<a class="btn btn-secondary" href="/central/receive/grouped?selected_shipment={{ entry.shipment.id }}">Открыть отправление</a>{% endif %}
+</article>
+{% if selected_shipment %}
 <form method="post" action="/central/receive/grouped/confirm">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
 <input type="hidden" name="shipment_id" value="{{ entry.shipment.id }}">
@@ -24,9 +26,9 @@
 <td>{% if card.received_at %}Получена{% else %}Ожидается{% endif %}</td></tr>
 {% endfor %}
 </tbody></table></div>
-<button class="btn btn-primary" type="submit">Подтвердить получение выбранных карт</button>
+{% if entry.received_count < entry.cards|length %}<button class="btn btn-primary" type="submit">Подтвердить получение выбранных карт</button>{% endif %}
 </form>
-</details>
+{% endif %}
 {% else %}
 <section class="card operation-panel"><p>Нет отправлений, ожидающих получения.</p></section>
 {% endfor %}

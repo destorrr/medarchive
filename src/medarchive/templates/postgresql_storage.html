@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Хранение — МедАрхив{% endblock %}
 {% block content %}
+{% if not detail %}
 <header class="page-header"><div><h1>{{ 'Загрузка архива' if path == '/storage/occupancy' else 'Хранение' }}</h1><p>Фактическое размещение коробок в архиве</p></div></header>
 <section class="card">
 <nav class="workspace-actions" aria-label="Вид реестра">
@@ -42,8 +43,11 @@
 {% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %} Страница {{ page }} {% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
 </section>
 {% endif %}
-{% if detail %}<section class="card"><h2>Коробка {{ detail.box.box_number }}</h2><p>{{ detail.box.section_name or 'Без размещения' }} / {{ detail.box.shelf_name or '—' }}</p>
+{% else %}
+<a class="btn btn-secondary" href="{{ link(page=page) }}">К коробкам</a>
+<section class="card"><h1>Коробка {{ detail.box.box_number }}</h1>
+{% if workspace == 'archive' %}<a class="btn btn-secondary" href="/placement">Размещение и перегруппировка</a>{% endif %}<p>{{ detail.box.section_name or 'Без размещения' }} / {{ detail.box.shelf_name or '—' }}</p>
 <h3>Текущий состав</h3>{% for c in detail.cards %}<p>{{ c.card_number }} · {{ c.full_name }}</p>{% else %}<p>Пустая коробка.</p>{% endfor %}
 <p><a href="/history/box/{{ detail.box.id }}">История операций коробки</a></p><h3>История циклов</h3>{% for c in detail.cycles %}<p>Цикл {{ c.cycle_number }} · {{ c.started_at }} — {{ c.ended_at or 'Открыт' }} · Записей состава: {{ c.member_count }}</p>{% else %}<p>Циклов нет.</p>{% endfor %}
-<a href="{{ link(page=page) }}">Закрыть карточку</a></section>{% endif %}
+</section>{% endif %}
 {% endblock %}

@@ -90,6 +90,7 @@ async def _render_page(
 @router.get("/receive")
 async def receive_page(
     request: Request,
+    selected_shipment: uuid.UUID | None = None,
     message: str | None = None,
     error: str | None = None,
     user: User = Depends(archive_only),
@@ -99,6 +100,11 @@ async def receive_page(
     incoming = []
     incidents = await exception_shipments(session, archive.id) if archive is not None else []
     if archive is not None:
+        shipment_scope = Shipment.status.in_(("in_transit", "partially_received"))
+        if selected_shipment:
+            shipment_scope = (Shipment.id == selected_shipment) & Shipment.status.in_(
+                ("in_transit", "partially_received", "received")
+            )
         rows = (
             await session.execute(
                 select(Shipment, Location, Courier)
@@ -106,7 +112,7 @@ async def receive_page(
                 .join(Courier, Courier.id == Shipment.courier_id)
                 .where(
                     Shipment.to_location_id == archive.id,
-                    Shipment.status == "in_transit",
+                    shipment_scope,
                 )
                 .order_by(Shipment.handed_over_at, Shipment.shipment_number)
             )
@@ -162,11 +168,26 @@ async def receive_page(
                 "source": source.name,
                 "courier": courier.full_name,
                 "handed_over_at": shipment.handed_over_at,
+                "created_at": shipment.created_at,
+                "received_at": shipment.received_at,
                 "box_count": box_count,
                 "card_count": card_count,
                 "boxes": manifest_boxes,
                 "standalone_cards": standalone_cards,
             })
+    if selected_shipment and not incoming:
+        raise HTTPException(404)
+    if selected_shipment:
+        events = (await session.scalars(
+            select(DomainEvent).where(
+                DomainEvent.aggregate_type == "shipment",
+                DomainEvent.aggregate_id == selected_shipment,
+            ).order_by(DomainEvent.occurred_at, DomainEvent.id)
+        )).all()
+        return await _render_page(
+            request, user, session, "postgresql_receive_detail.html",
+            shipment=incoming[0], events=events, error=error, success=message, command_key=uuid.uuid4,
+        )
     return await _render_page(
         request, user, session, "postgresql_receive.html",
         incoming=incoming, incidents=incidents, error=error, success=message, command_key=uuid.uuid4,
@@ -193,7 +214,7 @@ async def resolve_discrepancy(
         await session.refresh(user)
         return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
                                   else "Не удалось обработать расхождение.", user=user, session=session)
-    return RedirectResponse(url="/receive?message=" + quote(message, safe=""), status_code=303)
+    return RedirectResponse(url=f"/receive?selected_shipment={shipment_id}&message=" + quote(message, safe=""), status_code=303)
 
 
 @router.post("/receive/discrepancy")
@@ -221,7 +242,7 @@ async def record_discrepancy(
         await session.refresh(user)
         return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
                                   else "Не удалось сохранить расхождение.", user=user, session=session)
-    return RedirectResponse(url="/receive?message=" + quote("Расхождение зафиксировано.", safe=""), status_code=303)
+    return RedirectResponse(url=f"/receive?selected_shipment={shipment_id}&message=" + quote("Расхождение зафиксировано.", safe=""), status_code=303)
 
 
 @router.post("/receive/box")
@@ -247,7 +268,7 @@ async def receive_box(
         return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
                                   else "Приёмка заблокирована ограничениями целостности.",
                                   user=user, session=session)
-    return RedirectResponse(url=f"/receive?message={quote(message, safe='')}", status_code=303)
+    return RedirectResponse(url=f"/receive?selected_shipment={shipment_id}&message={quote(message, safe='')}", status_code=303)
 
 
 @router.post("/receive/confirm")
@@ -1147,7 +1168,7 @@ async def grouped_central_action(
 
 @router.get("/requests/archive/grouped")
 async def grouped_archive_page(
-    request: Request, error: str | None = None, message: str | None = None,
+    request: Request, selected_request: uuid.UUID | None = None, error: str | None = None, message: str | None = None,
     user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
@@ -1160,8 +1181,11 @@ async def grouped_archive_page(
         LEFT JOIN shipments s ON s.request_id=r.id
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
         WHERE r.status IN ('submitted','processing','completed','cancelled')
+          AND (CAST(:selected_id AS uuid) IS NULL OR r.id=:selected_id)
         ORDER BY r.created_at DESC,r.id
-    """))).mappings().all()
+    """), {"selected_id": selected_request})).mappings().all()
+    if selected_request and not parents:
+        raise HTTPException(404)
     entries = []
     for parent in parents:
         items = (await session.execute(text("""
@@ -1190,7 +1214,7 @@ async def grouped_archive_page(
     """))).mappings().all()
     return await _render_page(request, user, session, "postgresql_grouped_archive.html",
         command_key=uuid.uuid4, entries=entries, couriers=couriers, boxes=boxes, actor_id=user.id,
-        error=error, success=message)
+        error=error, success=message, selected_request=selected_request)
 
 
 @router.post("/requests/archive/grouped/{action}")
@@ -1237,9 +1261,9 @@ async def grouped_archive_action(
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
-        return RedirectResponse("/requests/archive/grouped?error=" + quote(
+        return RedirectResponse(f"/requests/archive/grouped?selected_request={request_id}&error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
-    return RedirectResponse("/requests/archive/grouped?message=" + quote("Изменения сохранены.", safe=""), status_code=303)
+    return RedirectResponse(f"/requests/archive/grouped?selected_request={request_id}&message=" + quote("Изменения сохранены.", safe=""), status_code=303)
 
 
 writeoff_roles = require_pg_role("central_office", "archive")
