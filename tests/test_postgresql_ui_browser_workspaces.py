@@ -664,6 +664,19 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert archive_page.locator("#repack-dialog").is_visible()
             archive_page.locator("#repack-dialog").get_by_role("button", name="Отмена").click()
             archive_page.screenshot(path=artifact_dir / "archive-storage-application.png", full_page=True)
+            archive_page.locator(".sidebar nav").get_by_role("link", name="Загрузка архива").click()
+            archive_page.get_by_role("link", name="Таблица", exact=True).click()
+            search = archive_page.get_by_placeholder("Коробка, карта или ФИО")
+            search.fill(number)
+            archive_page.locator("#archive-report-results").get_by_role("link", name="Открыть", exact=True).wait_for()
+            archive_page.wait_for_url("**/storage/occupancy?*number=" + number + "*")
+            assert archive_page.locator("#archive-report-results tbody tr").count() == 1
+            search.fill("no-match-" + suffix)
+            archive_page.locator("#archive-report-results").get_by_text("По заданным фильтрам коробок нет").wait_for()
+            assert search.evaluate("(el) => document.activeElement === el")
+            search.fill(number)
+            archive_page.locator("#archive-report-results").get_by_role("link", name="Открыть", exact=True).wait_for()
+            archive_page.screenshot(path=artifact_dir / "archive-occupancy-application.png", full_page=True)
 
         with postgres_chromium.new_context() as central:
             central_page = central.new_page()

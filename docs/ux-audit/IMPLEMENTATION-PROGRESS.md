@@ -780,3 +780,5 @@ Archive V14: CI #2018/#2019 failed on two obsolete automatic-completion assertio
 Archive V14: Foundation #2020/#2021 failed on the remaining runtime protected grouped processing test; Dedicated #381 passed. Updated test to verify explicit completion, permission rejection and idempotent replay. Implemented outgoing archive register tabs, seven-day dates for history/all and navigation to parent request. New CI pending.
 
 Archive V14: Foundation #2022/#2023 failed because ORM Shipment lacks target-only request_id; Dedicated #382 passed. Replaced ORM access with target-schema checked SQL projection and preserved old-schema register. Implemented occupancy four metrics, expandable active section/shelf hierarchy and table with card-number/name search. CI pending.
+
+Archive V14: Foundation #2024/#2025 and Dedicated #383 passed at 61a4cc9. Occupancy search now updates results automatically after 250 ms, retains focus and discards stale responses. Added browser regression for card number and empty results. Final CI and actual visual owner acceptance pending.

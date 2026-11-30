@@ -24,9 +24,11 @@
 <label>Секция <select name="section" onchange="this.form.elements.shelf.value='';this.form.submit()"><option value="">Все секции</option>{% for name in report_sections %}<option value="{{ name }}" {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 <label>Полка <select name="shelf" onchange="this.form.submit()"><option value="">Все полки</option>{% for sh in shelves if not filters.section or sh.section_name==filters.section %}<option value="{{ sh.shelf_name }}" {% if filters.shelf==sh.shelf_name %}selected{% endif %}>{{ sh.section_name }} / {{ sh.shelf_name }}</option>{% endfor %}</select></label>
 <label>Размещение <select name="placement" onchange="this.form.submit()">{% for key,label in [('all','Все'),('placed','На полках'),('unplaced','Без размещения')] %}<option value="{{ key }}" {% if filters.placement==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-<label>Поиск <input name="number" placeholder="Коробка, карта или ФИО" value="{{ filters.number }}"></label><button class="btn btn-secondary">Найти</button></form>
+<label>Поиск <input id="archive-report-search" name="number" placeholder="Коробка, карта или ФИО" value="{{ filters.number }}" autocomplete="off"></label><noscript><button class="btn btn-secondary">Найти</button></noscript></form>
+<div id="archive-report-results" aria-live="polite">
 <p class="muted">Найдено коробок: {{ total }}</p><div class="table-wrap"><table class="data"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Действие</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or 'Не размещена' }}</td><td>{{ r.box_number }}</td><td>{{ r.card_count }}</td><td><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="5">По заданным фильтрам коробок нет</td></tr>{% endfor %}</tbody></table></div>
 {% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %}{% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
+</div>
 {% endif %}
 </div>
 {% elif not detail %}
@@ -104,4 +106,48 @@
 <h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Активен' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><ul class="object-timeline">{% for m in detail.membership if m.cycle_id == c.id %}<li>{{ m.added_at }} · {{ m.card_number }} — включена в цикл · {{ m.added_by or "—" }}</li>{% if m.removed_at %}<li>{{ m.removed_at }} · {{ m.card_number }} — извлечена из цикла · {{ m.removed_by or "—" }}</li>{% endif %}{% else %}<li>Записей состава нет.</li>{% endfor %}</ul></details>{% else %}<p>Циклов хранения нет.</p>{% endfor %}
 <h3>История</h3><ul class="object-timeline">{% for event in detail.history %}<li>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.action }} · {{ event.actor }}</li>{% else %}<li>История пока пуста.</li>{% endfor %}</ul>
 </div>{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if archive_occupancy and view == 'table' and not detail %}
+<script>
+(() => {
+    const input = document.getElementById('archive-report-search');
+    const results = document.getElementById('archive-report-results');
+    if (!input || !results) return;
+    let timer, controller, sequence = 0;
+    async function update() {
+        const current = ++sequence;
+        if (controller) controller.abort();
+        controller = new AbortController();
+        const url = new URL(input.form.action, window.location.href);
+        url.search = new URLSearchParams(new FormData(input.form)).toString();
+        try {
+            const response = await fetch(url, {signal: controller.signal, credentials: 'same-origin'});
+            if (!response.ok) throw new Error('Search failed');
+            const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const next = doc.getElementById('archive-report-results');
+            if (current !== sequence || !next) return;
+            results.replaceChildren(...next.childNodes);
+            window.history.replaceState(null, '', url);
+        } catch (error) {
+            if (error.name !== 'AbortError' && current === sequence) {
+                results.textContent = 'Не удалось обновить результаты. Повторите поиск.';
+            }
+        }
+    }
+    input.addEventListener('input', () => {
+        ++sequence;
+        if (controller) controller.abort();
+        clearTimeout(timer);
+        timer = setTimeout(update, 250);
+    });
+    input.form.addEventListener('submit', event => {
+        event.preventDefault();
+        clearTimeout(timer);
+        update();
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

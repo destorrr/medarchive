@@ -123,11 +123,11 @@ async def storage_rows(session, *, section="", shelf="", number="", placement="a
           AND (:section='' OR sh.section_name=:section)
           AND (:shelf='' OR sh.shelf_name=:shelf)
           AND (:number='' OR strpos(lower(b.box_number),lower(:number))>0
-            OR (:search_cards AND EXISTS (
+            OR (:search_cards AND (strpos(lower(coalesce(sh.section_name,'') || ' / ' || coalesce(sh.shelf_name,'')),lower(:number))>0 OR EXISTS (
                 SELECT 1 FROM box_cycles bc JOIN box_card_memberships cm ON cm.box_cycle_id=bc.id AND cm.removed_at IS NULL
                 JOIN cards c ON c.id=cm.card_id WHERE bc.box_id=b.id AND bc.ended_at IS NULL
                 AND (strpos(lower(c.card_number),lower(:number))>0 OR strpos(lower(c.full_name),lower(:number))>0)
-            )))
+            ))))
           AND (:placement='all' OR (:placement='placed' AND p.id IS NOT NULL)
                                 OR (:placement='unplaced' AND p.id IS NULL))
         ORDER BY CASE WHEN :sort='count' THEN COALESCE(m.card_count,0) END DESC,
