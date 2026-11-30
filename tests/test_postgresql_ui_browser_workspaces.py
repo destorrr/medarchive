@@ -656,8 +656,13 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             archive_page.locator('form[action="/receive/box"] button').click()
             archive_page.locator(".flash-success").wait_for()
             archive_page.get_by_role("article").get_by_role("link", name="К размещению").click()
-            archive_page.get_by_role("link", name="Размещение и перегруппировка").last.click()
-            assert archive_page.get_by_role("heading", name="Операции с коробкой", exact=False).is_visible()
+            assert archive_page.get_by_role("heading", name="Коробка", exact=False).is_visible()
+            archive_page.get_by_role("button", name="Разместить", exact=True).click()
+            assert archive_page.locator("#place-dialog").is_visible()
+            archive_page.locator("#place-dialog").get_by_role("button", name="Отмена").click()
+            archive_page.get_by_role("button", name="Переложить карты").click()
+            assert archive_page.locator("#repack-dialog").is_visible()
+            archive_page.locator("#repack-dialog").get_by_role("button", name="Отмена").click()
             archive_page.screenshot(path=artifact_dir / "archive-storage-application.png", full_page=True)
 
         with postgres_chromium.new_context() as central:

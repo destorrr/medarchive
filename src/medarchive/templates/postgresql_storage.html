@@ -70,8 +70,16 @@
 <div class="table-wrap"><table class="data"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
 {% for c in detail.cards %}<tr><td>{{ c.card_number }}</td><td>{{ c.full_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
 </tbody></table></div></details>
-{% if workspace == 'archive' %}<div class="archive-v14-sub"><h3>Перегруппировка карт</h3><p class="muted">Выберите конкретные карты и коробку назначения. Для новой коробки размещение выполняется отдельно.</p><a class="btn btn-secondary" href="/placement?selected_box={{ detail.box.id }}">Переложить карты</a></div>{% endif %}
-<h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Активен' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><p>Записей состава: {{ c.member_count }}</p></details>{% else %}<p>Циклов хранения нет.</p>{% endfor %}
+{% if workspace == 'archive' %}<div class="archive-v14-sub"><h3>Перегруппировка карт</h3><p class="muted">Выберите конкретные карты и коробку назначения. Для новой коробки размещение выполняется отдельно.</p><button type="button" class="btn btn-secondary" {% if not detail.cards or not (detail.cards|rejectattr('reserved')|list) %}disabled{% endif %} onclick="document.getElementById('repack-dialog').showModal()">Переложить карты</button>
+<dialog id="repack-dialog"><h2>Перегруппировка из {{ detail.box.box_number }}</h2>
+<form method="post" action="/placement/repack" onsubmit="if (!this.querySelector('input[name=card_ids]:checked')) { alert('Выберите хотя бы одну карту'); return false; }">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="source_box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
+<p>Выберите карты для перемещения:</p>
+{% for c in detail.cards if not c.reserved %}<label class="archive-v14-item"><input type="checkbox" name="card_ids" value="{{ c.id }}"><span><strong>{{ c.card_number }}</strong> · {{ c.full_name }} · {{ c.date_of_birth or 'Не указана' }}</span></label>{% endfor %}
+<label>Коробка назначения <select name="target_box_id">{% for r in repack_targets if r.id != detail.box.id %}<option value="{{ r.id }}">{{ r.box_number }} — {{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'без размещения' }}</option>{% endfor %}<option value="">Новая коробка</option></select></label>
+<p class="muted">Полки не изменятся. Карты, связанные с незавершёнными заявками, выбирать нельзя.</p>
+<div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog></div>{% endif %}
+<h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Активен' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><ul class="object-timeline">{% for m in detail.membership if m.cycle_id == c.id %}<li>{{ m.added_at }} · {{ m.card_number }} — включена в цикл · {{ m.added_by or "—" }}</li>{% if m.removed_at %}<li>{{ m.removed_at }} · {{ m.card_number }} — извлечена из цикла · {{ m.removed_by or "—" }}</li>{% endif %}{% else %}<li>Записей состава нет.</li>{% endfor %}</ul></details>{% else %}<p>Циклов хранения нет.</p>{% endfor %}
 <h3>История</h3><a href="/history/box/{{ detail.box.id }}">История операций коробки</a>
 </div>{% endif %}
 {% endblock %}

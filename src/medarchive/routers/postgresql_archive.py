@@ -485,6 +485,7 @@ async def repack_archive_cards(
     request: Request,
     source_box_id: uuid.UUID = Form(...),
     target_box_id: uuid.UUID | None = Form(None),
+    return_storage: bool = Form(False),
     card_ids: list[uuid.UUID] = Form(default=[]),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
@@ -501,6 +502,8 @@ async def repack_archive_cards(
         await session.refresh(user)
         return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
                                     else "Перегруппировка заблокирована.", user=user, session=session)
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={source_box_id}", status_code=303)
     return RedirectResponse("/placement?message=" + quote("Карты перемещены.", safe=""), status_code=303)
 
 

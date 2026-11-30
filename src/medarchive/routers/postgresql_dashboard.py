@@ -921,7 +921,7 @@ async def storage_page(
     def link(**updates):
         return request.url.path + "?" + urlencode({**filters,"view":view,**updates})
     ctx = _dashboard_context(request,user,None)
-    ctx.update(command_key=uuid.uuid4, view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
+    ctx.update(command_key=uuid.uuid4, repack_targets=await storage_rows(session) if detail and user.role == 'archive' else [], view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
                rows=rows[(page-1)*50:page*50], total=len(rows),
                total_cards=sum(r["card_count"] for r in rows),
                placed=sum(r["placement_id"] is not None for r in rows),

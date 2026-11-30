@@ -1064,3 +1064,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .archive-v14-item { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; padding:12px 0; border-bottom:1px solid #e5edf0; }
 .archive-v14-item p { margin:4px 0; }
 .archive-v14-sub { padding:15px; margin-top:13px; border:1px solid #dfe9ed; border-radius:10px; background:#f7fafc; }
+
+.archive-v14 dialog { width:min(95vw,510px); max-height:85vh; overflow:auto; border:1px solid #ccdce3; border-radius:13px; padding:22px; box-shadow:0 12px 55px #19384c48; }
+.archive-v14 dialog::backdrop { background:#18344280; }
+.archive-v14 dialog label { display:block; margin:11px 0; }
+.archive-v14 dialog label.archive-v14-item { display:flex; justify-content:flex-start; }

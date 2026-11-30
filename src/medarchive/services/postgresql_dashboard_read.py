@@ -145,18 +145,28 @@ async def storage_detail(session, box_id):
     if box is None:
         return None
     cards = (await session.execute(text("""
-        SELECT c.id,c.card_number,c.full_name,c.date_of_birth FROM box_cycles bc
+        SELECT c.id,c.card_number,c.full_name,c.date_of_birth,
+               EXISTS (SELECT 1 FROM archive_request_items i WHERE i.card_id=c.id AND i.reservation_active) AS reserved
+        FROM box_cycles bc
         JOIN box_card_memberships m ON m.box_cycle_id=bc.id AND m.removed_at IS NULL
         JOIN cards c ON c.id=m.card_id
         WHERE bc.box_id=:id AND bc.ended_at IS NULL
         ORDER BY c.full_name,c.card_number
     """), {"id":box_id})).mappings().all()
     cycles = (await session.execute(text("""
-        SELECT bc.cycle_number,bc.started_at,bc.ended_at,
+        SELECT bc.id,bc.cycle_number,bc.started_at,bc.ended_at,
                (SELECT count(*) FROM box_card_memberships m WHERE m.box_cycle_id=bc.id) AS member_count
         FROM box_cycles bc WHERE bc.box_id=:id ORDER BY bc.cycle_number DESC
     """), {"id":box_id})).mappings().all()
-    return {"box":dict(box),"cards":cards,"cycles":cycles}
+    membership = (await session.execute(text("""
+        SELECT bc.id AS cycle_id,c.card_number,m.added_at,m.removed_at,
+               a.full_name AS added_by,r.full_name AS removed_by
+        FROM box_cycles bc JOIN box_card_memberships m ON m.box_cycle_id=bc.id
+        JOIN cards c ON c.id=m.card_id
+        LEFT JOIN users a ON a.id=m.added_by LEFT JOIN users r ON r.id=m.removed_by
+        WHERE bc.box_id=:id ORDER BY m.added_at,m.id
+    """), {"id":box_id})).mappings().all()
+    return {"box":dict(box),"cards":cards,"cycles":cycles,"membership":membership}
 
 
 # Management drilldowns expose only operational identifiers, no patient data.
