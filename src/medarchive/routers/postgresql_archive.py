@@ -1300,6 +1300,8 @@ async def grouped_archive_action(
             await workflow.remove_item(**args, item_id=item_id, target_box_id=box_id, comment=comment, command_id=command_id)
         elif action == "restore" and item_id and box_id:
             await workflow.restore_item(**args, item_id=item_id, source_box_id=box_id, command_id=command_id)
+        elif action == "complete-empty":
+            await workflow.complete_empty(**args, command_id=command_id)
         elif action == "draft" and courier_id:
             await workflow.create_fulfillment_draft(**args, courier_id=courier_id, command_id=command_id)
         elif action == "courier" and shipment_id and courier_id:

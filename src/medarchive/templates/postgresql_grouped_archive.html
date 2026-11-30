@@ -54,9 +54,13 @@
 {% endfor %}
 </div>
 {% if parent.status == 'processing' and not parent.shipment_id %}
+{% if entry['items']|selectattr('status','equalto','extracted')|list|length %}
 <button type="button" class="btn btn-primary" onclick="document.getElementById('draft-dialog').showModal()">Подготовить единое отправление ({{ entry['items']|selectattr('status','equalto','extracted')|list|length }})</button>
 <dialog id="draft-dialog"><h2>Подготовить отправление в ЦО</h2><p>В отправление войдут все готовые карты. После создания черновика изменить результаты обработки нельзя.</p><form method="post" action="/requests/archive/grouped/draft">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}{{ courier_select() }}<button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Сформировать полное отправление</button></form></dialog>
+{% elif entry['items'] and not (entry['items']|rejectattr('status','in',['not_found','removed_by_archive'])|list) %}
+<form method="post" action="/requests/archive/grouped/complete-empty" onsubmit="return confirm('Ни одна карта не готова к передаче. Завершить заявку без отправления?');"><input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Завершить без отправления</button></form>
+{% endif %}
 {% endif %}
 {% if parent.shipment_id %}
 <p>Отправление № {{ parent.shipment_number }} · {{ states.get(parent.shipment_status,parent.shipment_status) }} · {{ parent.courier_name or '—' }}</p>
