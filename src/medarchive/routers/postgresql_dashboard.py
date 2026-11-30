@@ -893,6 +893,9 @@ async def storage_page(
         from medarchive.services.postgresql_dashboard_read import analytics_allowed
         if not await analytics_allowed(session, user):
             raise HTTPException(403)
+    archive_worklist = request.url.path == "/storage" and user.role == "archive" and not box_id and "view" not in request.query_params
+    if archive_worklist and "placement" not in request.query_params:
+        placement = "unplaced"
     if view not in ("map", "table"):
         raise HTTPException(422)
     try:
@@ -918,7 +921,7 @@ async def storage_page(
     def link(**updates):
         return request.url.path + "?" + urlencode({**filters,"view":view,**updates})
     ctx = _dashboard_context(request,user,None)
-    ctx.update(view=view, filters=filters, shelves=shelves, groups=groups,
+    ctx.update(view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
                rows=rows[(page-1)*50:page*50], total=len(rows),
                total_cards=sum(r["card_count"] for r in rows),
                placed=sum(r["placement_id"] is not None for r in rows),

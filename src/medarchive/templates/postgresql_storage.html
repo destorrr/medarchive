@@ -1,7 +1,13 @@
 {% extends "base.html" %}
 {% block title %}Хранение — МедАрхив{% endblock %}
 {% block content %}
-{% if not detail %}
+{% if archive_worklist %}
+<div class="archive-v14">
+<h1>Хранение</h1><p class="muted">На полках хранятся коробки, не отдельные карты.</p>
+<nav class="archive-v14-tabs" aria-label="Хранение коробок">{% for key,label in [('unplaced','Без размещения'),('placed','На полках'),('all','Все коробки')] %}<a class="btn btn-{{ 'primary' if filters.placement == key else 'secondary' }}" href="/storage?placement={{ key }}">{{ label }}</a>{% endfor %}</nav>
+{% for r in worklist_rows %}<article class="archive-v14-item"><div><strong>{{ r.box_number }}</strong><p class="muted">{{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'Нет размещения' }} · Карт: {{ r.card_count }}</p></div><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">{{ 'Открыть' if r.placement_id else 'Разместить' }}</a></article>{% else %}<p class="muted">Коробок в этом разделе нет.</p>{% endfor %}
+</div>
+{% elif not detail %}
 <header class="page-header"><div><h1>{{ 'Загрузка архива' if path == '/storage/occupancy' else 'Хранение' }}</h1><p>Фактическое размещение коробок в архиве</p></div></header>
 <section class="card">
 <nav class="workspace-actions" aria-label="Вид реестра">
