@@ -1252,6 +1252,10 @@ async def grouped_archive_page(
             history = (await session.execute(text("""
                 SELECT e.occurred_at,u.full_name AS actor,
                     CASE e.event_type
+                        WHEN 'archive_request.created' THEN 'Заявка создана'
+                        WHEN 'archive_request.item_added' THEN 'Карта добавлена в заявку'
+                        WHEN 'archive_request.submitted' THEN 'Заявка направлена в архив'
+                        WHEN 'archive_request.item_received' THEN 'Карта получена в ЦО'
                         WHEN 'archive_request.processing_started' THEN 'Начата обработка'
                         WHEN 'archive_request.item_extracted' THEN 'Карта извлечена'
                         WHEN 'archive_request.item_marked_not_found' THEN 'Карта не найдена'

@@ -14,11 +14,31 @@
 <nav class="archive-v14-tabs" aria-label="Вид загрузки">{% for key,label in [('map','Схема архива'),('table','Таблица')] %}<a class="btn btn-{{ 'primary' if view == key else 'secondary' }}" href="{{ link(view=key) }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
 {% if view == 'map' %}
 <p class="muted">Нажмите «Открыть» у секции, затем «Показать коробки» у полки.</p>
+<div class="report-grid">
 {% for section_name,section_shelves in report_sections.items() %}
-<details class="archive-v14-sub report-section"><summary><strong>{{ section_name }}</strong> · {{ section_shelves|length }} полок · {{ section_shelves.values()|map('length')|sum }} коробок · {% set ns = namespace(cards=0) %}{% for boxes in section_shelves.values() %}{% set ns.cards = ns.cards + (boxes|sum(attribute='card_count')) %}{% endfor %}{{ ns.cards }} карт <span class="report-toggle"><span class="report-closed">Открыть</span><span class="report-open">Свернуть</span></span></summary>
-{% for shelf_name,boxes in section_shelves.items() %}<details class="archive-v14-sub report-shelf"><summary><strong>{{ shelf_name }}</strong> · {{ boxes|length }} коробок · {{ boxes|sum(attribute='card_count') }} карт <span class="report-toggle"><span class="report-closed">Показать коробки</span><span class="report-open">Свернуть</span></span></summary>
-<div class="report-boxes">{% for b in boxes %}<article class="archive-v14-item"><div><strong>{{ b.box_number }}</strong><p class="muted">{{ b.card_count }} карт</p></div><a class="btn btn-secondary" href="/storage?box_id={{ b.id }}">Открыть коробку</a></article>{% else %}<p class="muted">Коробок на полке нет.</p>{% endfor %}</div></details>{% endfor %}
-</details>{% else %}<p class="muted">Секции не настроены.</p>{% endfor %}
+<section class="report-section">
+{% set ns = namespace(cards=0) %}{% for boxes in section_shelves.values() %}{% set ns.cards = ns.cards + (boxes|sum(attribute='card_count')) %}{% endfor %}
+<div class="archive-v14-item"><div><strong>{{ section_name }}</strong><p class="muted">{{ section_shelves|length }} полок · {{ section_shelves.values()|map('length')|sum }} коробок · {{ ns.cards }} карт</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="archiveReportToggle(this,'section')">Открыть</button></div>
+<div class="report-section-body" hidden>
+{% for shelf_name,boxes in section_shelves.items() %}<div class="report-shelf"><div class="archive-v14-item"><div><strong>{{ shelf_name }}</strong><p class="muted">{{ boxes|length }} коробок · {{ boxes|sum(attribute='card_count') }} карт</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="archiveReportToggle(this,'shelf')">Показать коробки</button></div>
+<div class="report-boxes" hidden>{% for b in boxes %}<div class="report-box"><strong>{{ b.box_number }}</strong><p class="muted">{{ b.card_count }} карт</p><a class="btn btn-secondary" href="/storage?box_id={{ b.id }}">Открыть коробку</a></div>{% else %}<p class="muted">Коробок на полке нет.</p>{% endfor %}</div></div>{% endfor %}
+</div></section>{% else %}<p class="muted">Секции не настроены.</p>{% endfor %}
+</div>
+<script>
+function archiveReportToggle(button,kind) {
+    const container=button.parentElement.parentElement;
+    const target=button.parentElement.nextElementSibling;
+    const opening=target.hidden;
+    const group=kind==='section'?container.parentElement:container.parentElement;
+    for(const sibling of group.children) {
+        if(sibling===container) continue;
+        const b=sibling.querySelector(':scope > .archive-v14-item > button');
+        if(b) { b.setAttribute('aria-expanded','false'); b.textContent=kind==='section'?'Открыть':'Показать коробки'; b.parentElement.nextElementSibling.hidden=true; }
+    }
+    target.hidden=!opening; button.setAttribute('aria-expanded',String(opening)); button.textContent=opening?'Свернуть':kind==='section'?'Открыть':'Показать коробки';
+    if(kind==='section') for(const b of container.querySelectorAll('.report-shelf > .archive-v14-item > button')) { b.setAttribute('aria-expanded','false'); b.textContent='Показать коробки'; b.parentElement.nextElementSibling.hidden=true; }
+}
+</script>
 {% else %}
 <form method="get" action="/storage/occupancy" class="archive-v14-row report-filters"><input type="hidden" name="view" value="table">
 <label>Секция <select name="section" onchange="this.form.elements.shelf.value='';this.form.submit()"><option value="">Все секции</option>{% for name in report_sections %}<option value="{{ name }}" {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
@@ -26,7 +46,7 @@
 <label>Размещение <select name="placement" onchange="this.form.submit()">{% for key,label in [('all','Все'),('placed','На полках'),('unplaced','Без размещения')] %}<option value="{{ key }}" {% if filters.placement==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <label>Поиск <input id="archive-report-search" name="number" placeholder="Коробка, карта или ФИО" value="{{ filters.number }}" autocomplete="off"></label><noscript><button class="btn btn-secondary">Найти</button></noscript></form>
 <div id="archive-report-results" aria-live="polite">
-<p class="muted">Найдено коробок: {{ total }}</p><div class="table-wrap"><table class="data"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Действие</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or 'Не размещена' }}</td><td>{{ r.box_number }}</td><td>{{ r.card_count }}</td><td><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="5">По заданным фильтрам коробок нет</td></tr>{% endfor %}</tbody></table></div>
+<p class="muted">Найдено коробок: {{ total }}</p><div class="table-wrap"><table class="report-table"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Действие</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or 'Не размещена' }}</td><td>{{ r.box_number }}</td><td>{{ r.card_count }}</td><td><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="5">По заданным фильтрам коробок нет</td></tr>{% endfor %}</tbody></table></div>
 {% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %}{% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
 </div>
 {% endif %}
@@ -75,7 +95,7 @@
 {% endif %}
 {% else %}
 <div class="archive-v14">
-<a class="btn btn-secondary" href="/storage">← К хранению</a>
+<div class="archive-v14-back"><a class="btn btn-secondary" href="/storage">← К хранению</a></div>
 <h1 style="margin-top:16px">Коробка {{ detail.box.box_number }}</h1>
 <p>Карт: {{ detail.cards|length }} · {% if detail.box.shelf_name %}Размещение: {{ detail.box.section_name }} / {{ detail.box.shelf_name }}{% else %}Без размещения{% endif %}</p>
 {% if workspace == 'archive' %}

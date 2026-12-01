@@ -786,3 +786,5 @@ Archive V14: Foundation #2024/#2025 and Dedicated #383 passed at 61a4cc9. Occupa
 Archive V14: Foundation #2026/#2027 and Dedicated #384 passed at cb6e25f. Final source comparison removed duplicate legacy subnavigation from primary storage/grouped request screens and completed section card totals and expanded/collapsed labels. Visual acceptance by owner remains pending; no claim of pixel-level verification.
 
 Archive V14: Foundation #2028/#2029 failed only on obsolete nested navigation assertion; Dedicated #385 passed. Browser navigation now checks actual V14 storage tabs, absence of the removed legacy link and captures all six primary archive views. New CI pending; owner visual acceptance remains pending.
+
+Owner rejected archive V14 visual acceptance based on screenshots despite green CI. Reopened approved prototype and replaced archive layout styling with separately loaded versioned scoped stylesheet, rebuilt occupancy section/shelf cards, two-line timeline, print-only template and extra-box dialog; added computed-style and print tests. Full visual parity remains subject to actual browser verification. Prototype unchanged.

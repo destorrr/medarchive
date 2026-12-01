@@ -1,35 +1,18 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="archive-v14">
-<a class="btn btn-secondary" href="/receive">← К входящим</a>
+<div class="archive-v14-back"><a class="btn btn-secondary" href="/receive">← К входящим</a></div>
 <h1>Отправление № {{ shipment.number }}</h1>
 
 <p class="muted">{{ shipment.source }} → Архив · Создано: {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · Получено {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }} коробок</p>
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 
-<details class="manifest-details">
-    <summary>Открыть состав отправления</summary>
-    <div class="manifest-content">
-        {% for box in shipment.boxes %}
-        <div class="manifest-group">
-            <strong>Коробка {{ box.box_number }}</strong>
-            <ul>{% for card in box.cards %}<li><span>{{ card.card_number }}</span> · {{ card.full_name }}</li>{% endfor %}</ul>
-        </div>
-        {% endfor %}
-        {% if shipment.standalone_cards %}
-        <div class="manifest-group">
-            <strong>Отдельные карты</strong>
-            <ul>{% for card in shipment.standalone_cards %}<li><span>{{ card.card_number }}</span> · {{ card.full_name }}</li>{% endfor %}</ul>
-        </div>
-        {% endif %}
-    </div>
-</details>
 <h2>Коробки в отправлении</h2>
 <div class="workspace-registry">
     {% for box in shipment.boxes %}
-    <article class="archive-v14-item workspace-row">
         {% set missing = shipment.discrepancies|selectattr("kind","equalto","missing_box")|rejectattr("resolved")|selectattr("box_number","equalto",box.box_number)|list %}
-        <div><strong>{{ box.box_number }}</strong>
+    <article class="archive-v14-item{% if missing %} archive-v14-missing{% endif %}">
+        <div><strong>{{ box.box_number }}</strong>{% if missing %}<p class="muted small">Коробка отмечена как не поступившая. При фактическом поступлении отметку можно снять.</p>{% endif %}
             <span class="badge badge-{{ 'success' if box.received else 'warning' }}">{{ 'Принята' if box.received else 'Не поступила' if missing else 'Ожидается' }}</span>
         </div>
         <div class="workspace-actions">
@@ -71,15 +54,15 @@
     {% endif %}
     {% else %}<p class="muted">Расхождений пока нет.</p>{% endfor %}
     {% if not shipment.received_at %}
-    <details class="archive-v14-sub"><summary>Добавить лишнюю коробку</summary>
+    <button type="button" class="btn btn-secondary" onclick="document.getElementById('extra-box-dialog').showModal()">Добавить лишнюю коробку</button><dialog id="extra-box-dialog"><h2>Добавить лишнюю коробку</h2><p>Укажите номер коробки, которая поступила, но отсутствует в списке отправления.</p>
     <form method="post" action="/receive/discrepancy">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
         <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
         <input type="hidden" name="kind" value="extra_box">
-        <label for="extra-{{ shipment.id }}">Номер лишней коробки (если известен)</label>
-        <input id="extra-{{ shipment.id }}" name="box_number">
-        <button class="btn btn-secondary" type="submit">Зафиксировать лишнюю коробку</button>
-    </form></details>
+        <label for="extra-{{ shipment.id }}">Номер лишней коробки</label>
+        <input id="extra-{{ shipment.id }}" name="box_number" required>
+        <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary" type="submit">Подтвердить</button></div>
+    </form></dialog>
     {% endif %}
 </section>
 {% if shipment.standalone_cards and not shipment.received_at %}
@@ -92,16 +75,16 @@
 {% endif %}
 
 <h2>Хронология</h2>
-<ul class="object-timeline">
-    <li>Создано · {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }}</li>
-    {% if shipment.handed_over_at %}<li>Передано курьеру · {{ shipment.handed_over_at.strftime('%d.%m.%Y %H:%M') }}</li>{% endif %}
+<div class="archive-v14-timeline">
+    <div class="archive-v14-event"><small>{{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }}</small><div>Создано отправление</div></div>
+    {% if shipment.handed_over_at %}<div class="archive-v14-event"><small>{{ shipment.handed_over_at.strftime('%d.%m.%Y %H:%M') }}</small><div>Передано курьеру</div></div>{% endif %}
     {% for event in events if event.event_type not in ('shipment.created','shipment.handed_over') %}
-    <li>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ {
+    <div class="archive-v14-event"><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</small><div>{{ {
         'shipment.received':'Отправление принято', 'shipment.box_received':'Коробка принята',
         'shipment.discrepancy_recorded':'Расхождение зафиксировано',
         'shipment.discrepancy_resolved':'Расхождение обработано'
-    }.get(event.event_type, event.event_type) }}</li>
+    }.get(event.event_type, event.event_type) }}</div></div>
     {% endfor %}
-</ul>
+</div>
 </div>
 {% endblock %}

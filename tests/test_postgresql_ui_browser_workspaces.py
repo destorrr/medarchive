@@ -697,6 +697,14 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 _login(archive_page, base_url, f"browser-archive-{suffix}")
                 archive_page.locator(".sidebar nav").get_by_role("link", name="Заявки ЦО").click()
                 archive_page.locator(f'a[href$="selected_request={request_id}"]').click()
+                assert archive_page.locator("#archive-request-print").count() == 0
+                archive_page.evaluate("window.print = () => {}")
+                archive_page.get_by_role("button", name="Распечатать реестр карт").click()
+                assert not archive_page.locator("#archive-request-print").is_visible()
+                archive_page.emulate_media(media="print")
+                assert archive_page.locator("#archive-request-print").is_visible()
+                archive_page.emulate_media(media="screen")
+                archive_page.evaluate("window.dispatchEvent(new Event('afterprint'))")
                 archive_page.once("dialog", lambda dialog: dialog.accept())
                 archive_page.get_by_role("button", name="Начать обработку всей заявки").click()
                 archive_page.get_by_role("button", name="Подготовить единое отправление", exact=False).click()
@@ -809,6 +817,22 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 assert page.locator("main h1").is_visible()
                 assert nav.get_by_role("link").all_inner_texts() == expected
                 if role == "archive":
+                    if label != "Главная":
+                        assert page.locator(".archive-v14").evaluate("(el) => getComputedStyle(el).fontSize") == "16px"
+                        tabs = page.locator(".archive-v14-tabs")
+                        if tabs.count():
+                            assert tabs.evaluate("(el) => getComputedStyle(el).display") == "flex"
+                            assert tabs.evaluate("(el) => parseFloat(getComputedStyle(el).gap)") == 8
+                    if label == "Загрузка архива":
+                        sections = page.locator(".report-section")
+                        if sections.count():
+                            button = sections.first.get_by_role("button", name="Открыть", exact=True)
+                            button.click()
+                            assert sections.first.get_by_role("button", name="Свернуть", exact=True).is_visible()
+                            assert sections.first.locator(".report-section-body").is_visible()
+                            button = sections.first.get_by_role("button", name="Свернуть", exact=True)
+                            button.click()
+                            assert not sections.first.locator(".report-section-body").is_visible()
                     assert page.get_by_role("link", name="Размещение и перегруппировка", exact=True).count() == 0
                     if label == "Хранение":
                         tabs = page.get_by_role("navigation", name="Хранение коробок")

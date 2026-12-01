@@ -10,7 +10,7 @@
 {% macro courier_select() %}<select name="courier_id" aria-label="Курьер" required><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}">{{ courier.full_name }}</option>{% endfor %}</select>{% endmacro %}
 {% set mode = request.query_params.get('register','active') %}
 {% if selected_request %}
-<a class="btn btn-secondary" href="/requests/archive/grouped">← К заявкам</a>
+<div class="archive-v14-back"><a class="btn btn-secondary" href="/requests/archive/grouped">← К заявкам</a></div>
 {% else %}
 <nav class="archive-v14-tabs" aria-label="Реестры заявок">
 {% for key,label in [('active','В работе'),('new','Новые'),('completed','Завершённые и отменённые'),('all','Все')] %}
@@ -21,12 +21,12 @@
 {% for entry in entries if selected_request or mode == 'all' or (mode == 'new' and entry.parent.status == 'submitted') or (mode == 'completed' and entry.parent.status in ['completed','cancelled']) or (mode == 'active' and entry.parent.status in ['submitted','processing']) %}
 {% set parent = entry.parent %}
 {% if not selected_request %}
-<article class="archive-v14-item workspace-row"><div><strong>№ {{ parent.id }}</strong><p class="muted">ЦО · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · {{ states.get(parent.status,parent.status) }}</p></div><a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}">Открыть заявку</a></article>
+<article class="archive-v14-item"><div><strong>№ {{ parent.id }}</strong><p class="muted">ЦО · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · {{ states.get(parent.status,parent.status) }}</p></div><a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}">Открыть заявку</a></article>
 {% else %}
 <h1 style="margin-top:16px">Заявка № {{ parent.id }}</h1>
 <p class="muted">ЦО → Архив (заявка на выдачу) · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · {{ states.get(parent.status,parent.status) }}</p>
 {% if parent.status == 'processing' %}<p><span class="badge badge-success">Готовы: {{ entry['items']|selectattr('status','equalto','extracted')|list|length }} / {{ entry['items']|length }}</span>{% if parent.shipment_id %} <span class="badge badge-neutral">Список карт отправления утверждён</span>{% endif %}</p>{% endif %}
-<div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="window.print()">Распечатать реестр карт</button></div>
+<div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="archivePrintRequest()">Распечатать реестр карт</button></div>
 <h2>Карты в заявке</h2>
 {% if parent.status == 'submitted' %}
 <form method="post" action="/requests/archive/grouped/start" onsubmit="return confirm('Начать обработку всех карт заявки? Курьеру они пока не передаются.');">
@@ -73,7 +73,7 @@
 <form method="post" action="/requests/archive/grouped/handover" onsubmit="return confirm('Подтвердите передачу всех готовых карт курьеру.');">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Передать всё отправление курьеру</button></form>
 {% endif %}
-<h3>Хронология отправления</h3><ul class="object-timeline">{% for e in entry.shipment_history %}<li>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.label }} · {{ e.actor or 'Система' }}</li>{% else %}<li>История пока пуста.</li>{% endfor %}</ul></section>
+<h3>Хронология отправления</h3><div class="archive-v14-timeline">{% for e in entry.shipment_history %}<div class="archive-v14-event"><small>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.actor or 'Система' }}</small><div>{{ e.label }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div></section>
 {% endif %}
 {% if parent.status in ['submitted','processing'] and (not parent.shipment_id or parent.shipment_status == 'draft') %}
 <button type="button" class="btn btn-secondary" onclick="document.getElementById('cancel-dialog').showModal()">Отменить всю заявку</button>
@@ -84,9 +84,14 @@
 {% endfor %}
 <label>Причина отмены<textarea name="reason" required aria-label="Причина отмены"></textarea></label><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></form></dialog>
 {% endif %}
-<h3>Хронология заявки</h3><ul class="object-timeline">{% for e in entry.history %}<li>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.label }} · {{ e.actor or 'Система' }}</li>{% else %}<li>История пока пуста.</li>{% endfor %}</ul>
-<section id="archive-request-print"><h1>Реестр карт для поиска в архиве</h1><p>Заявка {{ parent.id }} · Получатель: ЦО</p><table><thead><tr><th>№</th><th>Номер карты</th><th>ФИО пациента</th><th>Коробка</th><th>Расположение</th><th>Результат</th><th>Отметка</th></tr></thead><tbody>{% for item in entry['items'] %}<tr><td>{{ loop.index }}</td><td>{{ item.card_number }}</td><td>{{ item.full_name }}</td><td>{{ item.box_number or '—' }}</td><td>{{ item.section_name or '—' }} / {{ item.shelf_name or '—' }}</td><td>{{ states.get(item.status,item.status) }}</td><td></td></tr>{% endfor %}</tbody></table><p>Исполнитель: _____________________　Дата: _____________________</p></section>
+<h3>Хронология заявки</h3><div class="archive-v14-timeline">{% for e in entry.history %}<div class="archive-v14-event"><small>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.actor or 'Система' }}</small><div>{{ e.label }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div>
+<template id="archive-request-print-template"><section id="archive-request-print"><h1>Реестр карт для поиска в архиве</h1><p><strong>Заявка {{ parent.id }}</strong> · Получатель: ЦО · Дата печати: <span class="print-date"></span></p><table><thead><tr><th>№</th><th>Номер карты</th><th>ФИО пациента</th><th>Коробка</th><th>Расположение</th><th>Результат</th><th>Отметка</th></tr></thead><tbody>{% for item in entry['items'] %}<tr><td>{{ loop.index }}</td><td>{{ item.card_number }}</td><td>{{ item.full_name }}</td><td>{{ item.box_number or '—' }}</td><td>{{ item.section_name or '—' }} / {{ item.shelf_name or '—' }}</td><td>{{ states.get(item.status,item.status) }}</td><td></td></tr>{% endfor %}</tbody></table><p class="print-foot">Исполнитель: _____________________　Дата: _____________________</p></section></template>
 {% endif %}
 {% else %}<p class="muted">Заявок нет.</p>{% endfor %}
 </div>
 {% endblock %}
+
+{% block scripts %}<script>
+function archivePrintRequest(){const template=document.getElementById('archive-request-print-template');if(!template)return;document.getElementById('archive-request-print')?.remove();const sheet=template.content.firstElementChild.cloneNode(true);sheet.querySelector('.print-date').textContent=new Date().toLocaleDateString('ru-RU');document.body.appendChild(sheet);document.body.classList.add('archive-v14-print');window.print();}
+window.addEventListener('afterprint',()=>{document.body.classList.remove('archive-v14-print');document.getElementById('archive-request-print')?.remove();});
+</script>{% endblock %}
