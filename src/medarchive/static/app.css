@@ -1079,3 +1079,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .archive-occupancy .report-toggle { float:right; color:#27758a; }
 .archive-occupancy .report-filters { flex-wrap:wrap; align-items:end; }
 .archive-occupancy .report-filters label { display:grid; gap:5px; }
+
+.archive-occupancy details > summary .report-open { display:none; }
+.archive-occupancy details[open] > summary .report-open { display:inline; }
+.archive-occupancy details[open] > summary .report-closed { display:none; }

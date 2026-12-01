@@ -15,8 +15,8 @@
 {% if view == 'map' %}
 <p class="muted">Нажмите «Открыть» у секции, затем «Показать коробки» у полки.</p>
 {% for section_name,section_shelves in report_sections.items() %}
-<details class="archive-v14-sub report-section"><summary><strong>{{ section_name }}</strong> · {{ section_shelves|length }} полок · {{ section_shelves.values()|map('length')|sum }} коробок <span class="report-toggle">Открыть</span></summary>
-{% for shelf_name,boxes in section_shelves.items() %}<details class="archive-v14-sub report-shelf"><summary><strong>{{ shelf_name }}</strong> · {{ boxes|length }} коробок · {{ boxes|sum(attribute='card_count') }} карт <span class="report-toggle">Показать коробки</span></summary>
+<details class="archive-v14-sub report-section"><summary><strong>{{ section_name }}</strong> · {{ section_shelves|length }} полок · {{ section_shelves.values()|map('length')|sum }} коробок · {% set ns = namespace(cards=0) %}{% for boxes in section_shelves.values() %}{% set ns.cards = ns.cards + (boxes|sum(attribute='card_count')) %}{% endfor %}{{ ns.cards }} карт <span class="report-toggle"><span class="report-closed">Открыть</span><span class="report-open">Свернуть</span></span></summary>
+{% for shelf_name,boxes in section_shelves.items() %}<details class="archive-v14-sub report-shelf"><summary><strong>{{ shelf_name }}</strong> · {{ boxes|length }} коробок · {{ boxes|sum(attribute='card_count') }} карт <span class="report-toggle"><span class="report-closed">Показать коробки</span><span class="report-open">Свернуть</span></span></summary>
 <div class="report-boxes">{% for b in boxes %}<article class="archive-v14-item"><div><strong>{{ b.box_number }}</strong><p class="muted">{{ b.card_count }} карт</p></div><a class="btn btn-secondary" href="/storage?box_id={{ b.id }}">Открыть коробку</a></article>{% else %}<p class="muted">Коробок на полке нет.</p>{% endfor %}</div></details>{% endfor %}
 </details>{% else %}<p class="muted">Секции не настроены.</p>{% endfor %}
 {% else %}

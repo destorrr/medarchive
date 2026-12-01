@@ -782,3 +782,5 @@ Archive V14: Foundation #2020/#2021 failed on the remaining runtime protected gr
 Archive V14: Foundation #2022/#2023 failed because ORM Shipment lacks target-only request_id; Dedicated #382 passed. Replaced ORM access with target-schema checked SQL projection and preserved old-schema register. Implemented occupancy four metrics, expandable active section/shelf hierarchy and table with card-number/name search. CI pending.
 
 Archive V14: Foundation #2024/#2025 and Dedicated #383 passed at 61a4cc9. Occupancy search now updates results automatically after 250 ms, retains focus and discards stale responses. Added browser regression for card number and empty results. Final CI and actual visual owner acceptance pending.
+
+Archive V14: Foundation #2026/#2027 and Dedicated #384 passed at cb6e25f. Final source comparison removed duplicate legacy subnavigation from primary storage/grouped request screens and completed section card totals and expanded/collapsed labels. Visual acceptance by owner remains pending; no claim of pixel-level verification.
