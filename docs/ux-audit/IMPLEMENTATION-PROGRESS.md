@@ -788,3 +788,5 @@ Archive V14: Foundation #2026/#2027 and Dedicated #384 passed at cb6e25f. Final 
 Archive V14: Foundation #2028/#2029 failed only on obsolete nested navigation assertion; Dedicated #385 passed. Browser navigation now checks actual V14 storage tabs, absence of the removed legacy link and captures all six primary archive views. New CI pending; owner visual acceptance remains pending.
 
 Owner rejected archive V14 visual acceptance based on screenshots despite green CI. Reopened approved prototype and replaced archive layout styling with separately loaded versioned scoped stylesheet, rebuilt occupancy section/shelf cards, two-line timeline, print-only template and extra-box dialog; added computed-style and print tests. Full visual parity remains subject to actual browser verification. Prototype unchanged.
+
+Archive V14: Foundation #2032/#2033 failed on obsolete incoming shipment card-list assertions in four HTTP test cases; Dedicated #387 passed. Tests now assert box-level receipt and absence of the removed card list, retaining the existing end-to-end custody and placement assertions. CI pending.

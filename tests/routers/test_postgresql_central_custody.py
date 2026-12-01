@@ -401,7 +401,10 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             assert f'href="/receive?selected_shipment={shipment.id}"' in incoming.text
             detail = await client.get("/receive", params={"selected_shipment": str(shipment.id)})
             assert detail.status_code == 200
-            assert card.card_number in detail.text
+            assert "Коробки в отправлении" in detail.text
+            assert f'name="box_id" value="{empty_box_id}"' in detail.text
+            assert "Открыть состав отправления" not in detail.text
+            assert card.card_number not in detail.text
             receipt = await client.post(
                 "/receive/confirm",
                 data={"shipment_id": str(shipment.id), "confirmed": "true"},

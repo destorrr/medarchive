@@ -242,7 +242,10 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             assert f'href="/receive?selected_shipment={branch_shipment.id}"' in archive_incoming.text
             detail = await client.get("/receive", params={"selected_shipment": str(branch_shipment.id)})
             assert detail.status_code == 200
-            assert card_number in detail.text
+            assert "Коробки в отправлении" in detail.text
+            assert f'name="box_id" value="{branch_box_id}"' in detail.text
+            assert "Открыть состав отправления" not in detail.text
+            assert card_number not in detail.text
             client.cookies.set("session", archive_token)
             archive_receipt = await client.post(
                 "/receive/box",
