@@ -784,3 +784,5 @@ Archive V14: Foundation #2022/#2023 failed because ORM Shipment lacks target-onl
 Archive V14: Foundation #2024/#2025 and Dedicated #383 passed at 61a4cc9. Occupancy search now updates results automatically after 250 ms, retains focus and discards stale responses. Added browser regression for card number and empty results. Final CI and actual visual owner acceptance pending.
 
 Archive V14: Foundation #2026/#2027 and Dedicated #384 passed at cb6e25f. Final source comparison removed duplicate legacy subnavigation from primary storage/grouped request screens and completed section card totals and expanded/collapsed labels. Visual acceptance by owner remains pending; no claim of pixel-level verification.
+
+Archive V14: Foundation #2028/#2029 failed only on obsolete nested navigation assertion; Dedicated #385 passed. Browser navigation now checks actual V14 storage tabs, absence of the removed legacy link and captures all six primary archive views. New CI pending; owner visual acceptance remains pending.

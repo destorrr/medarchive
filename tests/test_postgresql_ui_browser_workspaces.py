@@ -793,7 +793,6 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
     nested = {
         ("central", "Карты ЦО"): "Внешнее хранение",
         ("central", "Отправка коробок"): "Распределение и черновики",
-        ("archive", "Хранение"): "Размещение и перегруппировка",
         ("admin", "Поиск объектов"): "Восстановление карт",
     }
     artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
@@ -809,6 +808,15 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 nav.get_by_role("link", name=label, exact=True).click()
                 assert page.locator("main h1").is_visible()
                 assert nav.get_by_role("link").all_inner_texts() == expected
+                if role == "archive":
+                    assert page.get_by_role("link", name="Размещение и перегруппировка", exact=True).count() == 0
+                    if label == "Хранение":
+                        tabs = page.get_by_role("navigation", name="Хранение коробок")
+                        assert tabs.get_by_role("link").all_inner_texts() == ["Без размещения", "На полках", "Все коробки"]
+                        for tab in ("На полках", "Все коробки", "Без размещения"):
+                            tabs.get_by_role("link", name=tab, exact=True).click()
+                            assert page.get_by_role("heading", name="Хранение", exact=True).is_visible()
+                    page.screenshot(path=artifact_dir / f"archive-v14-{expected.index(label)+1}-application.png", full_page=True)
                 if role == "admin" and label == "Пользователи":
                     page.get_by_role("link", name="Карточка сотрудника", exact=True).first.click()
                     tabs = page.get_by_role("navigation", name="Вкладки карточки сотрудника")
