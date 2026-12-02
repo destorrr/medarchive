@@ -663,8 +663,17 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             archive_page.get_by_role("button", name="Переложить карты").click()
             assert archive_page.locator("#repack-dialog").is_visible()
             card_row = archive_page.locator("#repack-dialog .repack-card").first
-            assert card_row.evaluate("(el) => getComputedStyle(el).justifyContent") == "flex-start"
-            assert card_row.locator("input").evaluate("(el) => el.getBoundingClientRect().width") == 18
+            geometry = card_row.evaluate("""el => {
+                const row = el.getBoundingClientRect();
+                const check = el.querySelector('input').getBoundingClientRect();
+                const text = el.querySelector('span').getBoundingClientRect();
+                return {left: check.left-row.left, width: check.width,
+                        gap: text.left-check.right, overflow: text.right-row.right};
+            }""")
+            assert abs(geometry["left"]) <= 2, geometry
+            assert 17 <= geometry["width"] <= 19, geometry
+            assert 10 <= geometry["gap"] <= 18, geometry
+            assert geometry["overflow"] <= 2, geometry
             archive_page.locator("#repack-dialog").get_by_role("button", name="Отмена").click()
             archive_page.screenshot(path=artifact_dir / "archive-storage-application.png", full_page=True)
             archive_page.locator(".sidebar nav").get_by_role("link", name="Загрузка архива").click()

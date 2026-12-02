@@ -76,3 +76,6 @@
 [data-workspace="archive"] .archive-v14 #repack-dialog .repack-card { display:flex; flex-wrap:nowrap; align-items:center; justify-content:flex-start; gap:14px; padding:12px 0; margin:0; text-align:left; font-weight:400; }
 [data-workspace="archive"] .archive-v14 #repack-dialog .repack-card input { width:18px; height:18px; flex:0 0 18px; margin:0; }
 [data-workspace="archive"] .archive-v14 #repack-dialog .repack-card span { flex:1 1 0; min-width:0; overflow-wrap:anywhere; }
+
+[data-workspace="archive"] .archive-v14 #repack-dialog label.repack-card { display:grid; grid-template-columns:18px minmax(0,1fr); align-items:center; justify-items:start; column-gap:14px; width:100%; }
+[data-workspace="archive"] .archive-v14 #repack-dialog .repack-card span { width:100%; }

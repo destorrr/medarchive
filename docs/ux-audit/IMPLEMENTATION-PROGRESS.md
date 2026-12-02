@@ -794,3 +794,5 @@ Archive V14: Foundation #2032/#2033 failed on obsolete incoming shipment card-li
 Owner archive V14 second review: replaced native confirms with prototype-style modal, aligned request controls and courier dialog, card badges, composition toggle/table, storage error redirect and occupancy grid. Remaining: receipt and box event enrichment, protected not-found correction, eligibility of unplaced cards, receipt integrity diagnosis. CI pending.
 
 Archive V14 owner review: descending request/shipment timeline, receipt actor and box number, ruCount inflections, aligned regroup checkbox rows, error redirect and specific protected-command error messages. Actual failing regroup data not available; root cause not yet reproduced. CI pending.
+
+Archive V14: Dedicated #390 passed, Foundation #2038 failed on computed justifyContent value. Replaced keyword assertion with measured row/checkbox/text geometry and explicit two-column checkbox grid. New CI pending.
