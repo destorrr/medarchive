@@ -195,12 +195,30 @@ async def receive_page(
     if selected_shipment and not incoming:
         raise HTTPException(404)
     if selected_shipment:
-        events = (await session.scalars(
-            select(DomainEvent).where(
+        event_rows = (await session.execute(
+            select(DomainEvent, User.full_name).outerjoin(User, User.id == DomainEvent.actor_user_id).where(
                 DomainEvent.aggregate_type == "shipment",
                 DomainEvent.aggregate_id == selected_shipment,
-            ).order_by(DomainEvent.occurred_at, DomainEvent.id)
+            ).order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
         )).all()
+        box_numbers = {str(b["id"]): b["box_number"] for b in incoming[0]["boxes"]}
+        events = []
+        for event, actor in event_rows:
+            payload = event.payload or {}
+            label = {
+                "shipment.created": "Создано отправление",
+                "shipment.draft_created": "Создан черновик",
+                "shipment.handed_over": "Передано курьеру",
+                "shipment.received": "Отправление принято",
+                "shipment.box_received": "Принята коробка",
+                "shipment.discrepancy_recorded": "Расхождение зафиксировано",
+                "shipment.discrepancy_resolved": "Расхождение обработано",
+            }.get(event.event_type, event.event_type)
+            if event.event_type == "shipment.box_received":
+                number = payload.get("box_number") or box_numbers.get(str(payload.get("box_id")))
+                if number:
+                    label += " " + number
+            events.append(dict(timestamp=event.occurred_at, actor=payload.get("actor_name") or actor or "Система", label=label))
         return await _render_page(
             request, user, session, "postgresql_receive_detail.html",
             shipment=incoming[0], events=events, error=error, success=message, command_key=uuid.uuid4,
@@ -500,6 +518,8 @@ async def repack_archive_cards(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={source_box_id}&error=" + quote(str(exc) if isinstance(exc, ValueError) else "Перегруппировка заблокирована ограничениями целостности.", safe=""), status_code=303)
         return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
                                     else "Перегруппировка заблокирована.", user=user, session=session)
     if return_storage:
@@ -1274,7 +1294,7 @@ async def grouped_archive_page(
                         ELSE e.event_type END AS label
                 FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
                 WHERE e.aggregate_type='archive_request' AND e.aggregate_id=:id
-                ORDER BY e.occurred_at,e.id
+                ORDER BY e.occurred_at DESC,e.id DESC
             """), {"id":parent["id"]})).mappings().all()
         shipment_history = []
         if selected_request and parent["shipment_id"]:
@@ -1290,7 +1310,7 @@ async def grouped_archive_page(
                         ELSE e.event_type END AS label
                 FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
                 WHERE e.aggregate_type='shipment' AND e.aggregate_id=:id
-                ORDER BY e.occurred_at,e.id
+                ORDER BY e.occurred_at DESC,e.id DESC
             """), {"id":parent["shipment_id"]})).mappings().all()
         entries.append({"parent": parent, "items": items, "history": history,
                         "shipment_history": shipment_history})

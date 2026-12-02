@@ -376,7 +376,17 @@ class PostgreSQLShipmentWorkflow:
                         {"actor":actor_id,"source":source_box_id,"target":target_box_id,"cards":card_ids,"key":key})
             except DBAPIError as exc:
                 if getattr(exc.orig, "sqlstate", None) == "P0001":
-                    raise ShipmentWorkflowError("Перегруппировка заблокирована") from exc
+                    message = str(exc.orig)
+                    reasons = {
+                        "Invalid regroup selection": "Выберите карты и другую коробку назначения",
+                        "Source unavailable": "Исходная коробка недоступна",
+                        "Target unavailable": "Коробка назначения недоступна",
+                        "Source card unavailable": "Карта недоступна для извлечения из исходной коробки",
+                        "Target card unavailable": "Карту нельзя поместить в коробку назначения",
+                        "Command key conflict": "Операция уже выполнена с другими параметрами",
+                        "Regroup forbidden": "Недостаточно прав для перегруппировки",
+                    }
+                    raise ShipmentWorkflowError(next((v for k,v in reasons.items() if k in message), "Перегруппировка заблокирована")) from exc
                 raise
             return
         # New target creation and all transfers share the existing savepoint.

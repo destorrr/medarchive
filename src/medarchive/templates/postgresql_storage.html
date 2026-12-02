@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Хранение — МедАрхив{% endblock %}
 {% block content %}
+{% macro ru_count(n,one,few,many) -%}{{ n }} {{ many if n % 100 in range(11,15) else one if n % 10 == 1 else few if n % 10 in range(2,5) else many }}{%- endmacro %}
 {% if archive_worklist %}
 <div class="archive-v14">
 <h1>Хранение</h1><p class="muted">На полках хранятся коробки, не отдельные карты.</p>
@@ -18,10 +19,10 @@
 {% for section_name,section_shelves in report_sections.items() %}
 <section class="report-section">
 {% set ns = namespace(cards=0) %}{% for boxes in section_shelves.values() %}{% set ns.cards = ns.cards + (boxes|sum(attribute='card_count')) %}{% endfor %}
-<div class="archive-v14-item"><div><strong>{{ section_name }}</strong><p class="muted">{{ section_shelves|length }} полок · {{ section_shelves.values()|map('length')|sum }} коробок · {{ ns.cards }} карт</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="archiveReportToggle(this,'section')">Открыть</button></div>
+<div class="archive-v14-item"><div><strong>{{ section_name }}</strong><p class="muted">{{ ru_count(section_shelves|length,'полка','полки','полок') }} · {{ ru_count(section_shelves.values()|map('length')|sum,'коробка','коробки','коробок') }} · {{ ru_count(ns.cards,'карта','карты','карт') }}</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="archiveReportToggle(this,'section')">Открыть</button></div>
 <div class="report-section-body" hidden>
-{% for shelf_name,boxes in section_shelves.items() %}<div class="report-shelf"><div class="archive-v14-item"><div><strong>{{ shelf_name }}</strong><p class="muted">{{ boxes|length }} коробок · {{ boxes|sum(attribute='card_count') }} карт</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="archiveReportToggle(this,'shelf')">Показать коробки</button></div>
-<div class="report-boxes" hidden>{% for b in boxes %}<div class="report-box"><strong>{{ b.box_number }}</strong><p class="muted">{{ b.card_count }} карт</p><a class="btn btn-secondary" href="/storage?box_id={{ b.id }}">Открыть коробку</a></div>{% else %}<p class="muted">Коробок на полке нет.</p>{% endfor %}</div></div>{% endfor %}
+{% for shelf_name,boxes in section_shelves.items() %}<div class="report-shelf"><div class="archive-v14-item"><div><strong>{{ shelf_name }}</strong><p class="muted">{{ ru_count(boxes|length,'коробка','коробки','коробок') }} · {{ ru_count(boxes|sum(attribute='card_count'),'карта','карты','карт') }}</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="archiveReportToggle(this,'shelf')">Показать коробки</button></div>
+<div class="report-boxes" hidden>{% for b in boxes %}<div class="report-box"><strong>{{ b.box_number }}</strong><p class="muted">{{ ru_count(b.card_count,'карта','карты','карт') }}</p><a class="btn btn-secondary" href="/storage?box_id={{ b.id }}">Открыть коробку</a></div>{% else %}<p class="muted">Коробок на полке нет.</p>{% endfor %}</div></div>{% endfor %}
 </div></section>{% else %}<p class="muted">Секции не настроены.</p>{% endfor %}
 </div>
 <script>
@@ -111,7 +112,7 @@ function archiveReportToggle(button,kind) {
 <p class="muted">Обычное перемещение не требует причины. История прежнего места сохраняется.</p>
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog>
 {% endif %}
-<section class="archive-v14-sub"><div class="archive-v14-item"><div><h3 style="margin:0">Состав коробки</h3><p class="muted">{{ detail.cards|length }} карт</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="const t=document.getElementById('box-card-list');t.hidden=!t.hidden;this.textContent=t.hidden?'Показать карты':'Скрыть список';this.setAttribute('aria-expanded',String(!t.hidden))">Показать карты</button></div>
+<section class="archive-v14-sub"><div class="archive-v14-item"><div><h3 style="margin:0">Состав коробки</h3><p class="muted">{{ ru_count(detail.cards|length,'карта','карты','карт') }}</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="const t=document.getElementById('box-card-list');t.hidden=!t.hidden;this.textContent=t.hidden?'Показать карты':'Скрыть список';this.setAttribute('aria-expanded',String(!t.hidden))">Показать карты</button></div>
 <div id="box-card-list" class="table-wrap" hidden><table class="report-table"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
 {% for c in detail.cards %}<tr><td>{{ c.card_number }}</td><td>{{ c.full_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
 </tbody></table></div></section>
@@ -120,7 +121,7 @@ function archiveReportToggle(button,kind) {
 <form method="post" action="/placement/repack" onsubmit="if (!this.querySelector('input[name=card_ids]:checked')) { alert('Выберите хотя бы одну карту'); return false; }">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="source_box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
 <p>Выберите карты для перемещения:</p>
-{% for c in detail.cards if not c.reserved %}<label class="archive-v14-item"><input type="checkbox" name="card_ids" value="{{ c.id }}"><span><strong>{{ c.card_number }}</strong> · {{ c.full_name }} · {{ c.date_of_birth or 'Не указана' }}</span></label>{% endfor %}
+{% for c in detail.cards if not c.reserved %}<label class="archive-v14-item repack-card"><input type="checkbox" name="card_ids" value="{{ c.id }}"><span><strong>{{ c.card_number }}</strong><br>{{ c.full_name }} · {{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</span></label>{% endfor %}
 <label>Коробка назначения <select name="target_box_id">{% for r in repack_targets if r.id != detail.box.id %}<option value="{{ r.id }}">{{ r.box_number }} — {{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'без размещения' }}</option>{% endfor %}<option value="">Новая коробка</option></select></label>
 <p class="muted">Полки не изменятся. Карты, связанные с незавершёнными заявками, выбирать нельзя.</p>
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog></div>{% endif %}

@@ -76,15 +76,7 @@
 
 <h2>Хронология</h2>
 <div class="archive-v14-timeline">
-    <div class="archive-v14-event"><small>{{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }}</small><div>Создано отправление</div></div>
-    {% if shipment.handed_over_at %}<div class="archive-v14-event"><small>{{ shipment.handed_over_at.strftime('%d.%m.%Y %H:%M') }}</small><div>Передано курьеру</div></div>{% endif %}
-    {% for event in events if event.event_type not in ('shipment.created','shipment.handed_over') %}
-    <div class="archive-v14-event"><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</small><div>{{ {
-        'shipment.received':'Отправление принято', 'shipment.box_received':'Коробка принята',
-        'shipment.discrepancy_recorded':'Расхождение зафиксировано',
-        'shipment.discrepancy_resolved':'Расхождение обработано'
-    }.get(event.event_type, event.event_type) }}</div></div>
-    {% endfor %}
+{% for event in events %}<div class="archive-v14-event"><small>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.label }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}
 </div>
 </div>
 {% endblock %}

@@ -792,3 +792,5 @@ Owner rejected archive V14 visual acceptance based on screenshots despite green 
 Archive V14: Foundation #2032/#2033 failed on obsolete incoming shipment card-list assertions in four HTTP test cases; Dedicated #387 passed. Tests now assert box-level receipt and absence of the removed card list, retaining the existing end-to-end custody and placement assertions. CI pending.
 
 Owner archive V14 second review: replaced native confirms with prototype-style modal, aligned request controls and courier dialog, card badges, composition toggle/table, storage error redirect and occupancy grid. Remaining: receipt and box event enrichment, protected not-found correction, eligibility of unplaced cards, receipt integrity diagnosis. CI pending.
+
+Archive V14 owner review: descending request/shipment timeline, receipt actor and box number, ruCount inflections, aligned regroup checkbox rows, error redirect and specific protected-command error messages. Actual failing regroup data not available; root cause not yet reproduced. CI pending.

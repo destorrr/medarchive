@@ -662,6 +662,9 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             archive_page.locator("#place-dialog").get_by_role("button", name="Отмена").click()
             archive_page.get_by_role("button", name="Переложить карты").click()
             assert archive_page.locator("#repack-dialog").is_visible()
+            card_row = archive_page.locator("#repack-dialog .repack-card").first
+            assert card_row.evaluate("(el) => getComputedStyle(el).justifyContent") == "flex-start"
+            assert card_row.locator("input").evaluate("(el) => el.getBoundingClientRect().width") == 18
             archive_page.locator("#repack-dialog").get_by_role("button", name="Отмена").click()
             archive_page.screenshot(path=artifact_dir / "archive-storage-application.png", full_page=True)
             archive_page.locator(".sidebar nav").get_by_role("link", name="Загрузка архива").click()
