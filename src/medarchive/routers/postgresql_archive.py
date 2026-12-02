@@ -615,10 +615,14 @@ async def place_box(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc), safe=""), status_code=303)
         return await placement_page(request, error=str(exc), user=user, session=session)
     except IntegrityError:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote("Коробка уже размещена или полка занята.", safe=""), status_code=303)
         return await placement_page(
             request, error="Коробка уже размещена или полка занята.", user=user, session=session
         )
@@ -670,6 +674,8 @@ async def move_box(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc) if isinstance(exc, ValueError) else "Перемещение заблокировано.", safe=""), status_code=303)
         return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
                                     else "Перемещение заблокировано.", user=user, session=session)
     if return_storage:
@@ -750,6 +756,8 @@ async def remove_box_from_shelf(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc), safe=""), status_code=303)
         return await placement_page(request, error=str(exc), user=user, session=session)
     if return_storage:
         return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)

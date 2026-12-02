@@ -95,13 +95,14 @@ function archiveReportToggle(button,kind) {
 {% endif %}
 {% else %}
 <div class="archive-v14">
+{% if request.query_params.get("error") %}<div class="flash flash-error" role="alert">{{ request.query_params.get("error") }}</div>{% endif %}
 <div class="archive-v14-back"><a class="btn btn-secondary" href="/storage">← К хранению</a></div>
 <h1 style="margin-top:16px">Коробка {{ detail.box.box_number }}</h1>
 <p>Карт: {{ detail.cards|length }} · {% if detail.box.shelf_name %}Размещение: {{ detail.box.section_name }} / {{ detail.box.shelf_name }}{% else %}Без размещения{% endif %}</p>
 {% if workspace == 'archive' %}
 <div class="archive-v14-row">
 <button type="button" class="btn btn-primary" onclick="document.getElementById('place-dialog').showModal()">{{ 'Переместить' if detail.box.shelf_name else 'Разместить' }}</button>
-{% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" onsubmit="return confirm('Снять коробку с полки?')"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
+{% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" data-v14-title="Снять с полки {{ detail.box.box_number }}" data-v14-confirm="Снять коробку с полки? История размещения сохраняется."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
 </div>
 <dialog id="place-dialog"><h2>{{ 'Перемещение' if detail.box.shelf_name else 'Размещение' }} {{ detail.box.box_number }}</h2>
 <form method="post" action="{{ '/placement/move-box' if detail.box.shelf_name else '/placement/box' }}">
@@ -110,10 +111,10 @@ function archiveReportToggle(button,kind) {
 <p class="muted">Обычное перемещение не требует причины. История прежнего места сохраняется.</p>
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog>
 {% endif %}
-<details class="archive-v14-sub"><summary>Состав коробки · {{ detail.cards|length }} карт — Показать карты</summary>
-<div class="table-wrap"><table class="data"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
+<section class="archive-v14-sub"><div class="archive-v14-item"><div><h3 style="margin:0">Состав коробки</h3><p class="muted">{{ detail.cards|length }} карт</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="const t=document.getElementById('box-card-list');t.hidden=!t.hidden;this.textContent=t.hidden?'Показать карты':'Скрыть список';this.setAttribute('aria-expanded',String(!t.hidden))">Показать карты</button></div>
+<div id="box-card-list" class="table-wrap" hidden><table class="report-table"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
 {% for c in detail.cards %}<tr><td>{{ c.card_number }}</td><td>{{ c.full_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
-</tbody></table></div></details>
+</tbody></table></div></section>
 {% if workspace == 'archive' %}<div class="archive-v14-sub"><h3>Перегруппировка карт</h3><p class="muted">Выберите конкретные карты и коробку назначения. Для новой коробки размещение выполняется отдельно.</p><button type="button" class="btn btn-secondary" {% if not detail.cards or not (detail.cards|rejectattr('reserved')|list) %}disabled{% endif %} onclick="document.getElementById('repack-dialog').showModal()">Переложить карты</button>
 <dialog id="repack-dialog"><h2>Перегруппировка из {{ detail.box.box_number }}</h2>
 <form method="post" action="/placement/repack" onsubmit="if (!this.querySelector('input[name=card_ids]:checked')) { alert('Выберите хотя бы одну карту'); return false; }">
@@ -124,7 +125,7 @@ function archiveReportToggle(button,kind) {
 <p class="muted">Полки не изменятся. Карты, связанные с незавершёнными заявками, выбирать нельзя.</p>
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog></div>{% endif %}
 <h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Активен' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><ul class="object-timeline">{% for m in detail.membership if m.cycle_id == c.id %}<li>{{ m.added_at }} · {{ m.card_number }} — включена в цикл · {{ m.added_by or "—" }}</li>{% if m.removed_at %}<li>{{ m.removed_at }} · {{ m.card_number }} — извлечена из цикла · {{ m.removed_by or "—" }}</li>{% endif %}{% else %}<li>Записей состава нет.</li>{% endfor %}</ul></details>{% else %}<p>Циклов хранения нет.</p>{% endfor %}
-<h3>История</h3><ul class="object-timeline">{% for event in detail.history %}<li>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.action }} · {{ event.actor }}</li>{% else %}<li>История пока пуста.</li>{% endfor %}</ul>
+<h3>Хронология</h3><div class="archive-v14-timeline">{% for event in detail.history %}<div class="archive-v14-event"><small>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.action }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div>
 </div>{% endif %}
 {% endblock %}
 

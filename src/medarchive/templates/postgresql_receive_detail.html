@@ -19,16 +19,16 @@
         {% if box.received %}
             <a class="btn btn-secondary" href="/storage?box_id={{ box.id }}">К размещению</a>
         {% elif missing %}
-            <form method="post" action="/receive/discrepancy/resolve" onsubmit="return confirm('Коробка фактически поступила? Снимите отметку, затем отдельно подтвердите приёмку.');">
+            <form method="post" action="/receive/discrepancy/resolve" data-v14-confirm="Коробка фактически поступила? Снимите отметку, затем отдельно подтвердите приёмку." data-v14-title="Снять отметку с {{ box.box_number }}">
             <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="shipment_id" value="{{ shipment.id }}"><input type="hidden" name="discrepancy_id" value="{{ missing[0].id }}"><button class="btn btn-secondary" type="submit">Снять отметку</button></form>
         {% else %}
-            <form method="post" action="/receive/box" onsubmit="return confirm('Подтвердите только фактически поступившую коробку. Размещение выполняется отдельно.');">
+            <form method="post" action="/receive/box" data-v14-confirm="Подтвердите только фактически поступившую коробку. Размещение выполняется отдельно." data-v14-title="Подтвердить приёмку {{ box.box_number }}">
                 <input type="hidden" name="command_id" value="{{ command_key() }}">
                 <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
                 <input type="hidden" name="box_id" value="{{ box.id }}">
                 <button class="btn btn-primary" type="submit" aria-label="Принять {{ box.box_number }}">Подтвердить приёмку</button>
             </form>
-            <form method="post" action="/receive/discrepancy" onsubmit="return confirm('Отметить коробку как не поступившую?');">
+            <form method="post" action="/receive/discrepancy" data-v14-confirm="Отметить коробку как не поступившую?" data-v14-title="Коробка {{ box.box_number }} не поступила">
                 <input type="hidden" name="command_id" value="{{ command_key() }}">
                 <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
                 <input type="hidden" name="box_id" value="{{ box.id }}">
