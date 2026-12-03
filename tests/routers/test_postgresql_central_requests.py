@@ -112,7 +112,7 @@ async def test_postgresql_central_office_creates_archive_card_request():
             assert "central-request-search-form" in search.text
             assert "central-request-results-form" in search.text
             assert "Создать заявки на выбранные карты" in search.text
-            assert 'href="/search"' in search.text
+            assert 'href="/central/custody"' in search.text
             cards_workspace = await client.get("/search")
             assert cards_workspace.status_code == 200
             assert 'href="/history"' in cards_workspace.text
