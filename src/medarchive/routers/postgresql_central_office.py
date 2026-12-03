@@ -211,8 +211,12 @@ async def central_packing_page(
     session: AsyncSession = Depends(get_pg_session),
 ):
     location = await _central_location(session)
-    boxes, cards, box_items = [], [], []
+    boxes, cards, box_items, couriers = [], [], [], []
+    destination = None
     if location is not None:
+        outgoing = select(Shipment.id).where(Shipment.from_location_id == location.id)
+        destination = await session.scalar(select(Location).where(Location.kind == "archive", Location.is_active.is_(True)))
+        couriers = list((await session.scalars(select(Courier).where(Courier.is_active.is_(True)).order_by(Courier.full_name))).all())
         active_manifest_box = (
             select(ShipmentBox.box_id)
             .join(Shipment, Shipment.id == ShipmentBox.shipment_id)
@@ -225,10 +229,8 @@ async def central_packing_page(
         boxes = list((
             await session.scalars(
                 select(Box).where(
-                    Box.current_location_id == location.id,
+                    or_(Box.current_location_id == location.id, Box.current_shipment_id.in_(outgoing)),
                     Box.status == "active",
-                    Box.current_shipment_id.is_(None),
-                    ~active_manifest_box,
                     *([Box.id == box_id] if box_id else []),
                 ).order_by(Box.created_at.desc())
             )
@@ -267,12 +269,14 @@ async def central_packing_page(
                     ).order_by(Card.card_number)
                 )
             ).all())
-            box_items.append({"box": box, "cards": box_cards})
+            locked = await session.scalar(select(active_manifest_box).select_from(Box).where(Box.id == box.id))
+            state = "transit" if box.current_shipment_id else "draft" if locked else "free"
+            box_items.append({"box": box, "cards": box_cards, "state": state})
     if box_id and not box_items:
         raise HTTPException(404)
     return await _render(
         request, user, session, "postgresql_central_packing.html",
-        boxes=boxes, cards=cards, box_items=box_items, selected_box=box_id, error=error, success=message, command_key=uuid.uuid4,
+        boxes=boxes, cards=cards, box_items=box_items, selected_box=box_id, couriers=couriers, destination=destination, error=error, success=message, command_key=uuid.uuid4,
     )
 
 

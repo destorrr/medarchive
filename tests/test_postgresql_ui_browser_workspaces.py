@@ -737,22 +737,20 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page.get_by_role("button", name="Подтвердить получение выбранных (1)", exact=True).click()
             central_page.locator(".flash-success").wait_for()
             central_page.locator(".sidebar nav").get_by_role("link", name="Отправка коробок").click()
-            central_page.get_by_text("Создать коробку и выбрать карты", exact=True).click()
             central_page.get_by_role("button", name="Создать коробку", exact=True).click()
             central_page.locator(".flash-success").wait_for()
-            central_page.get_by_role("link", name="Открыть коробку").first.click()
+            central_page.get_by_role("link", name="Открыть", exact=True).first.click()
             scanner = central_page.get_by_label("Сканируйте QR медицинской карты")
             scanner.fill(payload)
             scanner.press("Enter")
             central_page.locator(".flash-success").wait_for()
             assert central_page.get_by_text(number, exact=True).is_visible()
             central_page.screenshot(path=artifact_dir / "central-packing-application.png", full_page=True)
-            central_page.get_by_role("link", name="Распределение и черновики").click()
+            central_page.get_by_role("link", name="← Ко всем коробкам").click()
             dispatch = central_page.locator('form[action="/central/transfer/draft"]')
             dispatch.get_by_role("checkbox").first.check()
-            dispatch.get_by_label("Получатель").select_option(index=1)
             dispatch.get_by_label("Курьер").select_option(label=courier_name)
-            dispatch.get_by_role("button", name="Сохранить черновик").click()
+            dispatch.get_by_role("button", name="Создать черновик отправления").click()
             central_page.locator(".flash-success").wait_for()
     finally:
         context.close()
@@ -813,7 +811,6 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                              "Структура архива", "Поиск объектов", "Аудит безопасности"]),
     }
     nested = {
-        ("central", "Отправка коробок"): "Распределение и черновики",
         ("admin", "Поиск объектов"): "Восстановление карт",
     }
     artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))

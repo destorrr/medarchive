@@ -53,3 +53,8 @@
 [data-workspace="central"] .co-v11-request button:disabled {opacity:.48;cursor:not-allowed}
 [data-workspace="central"] #co-return-dialog {width:min(500px,90vw);border:1px solid #d8e4e9;border-radius:13px;padding:20px;color:#233c4b}
 [data-workspace="central"] #co-return-dialog::backdrop {background:#153d5255}
+
+[data-workspace="central"] .co-box-heading {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+[data-workspace="central"] .co-scan-panel {padding:16px;border:2px dashed #92c3cc;border-radius:12px;background:#f4fafb;margin:12px 0}
+[data-workspace="central"] .co-scan-panel input {display:block;width:100%;margin-top:10px}
+[data-workspace="central"] .co-box-match[hidden],[data-workspace="central"] .co-searchpane[hidden] {display:none}

@@ -220,7 +220,7 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             transfer_page = await client.get("/central/transfer")
             assert packing_page.status_code == 200
             assert transfer_page.status_code == 200
-            assert "Упаковка и коробки" in packing_page.text
+            assert "Отправка коробок из ЦО в архив" in packing_page.text
             assert "packing-box-item" in packing_page.text
             assert card.card_number not in packing_page.text
             assert card.card_number not in transfer_page.text
@@ -354,7 +354,7 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             client.cookies.set("session", token)
-            available_packing = await client.get("/central/packing")
+            available_packing = await client.get("/central/packing", params={"box_id": str(empty_box_id)})
             assert available_packing.status_code == 200
             assert card.card_number in available_packing.text
             packed = await client.post(

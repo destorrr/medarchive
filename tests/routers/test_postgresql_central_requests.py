@@ -157,7 +157,7 @@ async def test_postgresql_central_office_creates_archive_card_request():
             assert central_receive.status_code == 200
             assert "Приёмка отправлений в ЦО" in central_receive.text
             assert central_packing.status_code == 200
-            assert "Упаковка и коробки" in central_packing.text
+            assert "Отправка коробок из ЦО в архив" in central_packing.text
             assert central_transfer.status_code == 200
             assert "Отправка из центрального офиса" in central_transfer.text
             # The archive-issued card is still in the request workflow; no dispatchable
