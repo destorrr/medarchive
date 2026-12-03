@@ -17,8 +17,11 @@ def upgrade():
             FROM public.archive_requests
         )
         UPDATE public.archive_requests r SET request_number=n.number
-        FROM numbered n WHERE r.id=n.id
+        FROM numbered n WHERE r.id=n.id AND r.request_number IS DISTINCT FROM n.number
     """)
+    # Drain deferred constraint-trigger events before further DDL. Keep the
+    # entire revision atomic; do not disable triggers or commit the backfill.
+    op.execute("SET CONSTRAINTS ALL IMMEDIATE")
     op.execute("""
         ALTER TABLE public.archive_requests ALTER COLUMN request_number SET NOT NULL
     """)

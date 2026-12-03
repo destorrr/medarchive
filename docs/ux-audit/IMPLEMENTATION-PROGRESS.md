@@ -850,3 +850,8 @@ CI dd917d3: Foundation #2085/#2086 и Dedicated #414 — success. По реше�
 
 
 CO-V11-FINAL, пакет 2: CI f627d28 — Foundation #2091/#2092, Dedicated #417 success. Уточнены состояния карт, подтверждения передачи и возврата, обязательность комментария возврата на сервере, сохранение карточки, история завершённых циклов, номер полученной карты в хронологии. Добавлены HTTP-проверки возврата и браузерная проверка хронологии. Итоговый CI и снимки остаются открытыми.
+
+
+## 0063 — upgrade with retained requests
+
+Local acceptance reported pending AFTER constraint-trigger events on a populated 0062 database. The 0063 revision now flushes deferred constraints with SET CONSTRAINTS ALL IMMEDIATE before further DDL, without autocommit or disabling triggers. Revision ID and resulting schema remain unchanged for the already upgraded local stand. Added a committed-data upgrade regression in a separate CI database, preserving chronological numbering and fulfillment/history. New CI pending.
