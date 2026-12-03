@@ -141,7 +141,16 @@ jobs:
       - name: Browser acceptance on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
+          MEDARCHIVE_UI_ARTIFACTS: ${{ runner.temp }}/medarchive-ui-artifacts
         run: pytest -q tests/test_postgresql_ui_browser_workspaces.py
+      - name: Publish browser acceptance screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medarchive-browser-acceptance
+          path: ${{ runner.temp }}/medarchive-ui-artifacts/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify encrypted PostgreSQL backup and restore
         env:
           MEDARCHIVE_BACKUP_DIR: ${{ runner.temp }}/medarchive-backups

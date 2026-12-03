@@ -828,6 +828,8 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 nav.get_by_role("link", name=label, exact=True).click()
                 assert page.locator("main h1").is_visible()
                 assert nav.get_by_role("link").all_inner_texts() == expected
+                if role == "central":
+                    page.screenshot(path=artifact_dir / f"central-v11-{expected.index(label)+1}-application.png", full_page=True)
                 if role == "archive":
                     if label != "Главная":
                         assert page.locator(".archive-v14").evaluate("(el) => getComputedStyle(el).fontSize") == "16px"
