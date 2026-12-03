@@ -73,3 +73,7 @@
 [data-workspace="central"] .co-v11-cards th,[data-workspace="central"] .co-v11-cards td:nth-child(4),[data-workspace="central"] .co-v11-cards td:nth-child(5) {white-space:nowrap;overflow-wrap:normal;word-break:normal}
 [data-workspace="central"] .co-v11-cards td:nth-child(2) {max-width:180px;overflow-wrap:anywhere;word-break:normal}
 [data-workspace="central"] .co-v11-cards .table-wrap {overflow-x:auto}
+
+/* Match period reset and date/select controls in the three CO registers. */
+[data-workspace="central"] .co-filters input,[data-workspace="central"] .co-filters select,[data-workspace="central"] .co-filters .btn {box-sizing:border-box;height:36px;min-height:36px;padding:7px 10px;font-size:13px;line-height:20px}
+[data-workspace="central"] .co-filters .btn {display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}

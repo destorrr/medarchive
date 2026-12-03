@@ -29,6 +29,7 @@ from medarchive.adapters.postgresql.models import (
     ShipmentCard,
     User,
 )
+from medarchive.routers.date_filters import OptionalFilterDate
 from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.postgresql_archive_workflow import PostgreSQLArchiveWorkflow
 from medarchive.services.postgresql_grouped_requests import PostgreSQLGroupedRequests
@@ -1149,8 +1150,8 @@ async def _grouped_enabled(session: AsyncSession) -> bool:
 @router.get("/requests/grouped")
 async def grouped_requests_page(
     request: Request, query: str = "", selected_request: uuid.UUID | None = None, error: str | None = None,
-    message: str | None = None, period_from: date | None = None,
-    period_to: date | None = None, mode: str = "active", work: bool = False, user: User = Depends(central_only),
+    message: str | None = None, period_from: OptionalFilterDate = None,
+    period_to: OptionalFilterDate = None, mode: str = "active", work: bool = False, user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):

@@ -24,7 +24,9 @@ from medarchive.adapters.postgresql.models import (
     ShipmentCard,
     User,
 )
+from medarchive.routers.date_filters import OptionalFilterDate
 from medarchive.dependencies import get_pg_session, require_pg_role
+from medarchive.services.postgresql_responsibility import current_responsibilities
 from medarchive.services.postgresql_card_custody import PostgreSQLCardCustodyWorkflow
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 from medarchive.services.postgresql_receive_queries import exception_shipments
@@ -606,17 +608,22 @@ async def central_custody_page(
                       or (mode == "local" and not c["in_transit"] and c["custody_status"] == "available"))]
         if selected_card and cards:
             history = (await session.execute(text("""
-                SELECT occurred_at,event_type,payload FROM domain_events
+                SELECT occurred_at,event_type,payload,
+                       to_char(NULLIF(payload->'previous_external_custody'->>'external_since','')::timestamptz AT TIME ZONE 'UTC','DD.MM.YYYY HH24:MI') AS external_since_display
+                FROM domain_events
                 WHERE aggregate_type='card' AND aggregate_id=:id
                   AND event_type='card.external_custody_returned'
                 ORDER BY occurred_at DESC,id DESC
             """), {"id": selected_card})).mappings().all()
     if selected_card and not cards:
         raise HTTPException(404)
+    responsibility = None
+    if selected_card:
+        responsibility = (await current_responsibilities(session, Card, [selected_card])).get(selected_card)
     return await _render(
         request, user, session, "postgresql_central_custody.html",
         cards=cards, error=error, success=message, mode=mode,
-        selected_card=selected_card, history=history,
+        selected_card=selected_card, history=history, responsibility=responsibility,
     )
 
 
@@ -713,7 +720,7 @@ async def central_receive_resolve(
 @router.get("/central/receive/grouped")
 async def grouped_receive_page(
     request: Request, selected_shipment: uuid.UUID | None = None, message: str | None = None, error: str | None = None,
-    period_from: date | None = None, period_to: date | None = None, mode: str = "active",
+    period_from: OptionalFilterDate = None, period_to: OptionalFilterDate = None, mode: str = "active",
     user: User = Depends(central_only), session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
@@ -722,10 +729,11 @@ async def grouped_receive_page(
         raise HTTPException(422)
     shipments = (await session.execute(text("""
         SELECT s.id,s.shipment_number,s.status,s.handed_over_at,s.created_at,
-               cs.courier_name,s.request_id,r.request_number
+               coalesce(cs.courier_name, courier.full_name) AS courier_name,s.request_id,r.request_number
         FROM shipments s JOIN locations l ON l.id=s.to_location_id
         JOIN archive_requests r ON r.id=s.request_id
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
+        LEFT JOIN couriers courier ON courier.id=s.courier_id
         WHERE l.kind='central_office' AND l.is_active
         AND (
           (CAST(:selected_id AS uuid) IS NULL AND s.status IN ('in_transit','partially_received','received'))

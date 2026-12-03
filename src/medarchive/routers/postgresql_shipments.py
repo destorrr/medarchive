@@ -18,6 +18,7 @@ from medarchive.adapters.postgresql.models import (
     Box, Branch, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox,
     ShipmentCard, User,
 )
+from medarchive.routers.date_filters import OptionalFilterDate
 from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.postgresql_manifest import manifest_cards
 
@@ -155,8 +156,8 @@ async def shipment_list(
     status: str | None = None,
     register: Literal["all", "current", "history"] = "all",
     direction: Literal["all", "incoming", "outgoing"] | None = None,
-    created_from: date | None = None,
-    created_to: date | None = None,
+    created_from: OptionalFilterDate = None,
+    created_to: OptionalFilterDate = None,
     user: User = Depends(shipment_reader),
     session: AsyncSession = Depends(get_pg_session),
 ):

@@ -8,7 +8,7 @@
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 {% if not selected_card %}
 <h1>Реестр карт на балансе ЦО</h1>
-<p class="co-muted">Карты, за которые отвечает ЦО. Выберите карты для оформления внешнего хранения.</p>
+<p class="co-muted">Карты ЦО, включая переданные в архив. Выберите доступные карты для оформления внешнего хранения.</p>
 <form class="co-filters" method="get" action="/central/custody"><label>Статус хранения<select name="mode" onchange="this.form.submit()">{% for value,label in [('all','Все'),('local','В ЦО'),('external','На внешнем хранении'),('transit','В пути в архив')] %}<option value="{{ value }}"{% if mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label></form>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Реестр карт"><table><thead><tr><th>Выбор</th><th>Номер</th><th>ФИО</th><th>Дата рождения</th><th>Принята на баланс</th><th>Местонахождение</th><th>Действие</th></tr></thead><tbody>
 {% for card in cards %}<tr>
@@ -21,9 +21,9 @@
 <h1>Карта {{ card.card_number }}</h1><a class="btn btn-secondary" href="/central/custody">← К реестру</a>
 <p><b>Пациент:</b> {{ card.full_name }}</p><p><b>Дата рождения:</b> {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
 <p><b>Принята на баланс ЦО:</b> {{ card.accepted_at.strftime('%d.%m.%Y %H:%M') if card.accepted_at else '—' }}</p>
-<p><b>Местонахождение:</b> <span class="co-tag">{{ status(card) }}</span></p><p><b>Ответственный:</b> ЦО</p>
+<p><b>Местонахождение:</b> <span class="co-tag">{{ status(card) }}</span></p><p><b>Ответственный:</b> {% if responsibility and responsibility.subject_kind == 'courier' %}Курьер — {{ responsibility.subject_name }}{% else %}ЦО{% endif %}</p>
 {% if history %}<h3>История внешнего хранения</h3>{% for event in history %}
-<div class="co-item">{% if event.event_type == 'card.external_custody_returned' %}{% set previous = event.payload.get('previous_external_custody',{}) %}{{ previous.get('organization','—') }} · передана {{ previous.get('external_since') or '—' }} · возвращена {{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}<p>{{ event.payload.get('return_comment') or '—' }}</p>{% else %}{{ event.payload.get('organization','—') }} · передана {{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}<p>{{ event.payload.get('comment') or '—' }}</p>{% endif %}</div>{% endfor %}{% endif %}
+<div class="co-item">{% if event.event_type == 'card.external_custody_returned' %}{% set previous = event.payload.get('previous_external_custody',{}) %}{{ previous.get('organization','—') }} · передана {{ event.external_since_display or '—' }} · возвращена {{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}<p>{{ event.payload.get('return_comment') or '—' }}</p>{% else %}{{ event.payload.get('organization','—') }} · передана {{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}<p>{{ event.payload.get('comment') or '—' }}</p>{% endif %}</div>{% endfor %}{% endif %}
 {% if card.custody_status != 'available' %}<p><b>Куда передана:</b> {{ card.external_organization }}</p><p><b>Подробности:</b> {{ card.external_comment or '—' }}</p>{{ return_button(card,'Снять с внешнего хранения') }}
 {% elif not card.in_transit and not card.box_number %}<button type="button" class="btn btn-primary" id="co-external-open" data-single-card="{{ card.id }}">Оформить внешнее хранение этой карты</button>
 {% else %}<p class="co-muted">Карта находится в коробке или отправлении; внешнее хранение недоступно.</p>{% endif %}

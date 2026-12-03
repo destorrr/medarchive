@@ -318,6 +318,8 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             detail = await client.get("/central/custody", params={"selected_card": str(card_id)})
             assert detail.status_code == 200 and "История внешнего хранения" in detail.text
             assert detail.text.count("Test External Organization") == 1
+            import re
+            assert re.search(r"передана \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} · возвращена \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}", detail.text)
 
         await session.refresh(card)
         assert card.current_location_id == central_id
