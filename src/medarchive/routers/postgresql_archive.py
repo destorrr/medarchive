@@ -1242,7 +1242,7 @@ async def grouped_central_action(
     try:
         if action == "create":
             if not card_ids:
-                await session.execute(text("SELECT id FROM users WHERE id=:actor FOR UPDATE"), {"actor": user.id})
+                await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:actor AS text), 0))"), {"actor": user.id})
                 request_id = await session.scalar(text("""
                     SELECT id FROM archive_requests WHERE requested_by=:actor AND status='draft'
                     ORDER BY created_at DESC,id LIMIT 1
