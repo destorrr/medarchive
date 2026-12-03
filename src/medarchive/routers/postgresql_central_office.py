@@ -496,6 +496,7 @@ async def central_transfer_confirm(
             await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id,
                                      command_id=uuid.uuid5(root_key, 'handover'))
         number = shipment.shipment_number
+        shipment_id = shipment.id
         await session.commit()
     except ValueError as exc:
         await session.rollback()
