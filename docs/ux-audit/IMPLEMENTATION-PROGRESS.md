@@ -796,3 +796,8 @@ Owner archive V14 second review: replaced native confirms with prototype-style m
 Archive V14 owner review: descending request/shipment timeline, receipt actor and box number, ruCount inflections, aligned regroup checkbox rows, error redirect and specific protected-command error messages. Actual failing regroup data not available; root cause not yet reproduced. CI pending.
 
 Archive V14: Dedicated #390 passed, Foundation #2038 failed on computed justifyContent value. Replaced keyword assertion with measured row/checkbox/text geometry and explicit two-column checkbox grid. New CI pending.
+
+
+## ЦО V11 — начало реализации (2026-12-03)
+
+По указанию владельца дизайн архива принят в первом приближении; окончательная приёмка V14 не завершена. Исправление серверной перегруппировки отложено. Начата реализация ЦО по неизменённому UX-08-02-CO-APPROVED-V11.html: ролевое меню, геометрия и оформление главной страницы, четыре показателя с пояснениями. Существующие маршруты и серверные подсчёты на этом шаге сохранены; соответствие фильтров и подсчётов V11 проверяется при реализации реестров. Проверки нового коммита ещё не подтверждены.

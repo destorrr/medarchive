@@ -1,0 +1,18 @@
+/* Central office V11: approved prototype shell and home, scoped to this role. */
+[data-workspace="central"] .co-v11-nav-title {font-size:16px;margin:1em 0;color:#233c4b}
+[data-workspace="central"] .sidebar nav {display:flex;flex-direction:column;gap:7px}
+[data-workspace="central"] .sidebar nav a {min-height:46px;height:46px;padding:8px 11px;font-size:14px;white-space:nowrap;line-height:1.4}
+[data-workspace="central"] .workspace-nav-heading {border-top:1px solid #d7e4ea;margin-top:8px;padding:12px 3px 3px;font-size:12px;font-weight:700;color:#687e8c;line-height:1.4}
+[data-workspace="central"] .co-v11-home-title {font-size:19px;color:#233c4b;letter-spacing:normal;font-weight:700;margin:.83em 0}
+[data-workspace="central"] .page-header:has(.co-v11-home-title) {margin-bottom:0}
+[data-workspace="central"] .co-v11-home-description {color:#667d8b;font-size:16px;margin:1em 0}
+[data-workspace="central"] .co-v11-home {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:0}
+[data-workspace="central"] .co-v11-home .workspace-tile {min-height:146px;display:flex;flex-direction:column;justify-content:space-between;gap:0;padding:18px;border:1px solid #d8e4e9;border-radius:11px;background:#f9fcfd;color:#233c4b;text-decoration:none}
+[data-workspace="central"] .co-v11-home .workspace-tile:hover {border-color:#62afbb;background:#edf8fa}
+[data-workspace="central"] .co-v11-home .workspace-tile strong {font-size:31px;font-weight:750;margin-bottom:8px}
+[data-workspace="central"] .co-v11-home .workspace-tile small {display:block;margin-top:10px;color:#667d8b;font-size:13.333px}
+@media(max-width:800px) {
+  [data-workspace="central"] .sidebar nav {flex-direction:row;flex-wrap:wrap;gap:6px}
+  [data-workspace="central"] .sidebar nav a {flex:1 1 170px}
+  [data-workspace="central"] .co-v11-home {grid-template-columns:1fr}
+}

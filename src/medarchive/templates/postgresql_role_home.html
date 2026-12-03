@@ -2,13 +2,18 @@
 {% block content %}
 <header class="page-header">
     <div>
+        {% if role_label == "Центральный офис" %}
+        <h2 class="co-v11-home-title">Главная</h2>
+        <p class="co-v11-home-description">Текущие задачи Центрального офиса. Нажмите на показатель, чтобы открыть соответствующий список.</p>
+        {% else %}
         <h1>{{ "Сегодня в архиве" if role_label == "Архив" else "Главная" if role_label == "Центральный офис" else "Работа филиала" }}</h1>
         <p class="page-description">{{ "Выберите задачу и перейдите непосредственно к работе." if role_label == "Архив" else "Выберите задачу, чтобы открыть рабочий список." }}</p>
+        {% endif %}
     </div>
 </header>
-<section class="role-home-tiles{% if role_label == 'Архив' %} archive-v14-home{% endif %}">
+<section class="role-home-tiles{% if role_label == 'Архив' %} archive-v14-home{% elif role_label == 'Центральный офис' %} co-v11-home{% endif %}">
     {% for label, count, url in tiles %}
-    <a class="workspace-tile" href="{{ url }}"><strong>{{ count }}</strong><span>{{ label }}</span></a>
+    <a class="workspace-tile" href="{{ url }}"><strong>{{ count }}</strong>{% if role_label == "Центральный офис" %}<b>{{ label }}</b><small>{{ {"Заявки в архиве": "Отправлены и находятся в обработке", "Входящие отправления": "Есть карты, получение которых ещё не подтверждено", "Черновики отправлений": "Коробки подготовлены, передача курьеру ожидается", "Отправлено в архив": "Коробки переданы курьеру, ожидается приёмка"}.get(label, "") }}</small>{% else %}<span>{{ label }}</span>{% endif %}</a>
     {% else %}<p>Нет доступной рабочей области.</p>{% endfor %}
 </section>
 {% if analytics_allowed %}<a class="btn btn-secondary" href="/analytics">Аналитика</a>{% endif %}
