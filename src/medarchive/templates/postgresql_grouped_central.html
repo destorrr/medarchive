@@ -61,7 +61,7 @@
 {% else %}<p>Пока не сформировано</p>{% endif %}
 <h3>Хронология</h3>
 {% set labels = {'archive_request.created':'Заявка создана','archive_request.item_added':'Карта добавлена в заявку','archive_request.item_removed_by_central_office':'Карта убрана из заявки','archive_request.submitted':'Отправлена в архив','archive_request.processing_started':'Архив начал обработку','archive_request.item_extracted':'Карта подготовлена','archive_request.item_marked_not_found':'Карта не найдена','archive_request.item_removed_by_archive':'Карта исключена архивом','archive_request.item_result_corrected':'Результат исправлен','archive_request.item_received':'Карта получена','archive_request.completed':'Заявка завершена','archive_request.cancelled':'Заявка отменена','shipment.created':'Отправление создано','shipment.draft_created':'Отправление создано','shipment.handed_over':'Отправление передано курьеру','shipment.received':'Отправление получено','shipment.cancelled':'Отправление отменено','shipment.courier_changed':'Курьер изменён'} %}
-<div class="object-timeline">{% for event in entry.history %}<article><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor or 'Система' }}</small><div>{{ labels.get(event.event_type,'Изменение заявки или отправления') }}</div></article>{% endfor %}</div>
+<div class="object-timeline">{% for event in entry.history %}<article><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor or 'Система' }}</small><div>{{ labels.get(event.event_type,'Изменение заявки или отправления') }}{% if event.event_type == 'archive_request.item_received' and event.card_number %} {{ event.card_number }}{% endif %}</div></article>{% endfor %}</div>
 {% endif %}{% endif %}
 </section>
 {% endblock %}

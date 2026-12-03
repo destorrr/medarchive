@@ -738,6 +738,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page.once("dialog", lambda dialog: dialog.accept())
             central_page.get_by_role("button", name="Подтвердить получение выбранных (1)", exact=True).click()
             central_page.locator(".flash-success").wait_for()
+            central_page.get_by_text(f"Получена карта {number}", exact=True).wait_for()
             central_page.locator(".sidebar nav").get_by_role("link", name="Отправка коробок").click()
             central_page.get_by_role("button", name="Создать коробку", exact=True).click()
             central_page.locator(".flash-success").wait_for()

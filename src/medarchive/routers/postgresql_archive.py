@@ -1189,7 +1189,8 @@ async def grouped_requests_page(
         history = []
         if selected_request:
             history = (await session.execute(text("""
-                SELECT e.occurred_at,u.full_name AS actor,e.event_type
+                SELECT e.occurred_at,u.full_name AS actor,e.event_type,
+                       (SELECT c.card_number FROM cards c WHERE c.id::text=e.payload->>'card_id') AS card_number
                 FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
                 WHERE (e.aggregate_type='archive_request' AND e.aggregate_id=:id)
                    OR (e.aggregate_type='shipment' AND e.aggregate_id=:shipment)

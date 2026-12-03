@@ -573,7 +573,7 @@ async def central_custody_page(
     history = []
     if location is not None:
         rows = (await session.execute(text("""
-            SELECT c.*, b.box_number,
+            SELECT c.*, b.box_number, b.in_draft,
                    (c.current_shipment_id IS NOT NULL) AS in_transit,
                    (SELECT max(coalesce(sc.received_at,s.received_at))
                     FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
@@ -581,7 +581,7 @@ async def central_custody_page(
             FROM cards c
             LEFT JOIN shipments outgoing ON outgoing.id=c.current_shipment_id
             LEFT JOIN LATERAL (
-                SELECT b.box_number FROM box_card_memberships m
+                SELECT b.box_number, EXISTS (SELECT 1 FROM shipment_boxes sb JOIN shipments sh ON sh.id=sb.shipment_id WHERE sb.box_id=b.id AND sh.status='draft') AS in_draft FROM box_card_memberships m
                 JOIN box_cycles bc ON bc.id=m.box_cycle_id
                 JOIN boxes b ON b.id=bc.box_id
                 WHERE m.card_id=c.id AND m.removed_at IS NULL AND bc.ended_at IS NULL
@@ -593,7 +593,7 @@ async def central_custody_page(
         """), {"loc": location.id})).mappings().all() if await _grouped_enabled(session) else []
         if not await _grouped_enabled(session):
             rows = (await session.execute(text("""
-                SELECT c.*, NULL AS box_number, false AS in_transit,
+                SELECT c.*, NULL AS box_number, false AS in_draft, false AS in_transit,
                        NULL AS accepted_at FROM cards c
                 WHERE c.current_location_id=:loc AND c.status='active'
                 ORDER BY c.card_number
@@ -608,7 +608,7 @@ async def central_custody_page(
             history = (await session.execute(text("""
                 SELECT occurred_at,event_type,payload FROM domain_events
                 WHERE aggregate_type='card' AND aggregate_id=:id
-                  AND event_type IN ('card.external_custody_started','card.external_custody_returned')
+                  AND event_type='card.external_custody_returned'
                 ORDER BY occurred_at DESC,id DESC
             """), {"id": selected_card})).mappings().all()
     if selected_card and not cards:
@@ -629,6 +629,7 @@ async def central_mark_external(
     organization: str = Form(...),
     comment: str = Form(""),
     command_id: uuid.UUID | None = Form(None),
+    selected_card: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -648,8 +649,8 @@ async def central_mark_external(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_custody_page(request, error=str(exc), user=user, session=session)
-    return RedirectResponse("/central/custody?message=Внешнее+хранение+отмечено", status_code=303)
+        return await central_custody_page(request, selected_card=selected_card, error=str(exc), user=user, session=session)
+    return RedirectResponse("/central/custody?" + (f"selected_card={selected_card}&" if selected_card else "") + "message=Внешнее+хранение+отмечено", status_code=303)
 
 
 @router.post("/central/custody/return")
@@ -658,10 +659,13 @@ async def central_return_external(
     card_id: uuid.UUID = Form(...),
     comment: str = Form(""),
     command_id: uuid.UUID | None = Form(None),
+    selected_card: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
+        if not comment.strip():
+            raise ValueError("Комментарий о возврате обязателен.")
         await PostgreSQLCardCustodyWorkflow(session).return_to_central_office(
             card_id=card_id, actor_id=user.id, comment=comment, command_id=command_id
         )
@@ -669,8 +673,8 @@ async def central_return_external(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_custody_page(request, error=str(exc), user=user, session=session)
-    return RedirectResponse("/central/custody?message=Карта+возвращена+из+внешнего+хранения", status_code=303)
+        return await central_custody_page(request, selected_card=selected_card, error=str(exc), user=user, session=session)
+    return RedirectResponse("/central/custody?" + (f"selected_card={selected_card}&" if selected_card else "") + "message=Карта+возвращена+из+внешнего+хранения", status_code=303)
 
 @router.post("/central/receive/resolve")
 async def central_receive_resolve(
@@ -749,7 +753,8 @@ async def grouped_receive_page(
         history = []
         if selected_shipment:
             history = (await session.execute(text("""
-                SELECT e.occurred_at,u.full_name AS actor,e.event_type
+                SELECT e.occurred_at,u.full_name AS actor,e.event_type,
+                       (SELECT c.card_number FROM cards c WHERE c.id::text=e.payload->>'card_id') AS card_number
                 FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
                 WHERE (e.aggregate_type='shipment' AND e.aggregate_id=:shipment)
                    OR (e.aggregate_type='archive_request' AND e.aggregate_id=:parent

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
-{% macro status(card) %}{% if card.in_transit %}В пути в архив{% elif card.custody_status != 'available' %}На внешнем хранении: {{ card.external_organization }}{% elif card.box_number %}В коробке {{ card.box_number }}{% else %}В ЦО{% endif %}{% endmacro %}
+{% macro status(card) %}{% if card.in_transit %}В пути в архив{% if card.box_number %} · {{ card.box_number }}{% endif %}{% elif card.custody_status != 'available' %}На внешнем хранении: {{ card.external_organization }}{% elif card.in_draft %}В ЦО · готовится отправление{% elif card.box_number %}В ЦО · {{ card.box_number }}{% else %}В ЦО{% endif %}{% endmacro %}
 {% macro return_button(card, label) %}
 <button type="button" class="btn btn-secondary" data-return-card="{{ card.id }}">{{ label }}</button>
 {% endmacro %}
@@ -29,13 +29,13 @@
 {% else %}<p class="co-muted">Карта находится в коробке или отправлении; внешнее хранение недоступно.</p>{% endif %}
 {% endif %}
 <form id="co-external-form" class="co-external-form" method="post" action="/central/custody/mark" hidden>
-<input type="hidden" name="command_id" value="{{ command_key() }}"><div id="co-external-ids"></div>
+<input type="hidden" name="command_id" value="{{ command_key() }}">{% if selected_card %}<input type="hidden" name="selected_card" value="{{ selected_card }}">{% endif %}<div id="co-external-ids"></div>
 <h3>Оформление внешнего хранения</h3><p class="co-muted">Выбрано карт: <span id="co-external-count">0</span>. Укажите получателя и подробности передачи.</p>
 <label>Куда переданы карты *<select name="custody_status" id="co-external-target" required><option value="">Выберите из справочника</option><option value="at_court">Суд</option><option value="at_insurance">Страховая компания</option><option value="at_external_organization">Другая организация</option></select></label>
 <input type="hidden" name="organization" id="co-external-org">
 <label>Комментарий с подробностями *<textarea name="comment" required placeholder="Укажите организацию, основание, реквизиты и обстоятельства передачи"></textarea></label>
 <div class="co-actions"><button class="btn btn-primary">Подтвердить внешнее хранение</button><button type="button" class="btn btn-secondary" id="co-external-cancel">Отмена</button></div></form>
-<dialog id="co-return-dialog"><form method="post" action="/central/custody/return"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="card_id" id="co-return-id"><h3>Возврат с внешнего хранения</h3><label>Комментарий о возврате *<textarea name="comment" required></textarea></label><div class="co-actions"><button class="btn btn-primary">Подтвердить возврат</button><button type="button" class="btn btn-secondary" id="co-return-cancel">Отмена</button></div></form></dialog>
+<dialog id="co-return-dialog"><form method="post" action="/central/custody/return"><input type="hidden" name="command_id" value="{{ command_key() }}">{% if selected_card %}<input type="hidden" name="selected_card" value="{{ selected_card }}">{% endif %}<input type="hidden" name="card_id" id="co-return-id"><h3>Возврат с внешнего хранения</h3><label>Комментарий о возврате *<textarea name="comment" required></textarea></label><div class="co-actions"><button class="btn btn-primary">Подтвердить возврат</button><button type="button" class="btn btn-secondary" id="co-return-cancel">Отмена</button></div></form></dialog>
 </section>
 {% endblock %}
 {% block scripts %}<script>
@@ -45,6 +45,6 @@ function updateExternal(){if(!openExternal||openExternal.dataset.singleCard)retu
 checks.forEach(c=>c.addEventListener('change',updateExternal));
 if(openExternal)openExternal.onclick=()=>{const ids=selected();if(!ids.length)return;document.getElementById('co-external-count').textContent=ids.length;const holder=document.getElementById('co-external-ids');holder.replaceChildren();ids.forEach(id=>{const el=document.createElement('input');el.type='hidden';el.name='card_ids';el.value=id;holder.appendChild(el);});externalForm.hidden=false;document.getElementById('co-external-target').focus();};
 document.getElementById('co-external-cancel').onclick=()=>{externalForm.hidden=true;};
-externalForm.addEventListener('submit',()=>{const target=document.getElementById('co-external-target');document.getElementById('co-external-org').value=target.options[target.selectedIndex].text;});
-const returnDialog=document.getElementById('co-return-dialog');document.querySelectorAll('[data-return-card]').forEach(button=>button.onclick=()=>{returnDialog.querySelector('form').reset();document.getElementById('co-return-id').value=button.dataset.returnCard;returnDialog.showModal();});document.getElementById('co-return-cancel').onclick=()=>returnDialog.close();
+externalForm.addEventListener('submit',event=>{if(!externalForm.elements.comment.value.trim()||!confirm('Оформить внешнее хранение для '+selected().length+' карт?')){event.preventDefault();return;}const target=document.getElementById('co-external-target');document.getElementById('co-external-org').value=target.options[target.selectedIndex].text;});
+const returnDialog=document.getElementById('co-return-dialog');document.querySelectorAll('[data-return-card]').forEach(button=>button.onclick=()=>{returnDialog.querySelector('form').reset();document.getElementById('co-return-id').value=button.dataset.returnCard;returnDialog.showModal();});document.getElementById('co-return-cancel').onclick=()=>returnDialog.close();returnDialog.querySelector('form').addEventListener('submit',event=>{if(!event.target.elements.comment.value.trim()||!confirm('Подтвердить фактический возврат карты в ЦО?'))event.preventDefault();});
 </script>{% endblock %}

@@ -28,7 +28,7 @@
 <p class="co-muted">Отмечайте только фактически поступившие карты. До подтверждения получения каждой карты учётную ответственность сохраняет архив. Полученные карты переходят под ответственность ЦО.</p>
 <h3>Хронология</h3>
 {% set events = {'shipment.created':'Отправление создано','shipment.draft_created':'Создан черновик отправления','shipment.handed_over':'Отправление передано курьеру','shipment.received':'Отправление получено','archive_request.item_received':'Получена карта','archive_request.completed':'Заявка завершена'} %}
-<div class="object-timeline">{% for event in entry.history %}{% if event.event_type in events %}<article><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor or 'Система' }}</small><div>{{ events[event.event_type] }}</div></article>{% endif %}{% endfor %}</div>
+<div class="object-timeline">{% for event in entry.history %}{% if event.event_type in events %}<article><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor or 'Система' }}</small><div>{{ events[event.event_type] }}{% if event.event_type == 'archive_request.item_received' and event.card_number %} {{ event.card_number }}{% endif %}</div></article>{% endif %}{% endfor %}</div>
 {% endif %}</section>
 {% endblock %}
 {% block scripts %}<script>

@@ -303,14 +303,21 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
                 assert denied_return.status_code == 403
 
             client.cookies.set("session", token)
+            rejected = await client.post("/central/custody/return", data={"card_id": str(card_id), "comment": "   "})
+            assert rejected.status_code == 200 and "Комментарий о возврате обязателен." in rejected.text
             returned = await client.post(
                 "/central/custody/return",
                 data={
                     "card_id": str(card_id),
                     "comment": "Возвращена по акту № 18",
+                    "selected_card": str(card_id),
                 },
             )
             assert returned.status_code == 303
+            assert f"selected_card={card_id}" in returned.headers["location"]
+            detail = await client.get("/central/custody", params={"selected_card": str(card_id)})
+            assert detail.status_code == 200 and "История внешнего хранения" in detail.text
+            assert detail.text.count("Test External Organization") == 1
 
         await session.refresh(card)
         assert card.current_location_id == central_id
