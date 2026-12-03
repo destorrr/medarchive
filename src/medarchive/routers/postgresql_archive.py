@@ -1156,7 +1156,7 @@ async def grouped_requests_page(
     if not await _grouped_enabled(session):
         raise HTTPException(404)
     parents = (await session.execute(text("""
-        SELECT r.id,r.status,r.created_at,r.requested_by,u.full_name AS requester,
+        SELECT r.id,r.request_number,r.status,r.created_at,r.requested_by,u.full_name AS requester,
                s.id AS shipment_id,s.shipment_number,s.status AS shipment_status,s.created_at AS shipment_created_at
         FROM archive_requests r JOIN users u ON u.id=r.requested_by
         LEFT JOIN shipments s ON s.request_id=r.id
@@ -1276,7 +1276,7 @@ async def grouped_archive_page(
     if not await _grouped_enabled(session):
         raise HTTPException(404)
     parents = (await session.execute(text("""
-        SELECT r.id,r.status,r.created_at,u.full_name AS requester,
+        SELECT r.id,r.request_number,r.status,r.created_at,u.full_name AS requester,
                s.id AS shipment_id,s.status AS shipment_status,s.issued_by,
                s.shipment_number,s.created_at AS shipment_created_at,cs.courier_name
         FROM archive_requests r JOIN users u ON u.id=r.requested_by

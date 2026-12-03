@@ -24,11 +24,11 @@
 <a class="btn btn-secondary" href="/requests/grouped?mode={{ mode }}">Сбросить период</a>
 </form>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Реестр заявок"><table><thead><tr><th>Номер</th><th>Создана (время сервера*)</th><th>Автор</th><th>Карт</th><th>Статус</th><th></th></tr></thead><tbody>
-{% for entry in requests %}<tr><td>{{ entry.parent.id }}</td><td>{{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ entry.parent.requester }}</td><td>{{ entry['items']|length }}</td><td><span class="co-tag">{{ states.get(entry.parent.status,entry.parent.status) }}</span></td><td><a class="btn btn-secondary" href="/requests/grouped?selected_request={{ entry.parent.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="6">По выбранным фильтрам заявок нет.</td></tr>{% endfor %}
+{% for entry in requests %}<tr><td>P09-{{ entry.parent.request_number }}</td><td>{{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ entry.parent.requester }}</td><td>{{ entry['items']|length }}</td><td><span class="co-tag">{{ states.get(entry.parent.status,entry.parent.status) }}</span></td><td><a class="btn btn-secondary" href="/requests/grouped?selected_request={{ entry.parent.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="6">По выбранным фильтрам заявок нет.</td></tr>{% endfor %}
 </tbody></table></div>
 {% else %}
 {% set entry = requests[0] %}{% set parent = entry.parent %}{% set draft = parent.status == 'draft' %}
-<h1>Заявка {{ parent.id }}</h1>
+<h1>Заявка P09-{{ parent.request_number }}</h1>
 <div class="co-row"><a class="btn btn-secondary" href="/requests/grouped">← К заявкам</a><span class="co-tag">{{ states.get(parent.status,parent.status) }}</span></div>
 <p><b>Создана:</b> {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · <b>Автор:</b> {{ parent.requester }} · <b>Карт:</b> {{ entry['items']|length }}</p>
 {% if draft %}

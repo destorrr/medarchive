@@ -717,7 +717,7 @@ async def grouped_receive_page(
         raise HTTPException(422)
     shipments = (await session.execute(text("""
         SELECT s.id,s.shipment_number,s.status,s.handed_over_at,s.created_at,
-               cs.courier_name,s.request_id
+               cs.courier_name,s.request_id,r.request_number
         FROM shipments s JOIN locations l ON l.id=s.to_location_id
         JOIN archive_requests r ON r.id=s.request_id
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id

@@ -221,10 +221,13 @@ async def shipment_list(
         .limit(200)
     )).all()
     request_ids = {}
+    request_numbers = {}
     if archive_outgoing and rows:
-        request_ids = dict((await session.execute(text(
-            "SELECT id,request_id FROM shipments WHERE id=ANY(CAST(:ids AS uuid[]))"
-        ), {"ids": [row[0].id for row in rows]})).all())
+        request_rows = (await session.execute(text(
+            "SELECT s.id,s.request_id,r.request_number FROM shipments s JOIN archive_requests r ON r.id=s.request_id WHERE s.id=ANY(CAST(:ids AS uuid[]))"
+        ), {"ids": [row[0].id for row in rows]})).all()
+        request_ids = {row[0]: row[1] for row in request_rows}
+        request_numbers = {row[0]: row[2] for row in request_rows}
     items = []
     courier_names = await _courier_names_at_assignment(session, [row[0].id for row in rows])
     for shipment, origin, target, courier, box_count, card_count in rows:
@@ -237,6 +240,7 @@ async def shipment_list(
             "box_numbers": box_numbers,
             "id": shipment.id, "number": shipment.shipment_number,
             "request_id": request_ids.get(shipment.id),
+            "request_number": request_numbers.get(shipment.id),
             "source": await _department_name(session, origin), "destination": await _department_name(session, target),
             "courier": (courier.full_name if shipment.status == "draft" else courier_names.get(shipment.id, courier.full_name)), "status": shipment.status,
             "status_label": STATUS_LABELS[shipment.status],

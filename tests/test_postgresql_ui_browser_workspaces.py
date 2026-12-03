@@ -701,6 +701,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page.get_by_role("button", name="Отправить заявку в архив").wait_for()
             central_page.screenshot(path=artifact_dir / "central-request-draft-application.png", full_page=True)
             request_id = parse_qs(urlsplit(central_page.url).query)["selected_request"][0]
+            request_number = central_page.locator("main h1").inner_text().removeprefix("Заявка ")
+            assert request_number.startswith("P09-") and request_number[4:].isdigit()
             central_page.once("dialog", lambda dialog: dialog.accept())
             central_page.get_by_role("button", name="Отправить заявку в архив").click()
             central_page.locator(".flash-success").wait_for()
@@ -729,7 +731,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 archive_page.locator(".flash-success").wait_for()
 
             central_page.locator(".sidebar nav").get_by_role("link", name="Получение карт").click()
-            central_page.get_by_role("row").filter(has=central_page.get_by_role("cell", name=request_id, exact=True)).get_by_role(
+            central_page.get_by_role("row").filter(has=central_page.get_by_role("cell", name=request_number, exact=True)).get_by_role(
                 "link", name="Открыть отправление", exact=True
             ).click()
             central_page.get_by_role("checkbox", name=f"Получена карта {number}").check()

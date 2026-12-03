@@ -837,3 +837,8 @@ CI 7c963c2: Foundation #2081/#2082, Dedicated #412 — success. Browser acceptan
 
 
 CI da38498: Foundation #2083/#2084 and Dedicated #413 — success. Artifact 15707767912 downloaded; reviewed the CO reference and application home, all six navigation screens and packing detail. Overall composition matches the reference; long synthetic card numbers caused birth-date wrapping. Corrected registry table wrapping and horizontal overflow. Full screen-by-screen visual equivalence and user acceptance remain open; the latest CSS change requires CI and a fresh screenshot.
+
+
+## Короткие номера заявок P09
+
+CI dd917d3: Foundation #2085/#2086 и Dedicated #414 — success. По решению владельца UUID остаётся внутренним идентификатором; постоянный номер P09-N присваивается PostgreSQL автоматически, начиная с 1. Существующие заявки нумеруются по created_at/id. Номер уникален, не меняется при переходах и не используется повторно после отмены. Отображается в ЦО, архиве, связанных отправлениях и печати. Допустимы пропуски последовательности при откате транзакций. Новый CI не подтверждён.
