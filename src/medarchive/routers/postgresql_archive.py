@@ -1149,18 +1149,34 @@ async def _grouped_enabled(session: AsyncSession) -> bool:
 @router.get("/requests/grouped")
 async def grouped_requests_page(
     request: Request, query: str = "", selected_request: uuid.UUID | None = None, error: str | None = None,
-    message: str | None = None, user: User = Depends(central_only),
+    message: str | None = None, period_from: date | None = None,
+    period_to: date | None = None, mode: str = "active", user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
         raise HTTPException(404)
     parents = (await session.execute(text("""
-        SELECT id,status,created_at FROM archive_requests
-        WHERE requested_by=:actor AND (CAST(:selected_id AS uuid) IS NULL OR id=:selected_id)
-        ORDER BY created_at DESC,id
+        SELECT r.id,r.status,r.created_at,r.requested_by,u.full_name AS requester,
+               s.id AS shipment_id,s.shipment_number,s.status AS shipment_status,s.created_at AS shipment_created_at
+        FROM archive_requests r JOIN users u ON u.id=r.requested_by
+        LEFT JOIN shipments s ON s.request_id=r.id
+        WHERE (r.requested_by=:actor OR r.status IN (\'submitted\',\'processing\',\'completed\'))
+          AND (CAST(:selected_id AS uuid) IS NULL OR r.id=:selected_id)
+        ORDER BY r.created_at DESC,r.id
     """), {"actor": user.id, "selected_id": selected_request})).mappings().all()
     if selected_request and not parents:
         raise HTTPException(404)
+    own_draft = next((p for p in parents if p["status"] == "draft"), None)
+    if mode not in ("active", "all", "cancelled"):
+        raise HTTPException(422)
+    if request.query_params.get("register") == "completed":
+        mode = "all"
+        parents = [p for p in parents if p["status"] in ("completed", "cancelled")]
+    if not selected_request:
+        parents = [p for p in parents if
+                   (not period_from or p["created_at"].date() >= period_from)
+                   and (not period_to or p["created_at"].date() <= period_to)
+                   and (mode == "all" or (p["status"] == "cancelled") == (mode == "cancelled"))]
     requests = []
     for parent in parents:
         items = (await session.execute(text("""
@@ -1170,10 +1186,19 @@ async def grouped_requests_page(
             WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
             ORDER BY c.full_name,c.card_number
         """), {"id": parent["id"]})).mappings().all()
-        requests.append({"parent": parent, "items": items})
+        history = []
+        if selected_request:
+            history = (await session.execute(text("""
+                SELECT e.occurred_at,u.full_name AS actor,e.event_type
+                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
+                WHERE (e.aggregate_type='archive_request' AND e.aggregate_id=:id)
+                   OR (e.aggregate_type='shipment' AND e.aggregate_id=:shipment)
+                ORDER BY e.occurred_at DESC,e.id DESC
+            """), {"id": parent["id"], "shipment": parent["shipment_id"]})).mappings().all()
+        requests.append({"parent": parent, "items": items, "history": history})
     cards = []
     query = query.strip()
-    if query:
+    if len(query) >= 2 and selected_request and parents[0]["status"] == "draft":
         cards = (await session.execute(text("""
             SELECT c.id,c.card_number,c.full_name,c.date_of_birth,
                    latest.status AS previous_status, latest.resolution_reason_code AS previous_refusal
@@ -1184,19 +1209,21 @@ async def grouped_requests_page(
             ) latest ON true
             WHERE l.kind='archive' AND l.is_active AND c.status='active'
             AND c.custody_status='available' AND c.current_shipment_id IS NULL
-            AND c.full_name ILIKE :query
+            AND strpos(replace(lower(c.full_name),\'ё\',\'е\'),replace(lower(:query),\'ё\',\'е\'))>0
             AND NOT EXISTS (SELECT 1 FROM archive_request_items i
                 WHERE i.card_id=c.id AND i.reservation_active)
+            AND NOT EXISTS (SELECT 1 FROM card_writeoff_requests w WHERE w.card_id=c.id AND w.status IN (\'submitted\',\'processing\'))
             AND NOT EXISTS (SELECT 1 FROM shipment_cards sc JOIN shipments s
                 ON s.id=sc.shipment_id WHERE sc.card_id=c.id
                 AND s.status IN ('draft','in_transit','partially_received'))
             ORDER BY c.full_name,c.card_number
-        """), {"query": "%" + query + "%"})).mappings().all()
+        """), {"query": query})).mappings().all()
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_grouped_central.html",
         context=_central_requests_context(request, user, requests=requests,
             cards=cards, query=query, error=error, success=message,
-            selected_request=selected_request, command_key=uuid.uuid4),
+            selected_request=selected_request, command_key=uuid.uuid4, own_draft=own_draft,
+            period_from=period_from, period_to=period_to, mode=mode),
     )
 
 
@@ -1214,7 +1241,14 @@ async def grouped_central_action(
     workflow = PostgreSQLGroupedRequests(session)
     try:
         if action == "create":
-            request_id = await workflow.create_draft(actor_id=user.id, card_ids=card_ids, command_id=command_id)
+            if not card_ids:
+                await session.execute(text("SELECT id FROM users WHERE id=:actor FOR UPDATE"), {"actor": user.id})
+                request_id = await session.scalar(text("""
+                    SELECT id FROM archive_requests WHERE requested_by=:actor AND status='draft'
+                    ORDER BY created_at DESC,id LIMIT 1
+                """), {"actor": user.id})
+            if card_ids or not request_id:
+                request_id = await workflow.create_draft(actor_id=user.id, card_ids=card_ids, command_id=command_id)
         elif action == "edit" and request_id:
             await workflow.edit_draft(request_id=request_id, actor_id=user.id, card_ids=card_ids, command_id=command_id)
         elif action == "submit" and request_id:
@@ -1226,10 +1260,10 @@ async def grouped_central_action(
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
-        return RedirectResponse("/requests/grouped?error=" + quote(
+        return RedirectResponse("/requests/grouped?" + (f"selected_request={request_id}&" if request_id else "") + "error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
     destination = "/requests/grouped?message=" + quote("Изменения сохранены.", safe="")
-    if action in ("create", "edit"):
+    if action in ("create", "edit", "submit"):
         destination += f"&selected_request={request_id}"
     return RedirectResponse(destination, status_code=303)
 

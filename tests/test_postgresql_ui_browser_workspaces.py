@@ -694,14 +694,15 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page = central.new_page()
             _login(central_page, base_url, f"browser-central-{suffix}")
             central_page.locator(".sidebar nav").get_by_role("link", name="Заявки в архив").click()
-            central_page.get_by_label("ФИО пациента").fill(f"Synthetic QR patient {suffix}")
-            central_page.get_by_role("button", name="Найти карты").click()
-            central_page.get_by_role("checkbox", name=f"Synthetic QR patient {suffix}", exact=False).check()
-            central_page.get_by_role("button", name="Создать черновик заявки").click()
-            central_page.get_by_role("button", name="Отправить в архив").wait_for()
+            central_page.get_by_role("button", name="Создать заявку", exact=True).click()
+            central_page.get_by_role("button", name="Найти карту по ФИО").click()
+            central_page.get_by_placeholder("Введите фамилию").fill(f"Synthetic QR patient {suffix}")
+            central_page.get_by_role("button", name="Добавить в заявку").click()
+            central_page.get_by_role("button", name="Отправить заявку в архив").wait_for()
             central_page.screenshot(path=artifact_dir / "central-request-draft-application.png", full_page=True)
             request_id = parse_qs(urlsplit(central_page.url).query)["selected_request"][0]
-            central_page.get_by_role("button", name="Отправить в архив").click()
+            central_page.once("dialog", lambda dialog: dialog.accept())
+            central_page.get_by_role("button", name="Отправить заявку в архив").click()
             central_page.locator(".flash-success").wait_for()
 
             with postgres_chromium.new_context() as archive:

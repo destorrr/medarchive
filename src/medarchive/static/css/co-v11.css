@@ -16,3 +16,26 @@
   [data-workspace="central"] .sidebar nav a {flex:1 1 170px}
   [data-workspace="central"] .co-v11-home {grid-template-columns:1fr}
 }
+
+/* V11 request register and detail */
+[data-workspace="central"] .co-v11-request h1 {font-size:19px;margin:.83em 0;letter-spacing:normal}
+[data-workspace="central"] .co-v11-request h3 {font-size:16px;color:#233c4b;margin:1em 0}
+[data-workspace="central"] .co-v11-request .btn {font-size:16px;font-weight:400;padding:9px 13px;border-radius:8px;display:inline-flex;align-items:center;min-height:0}
+[data-workspace="central"] .co-v11-request .btn-secondary {color:#1b536d;border-color:#c0d1dc;background:white}
+[data-workspace="central"] .co-v11-request .btn-secondary:hover {background:#edf6f8}
+[data-workspace="central"] .co-muted {color:#667d8b;font-size:16px}
+[data-workspace="central"] .co-row {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+[data-workspace="central"] .co-between {justify-content:space-between}
+[data-workspace="central"] .co-filters {display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:14px 0}
+[data-workspace="central"] .co-filters label {display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:400;color:#233c4b}
+[data-workspace="central"] .co-filters input {width:160px}
+[data-workspace="central"] .co-v11-request table {margin-top:12px;font-size:16px}
+[data-workspace="central"] .co-v11-request th,[data-workspace="central"] .co-v11-request td {padding:10px 8px;border-bottom:1px solid #e5edf0;vertical-align:middle}
+[data-workspace="central"] .co-v11-request th {background:white;color:#667d8b;font-size:13px;letter-spacing:normal}
+[data-workspace="central"] .co-v11-request td:first-child {overflow-wrap:anywhere}
+[data-workspace="central"] .co-v11-request td:last-child .btn {white-space:nowrap;padding:6px 10px;font-size:13px}
+[data-workspace="central"] .co-tag {display:inline-block;border-radius:20px;padding:5px 10px;background:#eaf3f6;font-size:13px}
+[data-workspace="central"] .co-searchpane {border:1px solid #e1eaf0;border-radius:12px;background:#f9fcfd;padding:16px;margin:10px 0 12px}
+[data-workspace="central"] .co-searchpane input {display:block;width:100%;margin-top:10px}
+[data-workspace="central"] .co-item {border:1px solid #e2ebef;border-radius:9px;padding:12px;margin:9px 0}
+[data-workspace="central"] .co-actions {display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
