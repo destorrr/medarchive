@@ -67,3 +67,9 @@
 [data-workspace="central"] .co-v11-request .btn-primary:hover:not(:disabled) {background:#0e606c}
 [data-workspace="central"] .co-v11-request .object-timeline {border-left:2px solid #c7e1e6;margin:12px 0 0 8px;padding-left:16px}
 [data-workspace="central"] .co-v11-request .object-timeline article {position:relative;padding:8px 0;border-bottom:1px solid #eaf0f2}
+
+/* Keep dates and short labels intact in the V11 medical-card register. */
+[data-workspace="central"] .co-v11-cards table {min-width:800px;table-layout:auto}
+[data-workspace="central"] .co-v11-cards th,[data-workspace="central"] .co-v11-cards td:nth-child(4),[data-workspace="central"] .co-v11-cards td:nth-child(5) {white-space:nowrap;overflow-wrap:normal;word-break:normal}
+[data-workspace="central"] .co-v11-cards td:nth-child(2) {max-width:180px;overflow-wrap:anywhere;word-break:normal}
+[data-workspace="central"] .co-v11-cards .table-wrap {overflow-x:auto}
