@@ -77,3 +77,9 @@
 /* Match period reset and date/select controls in the three CO registers. */
 [data-workspace="central"] .co-filters input,[data-workspace="central"] .co-filters select,[data-workspace="central"] .co-filters .btn {box-sizing:border-box;height:36px;min-height:36px;padding:7px 10px;font-size:13px;line-height:20px}
 [data-workspace="central"] .co-filters .btn {display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+
+[data-workspace="central"] .co-registry-card[hidden],[data-workspace="central"] #co-registry-search[hidden] {display:none}
+[data-workspace="central"] .co-modal {width:min(440px,90vw);border:1px solid #d8e4e9;border-radius:13px;padding:20px;color:#233c4b;background:white}
+[data-workspace="central"] .co-modal::backdrop {background:#153d5255}
+[data-workspace="central"] .co-modal .btn-primary {background:#116d7b;border-color:#116d7b;color:white}
+[data-workspace="central"] .co-modal .btn-secondary {background:white;border-color:#c0d1dc;color:#1b536d}

@@ -52,8 +52,8 @@
 {% else %}<tr><td colspan="4">Пока нет карт.</td></tr>{% endfor %}
 </tbody></table></div>
 {% if draft %}<div class="co-actions">
-<form method="post" action="/requests/grouped/submit" onsubmit="return confirm('Отправить заявку в архив? Состав нельзя будет изменить.')"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-primary"{% if not entry['items'] %} disabled{% endif %}>Отправить заявку в архив</button></form>
-<form method="post" action="/requests/grouped/cancel" onsubmit="return confirm('Отменить черновик?')"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-secondary">Отменить черновик</button></form></div>
+<form method="post" action="/requests/grouped/submit" data-co-confirm="Отправить заявку в архив? Состав нельзя будет изменить."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-primary"{% if not entry['items'] %} disabled{% endif %}>Отправить заявку в архив</button></form>
+<form method="post" action="/requests/grouped/cancel" data-co-confirm="Отменить черновик?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-secondary">Отменить черновик</button></form></div>
 {% else %}
 <h3>Связанное отправление</h3>
 {% if parent.shipment_id %}<p>{{ parent.shipment_number }} · создано {{ parent.shipment_created_at.strftime('%d.%m.%Y %H:%M') }} · {{ 'Передано курьеру' if parent.shipment_status in ['in_transit','partially_received','received'] else 'Готовится' }}</p>

@@ -855,3 +855,8 @@ CO-V11-FINAL, пакет 2: CI f627d28 — Foundation #2091/#2092, Dedicated #41
 ## 0063 — upgrade with retained requests
 
 Local acceptance reported pending AFTER constraint-trigger events on a populated 0062 database. The 0063 revision now flushes deferred constraints with SET CONSTRAINTS ALL IMMEDIATE before further DDL, without autocommit or disabling triggers. Revision ID and resulting schema remain unchanged for the already upgraded local stand. Added a committed-data upgrade regression in a separate CI database, preserving chronological numbering and fulfillment/history. New CI pending.
+
+
+## ЦО V11 — локальная приёмка 2026-12-03
+
+Исправлены пустые границы дат, высота сброса периода, формат истории внешнего хранения, поиск ФИО в реестре, модальные подтверждения и сообщения об ошибках вместо браузерных окон, названия столбцов отправлений. Убраны дублирующие уведомления об успехе в ЦО, когда результат операции виден на экране. Возврат с внешнего хранения подтверждается одним существующим модальным окном. Ответственность P09 отображается согласно утверждённому UX-08-06: назначенный курьер до фактической приёмки, затем получатель. Добавлены проверки HTTP и браузера. CI ожидается.

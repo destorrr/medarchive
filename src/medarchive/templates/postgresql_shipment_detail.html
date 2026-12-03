@@ -9,8 +9,8 @@
 <h3>Коробки</h3>
 {% for box in boxes %}<div class="co-item">{{ box.box_number }} · {{ box.cards|length }} карт · {{ 'Принята архивом' if box.received_at or shipment.status == 'received' else 'В пути' if shipment.handed_over_at else 'В ЦО' }}</div>{% else %}<p class="co-muted">Нет коробок.</p>{% endfor %}
 {% if can_manage_draft %}<div class="co-actions">
-<form method="post" action="/central/transfer/draft/{{ shipment.id }}/handover" onsubmit="return confirm('Передать коробки курьеру?')"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-primary">Передать курьеру</button></form>
-<form method="post" action="/central/transfer/draft/{{ shipment.id }}/cancel" onsubmit="return confirm('Отменить черновик отправления?')"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-secondary">Отменить черновик</button></form>
+<form method="post" action="/central/transfer/draft/{{ shipment.id }}/handover" data-co-confirm="Передать коробки курьеру?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-primary">Передать курьеру</button></form>
+<form method="post" action="/central/transfer/draft/{{ shipment.id }}/cancel" data-co-confirm="Отменить черновик отправления?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-secondary">Отменить черновик</button></form>
 </div>{% endif %}
 <h3>Хронология</h3>
 <div class="object-timeline">{% for event in timeline|reverse %}<article><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.event_label }}</div></article>{% else %}<p class="co-muted">Событий пока нет.</p>{% endfor %}</div>

@@ -10,8 +10,8 @@
 <h1>Реестр карт на балансе ЦО</h1>
 <p class="co-muted">Карты ЦО, включая переданные в архив. Выберите доступные карты для оформления внешнего хранения.</p>
 <form class="co-filters" method="get" action="/central/custody"><label>Статус хранения<select name="mode" onchange="this.form.submit()">{% for value,label in [('all','Все'),('local','В ЦО'),('external','На внешнем хранении'),('transit','В пути в архив')] %}<option value="{{ value }}"{% if mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label></form>
-<div class="table-wrap" role="region" tabindex="0" aria-label="Реестр карт"><table><thead><tr><th>Выбор</th><th>Номер</th><th>ФИО</th><th>Дата рождения</th><th>Принята на баланс</th><th>Местонахождение</th><th>Действие</th></tr></thead><tbody>
-{% for card in cards %}<tr>
+<div class="co-actions"><button type="button" class="btn btn-secondary" id="co-registry-search-toggle" aria-expanded="false" aria-controls="co-registry-search">Найти карту по ФИО</button></div><div class="co-searchpane" id="co-registry-search" hidden><label for="co-registry-query"><b>Поиск по ФИО или его части</b></label><input id="co-registry-query" placeholder="Введите фамилию" autocomplete="off"><p id="co-registry-hint" class="co-muted" role="status">Введите не менее двух символов ФИО.</p></div><div class="table-wrap" role="region" tabindex="0" aria-label="Реестр карт"><table><thead><tr><th>Выбор</th><th>Номер</th><th>ФИО</th><th>Дата рождения</th><th>Принята на баланс</th><th>Местонахождение</th><th>Действие</th></tr></thead><tbody>
+{% for card in cards %}<tr class="co-registry-card" data-name="{{ card.full_name }}">
 <td><input type="checkbox" class="co-card-select" value="{{ card.id }}" aria-label="Выбрать {{ card.card_number }}"{% if card.custody_status != 'available' or card.in_transit or card.box_number %} disabled{% endif %}></td>
 <td><a class="co-plain-link" href="/central/custody?selected_card={{ card.id }}">{{ card.card_number }}</a></td><td>{{ card.full_name }}</td><td>{{ card.date_of_birth.strftime('%d.%m.%Y') }}</td><td>{{ card.accepted_at.strftime('%d.%m.%Y %H:%M') if card.accepted_at else '—' }}</td><td><span class="co-tag">{{ status(card) }}</span></td><td>{% if card.custody_status != 'available' %}{{ return_button(card,'Вернуть') }}{% else %}—{% endif %}</td>
 </tr>{% else %}<tr><td colspan="7">Нет карт по выбранному фильтру.</td></tr>{% endfor %}
@@ -28,7 +28,7 @@
 {% elif not card.in_transit and not card.box_number %}<button type="button" class="btn btn-primary" id="co-external-open" data-single-card="{{ card.id }}">Оформить внешнее хранение этой карты</button>
 {% else %}<p class="co-muted">Карта находится в коробке или отправлении; внешнее хранение недоступно.</p>{% endif %}
 {% endif %}
-<form id="co-external-form" class="co-external-form" method="post" action="/central/custody/mark" hidden>
+<form data-co-confirm="Оформить внешнее хранение выбранных карт?" id="co-external-form" class="co-external-form" method="post" action="/central/custody/mark" hidden>
 <input type="hidden" name="command_id" value="{{ command_key() }}">{% if selected_card %}<input type="hidden" name="selected_card" value="{{ selected_card }}">{% endif %}<div id="co-external-ids"></div>
 <h3>Оформление внешнего хранения</h3><p class="co-muted">Выбрано карт: <span id="co-external-count">0</span>. Укажите получателя и подробности передачи.</p>
 <label>Куда переданы карты *<select name="custody_status" id="co-external-target" required><option value="">Выберите из справочника</option><option value="at_court">Суд</option><option value="at_insurance">Страховая компания</option><option value="at_external_organization">Другая организация</option></select></label>
@@ -43,8 +43,16 @@ const openExternal=document.getElementById('co-external-open'), externalForm=doc
 const selected=()=>openExternal?.dataset.singleCard?[openExternal.dataset.singleCard]:checks.filter(c=>c.checked&&!c.disabled).map(c=>c.value);
 function updateExternal(){if(!openExternal||openExternal.dataset.singleCard)return;openExternal.disabled=!selected().length;openExternal.textContent='Оформить внешнее хранение ('+selected().length+')';externalForm.hidden=true;}
 checks.forEach(c=>c.addEventListener('change',updateExternal));
+const searchToggle=document.getElementById('co-registry-search-toggle');
+if(searchToggle){
+ const pane=document.getElementById('co-registry-search'),query=document.getElementById('co-registry-query'),hint=document.getElementById('co-registry-hint'),rows=[...document.querySelectorAll('.co-registry-card')];
+ const norm=v=>v.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
+ const filter=()=>{const q=norm(query.value);let n=0;rows.forEach(row=>{row.hidden=q.length>=2&&!norm(row.dataset.name).includes(q);if(row.hidden)row.querySelector('input').checked=false;else n++;});hint.textContent=q.length<2?'Введите не менее двух символов ФИО.':n?'':'Подходящих карт нет.';updateExternal();};
+ searchToggle.onclick=()=>{pane.hidden=!pane.hidden;searchToggle.setAttribute('aria-expanded',String(!pane.hidden));query.value='';filter();if(!pane.hidden)query.focus();};
+ query.addEventListener('input',filter);
+}
 if(openExternal)openExternal.onclick=()=>{const ids=selected();if(!ids.length)return;document.getElementById('co-external-count').textContent=ids.length;const holder=document.getElementById('co-external-ids');holder.replaceChildren();ids.forEach(id=>{const el=document.createElement('input');el.type='hidden';el.name='card_ids';el.value=id;holder.appendChild(el);});externalForm.hidden=false;document.getElementById('co-external-target').focus();};
 document.getElementById('co-external-cancel').onclick=()=>{externalForm.hidden=true;};
-externalForm.addEventListener('submit',event=>{if(!externalForm.elements.comment.value.trim()||!confirm('Оформить внешнее хранение для '+selected().length+' карт?')){event.preventDefault();return;}const target=document.getElementById('co-external-target');document.getElementById('co-external-org').value=target.options[target.selectedIndex].text;});
-const returnDialog=document.getElementById('co-return-dialog');document.querySelectorAll('[data-return-card]').forEach(button=>button.onclick=()=>{returnDialog.querySelector('form').reset();document.getElementById('co-return-id').value=button.dataset.returnCard;returnDialog.showModal();});document.getElementById('co-return-cancel').onclick=()=>returnDialog.close();returnDialog.querySelector('form').addEventListener('submit',event=>{if(!event.target.elements.comment.value.trim()||!confirm('Подтвердить фактический возврат карты в ЦО?'))event.preventDefault();});
+externalForm.addEventListener('submit',event=>{if(!externalForm.elements.comment.value.trim()){event.preventDefault();return;}const target=document.getElementById('co-external-target');document.getElementById('co-external-org').value=target.options[target.selectedIndex].text;});
+const returnDialog=document.getElementById('co-return-dialog');document.querySelectorAll('[data-return-card]').forEach(button=>button.onclick=()=>{returnDialog.querySelector('form').reset();document.getElementById('co-return-id').value=button.dataset.returnCard;returnDialog.showModal();});document.getElementById('co-return-cancel').onclick=()=>returnDialog.close();returnDialog.querySelector('form').addEventListener('submit',event=>{if(!event.target.elements.comment.value.trim())event.preventDefault();});
 </script>{% endblock %}
