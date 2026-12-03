@@ -1,35 +1,37 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-header operation-page-header">
-<div><h1>{{ "Отправление № " ~ incoming[0].shipment.shipment_number if selected_shipment else "Приёмка карт из архива" }}</h1><p class="page-description">Отметьте фактически полученные карты. Можно подтвердить одну или несколько карт.</p></div>
-</header>
-{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+{% set labels = {'in_transit':'Ожидает получения','partially_received':'Частично получено','received':'Получено полностью'} %}
+<section class="co-v11-request">
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
-{% if selected_shipment %}<a class="btn btn-secondary" href="/central/receive">К получению карт</a>{% endif %}
-{% for entry in incoming %}
-<article class="workspace-row">
-    <strong>Отправление № {{ entry.shipment.shipment_number }}</strong>
-    <span>Курьер: {{ entry.shipment.courier_name or '—' }}</span>
-    <span class="badge badge-neutral">Получено {{ entry.received_count }} из {{ entry.cards|length }}</span>
-    {% if not selected_shipment %}<a class="btn btn-secondary" href="/central/receive/grouped?selected_shipment={{ entry.shipment.id }}">Открыть отправление</a>{% endif %}
-</article>
-{% if selected_shipment %}
-<form method="post" action="/central/receive/grouped/confirm">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-<input type="hidden" name="shipment_id" value="{{ entry.shipment.id }}">
-<div class="table-wrap"><table class="data">
-<thead><tr><th>Выбор</th><th>Номер карты</th><th>ФИО</th><th>Получение</th></tr></thead>
-<tbody>
-{% for card in entry.cards %}
-<tr><td>{% if not card.received_at %}<input type="checkbox" name="item_ids" value="{{ card.id }}" aria-label="Получена карта {{ card.card_number }}">{% else %}—{% endif %}</td>
-<td>{{ card.card_number }}</td><td>{{ card.full_name }}</td>
-<td>{% if card.received_at %}Получена{% else %}Ожидается{% endif %}</td></tr>
-{% endfor %}
+{% if not selected_shipment %}
+<h1>Получение карт из архива</h1>
+<p class="co-muted">Все подготовленные карты переданы одним отправлением. Получение можно подтверждать выбранными картами.</p>
+<form class="co-filters" method="get" action="/central/receive/grouped">
+<label>Созданы с<input type="date" name="period_from" value="{{ period_from or '' }}" onchange="this.form.submit()"></label>
+<label>По<input type="date" name="period_to" value="{{ period_to or '' }}" onchange="this.form.submit()"></label>
+<label>Показывать<select name="mode" onchange="this.form.submit()">{% for value,label in [('active','Ожидают получения'),('all','Все отправления'),('completed','Полностью полученные')] %}<option value="{{ value }}"{% if mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<a class="btn btn-secondary" href="/central/receive/grouped?mode={{ mode }}">Сбросить период</a></form>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Реестр входящих отправлений"><table><thead><tr><th>Отправление</th><th>Создано (время сервера*)</th><th>Заявка</th><th>Получено</th><th>Статус</th><th></th></tr></thead><tbody>
+{% for entry in incoming %}<tr><td>{{ entry.shipment.shipment_number }}</td><td>{{ entry.shipment.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ entry.shipment.request_id }}</td><td>{{ entry.received_count }} из {{ entry.cards|length }}</td><td><span class="co-tag">{{ labels.get(entry.shipment.status,entry.shipment.status) }}</span></td><td><a class="btn btn-secondary" href="/central/receive/grouped?selected_shipment={{ entry.shipment.id }}">Открыть отправление</a></td></tr>{% else %}<tr><td colspan="6">Нет отправлений по фильтрам.</td></tr>{% endfor %}
 </tbody></table></div>
-{% if entry.received_count < entry.cards|length %}<button class="btn btn-primary" type="submit">Подтвердить получение выбранных карт</button>{% endif %}
+{% else %}{% set entry = incoming[0] %}{% set shipment = entry.shipment %}{% set waiting = entry.cards|length - entry.received_count %}
+<h1>Отправление {{ shipment.shipment_number }}</h1>
+<a class="btn btn-secondary" href="/central/receive/grouped">← К отправлениям</a>
+<p><b>Создано:</b> {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · <b>Заявка:</b> <a href="/requests/grouped?selected_request={{ shipment.request_id }}">{{ shipment.request_id }}</a> · <span class="co-tag">{{ labels.get(shipment.status,shipment.status) }}</span></p>
+<p>Передано курьеру: {{ entry.cards|length }} карт одним отправлением. Получено: {{ entry.received_count }}. Ожидается: {{ waiting }}.</p>
+<form method="post" id="co-receipt" action="/central/receive/grouped/confirm">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+{% if waiting %}<div class="co-actions"><button type="button" class="btn btn-secondary" id="co-select-all">Выбрать все ожидающие</button><button type="button" class="btn btn-secondary" id="co-clear">Снять выбор</button></div>{% endif %}
+{% for card in entry.cards %}<div class="co-item"><label class="co-receipt-row">{% if card.received_at %}<span aria-hidden="true">✓</span>{% else %}<input type="checkbox" name="item_ids" value="{{ card.id }}" aria-label="Получена карта {{ card.card_number }}">{% endif %}<span><b>{{ card.card_number }}</b> · {{ card.full_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }} · <span class="co-tag">{{ 'Получена' if card.received_at else 'В пути' }}</span> · Ответственность: {{ 'ЦО' if card.received_at else 'Архив' }}</span></label></div>{% endfor %}
+{% if waiting %}<div class="co-actions"><button class="btn btn-primary" id="co-confirm" disabled>Подтвердить получение выбранных (0)</button></div>{% endif %}
 </form>
-{% endif %}
-{% else %}
-<section class="card operation-panel"><p>Нет отправлений, ожидающих получения.</p></section>
-{% endfor %}
+<p class="co-muted">Отмечайте только фактически поступившие карты. До подтверждения получения каждой карты учётную ответственность сохраняет архив. Полученные карты переходят под ответственность ЦО.</p>
+<h3>Хронология</h3>
+{% set events = {'shipment.created':'Отправление создано','shipment.draft_created':'Создан черновик отправления','shipment.handed_over':'Отправление передано курьеру','shipment.received':'Отправление получено','archive_request.item_received':'Получена карта','archive_request.completed':'Заявка завершена'} %}
+<div class="object-timeline">{% for event in entry.history %}{% if event.event_type in events %}<article><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor or 'Система' }}</small><div>{{ events[event.event_type] }}</div></article>{% endif %}{% endfor %}</div>
+{% endif %}</section>
 {% endblock %}
+{% block scripts %}<script>
+const receipt=document.getElementById('co-receipt');
+if(receipt){const checks=[...receipt.querySelectorAll('input[name="item_ids"]')],confirmButton=document.getElementById('co-confirm');if(confirmButton){const count=()=>checks.filter(c=>c.checked).length;const update=()=>{confirmButton.disabled=!count();confirmButton.textContent='Подтвердить получение выбранных ('+count()+')';};checks.forEach(c=>c.addEventListener('change',update));document.getElementById('co-select-all').onclick=()=>{checks.forEach(c=>c.checked=true);update();};document.getElementById('co-clear').onclick=()=>{checks.forEach(c=>c.checked=false);update();};receipt.addEventListener('submit',e=>{if(!count()||!confirm('Подтвердить получение '+count()+' карт?'))e.preventDefault();});update();}}
+</script>{% endblock %}
