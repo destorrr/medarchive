@@ -202,7 +202,7 @@ def install_ordinary_manifest_constraints_sync(connection, *, include_p09=False)
             REVOKE ALL ON FUNCTION public.medarchive_rehearsal_effective_closure() FROM PUBLIC
         """))
         # A later receipt resolves a missing-box fact without rewriting it.
-        # Extra-box resolution remains outside this rehearsal.
+        # Extra-box observations are resolved by immutable domain events.
         connection.execute(text("""
             CREATE FUNCTION public.medarchive_rehearsal_discrepancy()
             RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
@@ -234,7 +234,7 @@ def install_ordinary_manifest_constraints_sync(connection, *, include_p09=False)
                             USING ERRCODE='23514';
                     END IF;
                 ELSIF NEW.kind='extra_box' THEN
-                    IF NEW.expected_box_id IS NOT NULL OR EXISTS (
+                    IF NEW.expected_box_id IS NOT NULL OR NEW.observed_box_id IS NULL OR EXISTS (
                         SELECT 1 FROM public.shipment_boxes
                         WHERE shipment_id=s.id AND box_id=NEW.observed_box_id
                     ) THEN
@@ -259,13 +259,18 @@ def install_ordinary_manifest_constraints_sync(connection, *, include_p09=False)
                 IF NEW.status='received' AND EXISTS (
                     SELECT 1 FROM public.shipment_discrepancies d
                     WHERE d.shipment_id=NEW.id AND (
-                        d.kind <> 'missing_box' OR NOT EXISTS (
+                        (d.kind = 'missing_box' AND NOT EXISTS (
                             SELECT 1 FROM public.shipment_boxes sb
                             WHERE sb.shipment_id=d.shipment_id
                               AND sb.box_id=d.expected_box_id
                               AND public.medarchive_rehearsal_effective_box_receipt(sb.shipment_id,sb.box_id) >= d.recorded_at
                               AND sb.received_by IS NOT NULL
-                        )
+                        )) OR (d.kind <> 'missing_box' AND NOT EXISTS (
+                            SELECT 1 FROM public.domain_events e
+                            WHERE e.aggregate_type='shipment' AND e.aggregate_id=NEW.id
+                              AND e.event_type='shipment.discrepancy_resolved'
+                              AND e.payload->>'discrepancy_id'=d.id::text
+                        ))
                     )
                 ) THEN
                     RAISE EXCEPTION 'Shipment has unresolved discrepancies' USING ERRCODE='23514';

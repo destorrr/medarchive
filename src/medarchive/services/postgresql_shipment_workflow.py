@@ -999,7 +999,7 @@ class PostgreSQLShipmentWorkflow:
                 raise ShipmentWorkflowError("Коробка не ожидается в этом отправлении")
             expected, observed = box_id, None
         elif kind == "extra_box":
-            if manifest is not None or (box_id is not None and await self.session.get(Box, box_id) is None):
+            if manifest is not None or box_id is None or await self.session.get(Box, box_id) is None:
                 raise ShipmentWorkflowError("Укажите существующую коробку вне состава отправления")
             expected, observed = None, box_id
         else:

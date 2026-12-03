@@ -132,13 +132,18 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
           MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
-          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0063_request_number
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0064_discrepancy_closure
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
       - name: Verify request numbering upgrade with retained data
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_numbering_upgrade
           export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_numbering_upgrade
           PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" python tests/migrations/check_request_number_upgrade.py
+      - name: Verify discrepancy closure upgrade with retained shipments
+        run: |
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_discrepancy_upgrade
+          export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_discrepancy_upgrade
+          PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" python tests/migrations/check_discrepancy_upgrade.py
       - name: Test writeoff execution on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target

@@ -860,3 +860,8 @@ Local acceptance reported pending AFTER constraint-trigger events on a populated
 ## ЦО V11 — локальная приёмка 2026-12-03
 
 Исправлены пустые границы дат, высота сброса периода, формат истории внешнего хранения, поиск ФИО в реестре, модальные подтверждения и сообщения об ошибках вместо браузерных окон, названия столбцов отправлений. Убраны дублирующие уведомления об успехе в ЦО, когда результат операции виден на экране. Возврат с внешнего хранения подтверждается одним существующим модальным окном. Ответственность P09 отображается согласно утверждённому UX-08-06: назначенный курьер до фактической приёмки, затем получатель. Добавлены проверки HTTP и браузера. CI ожидается.
+
+
+## Archive V14 — discrepancy closure repair
+
+Local acceptance reported shipment closure blocked by already resolved extra-box observation. Revision 0064 replaces the two trigger functions and protected discrepancy command without touching existing rows or reinstalling triggers. Missing-box effective receipt remains mandatory; new extra observations require an existing non-manifest box. CI adds retained ordinary shipment upgrade and receipt coverage. Verification pending.

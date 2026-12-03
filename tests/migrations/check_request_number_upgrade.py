@@ -93,9 +93,9 @@ async def verify(expected, actor, *, create=False):
 if __name__ == "__main__":
     alembic("upgrade", BASE)
     expected, actor = asyncio.run(seed())
-    alembic("upgrade", "head")
+    alembic("upgrade", HEAD)
     asyncio.run(verify(expected, actor))
-    alembic("upgrade", "head")
+    alembic("upgrade", HEAD)
     asyncio.run(verify(expected, actor))
     failed = alembic("downgrade", BASE, check=False)
     assert failed.returncode != 0 and "Restore a verified pre-upgrade backup" in failed.stderr, failed.stderr
