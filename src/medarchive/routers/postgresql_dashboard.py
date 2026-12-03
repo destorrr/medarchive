@@ -816,8 +816,8 @@ async def target_role_home(request, user, session):
             """), {"actor": user.id, "loc": location.id})).one()
             tiles = [("Заявки в архиве", row.requests, "/requests/grouped"),
                      ("Входящие отправления", row.incoming, "/central/receive/grouped"),
-                     ("Черновики отправлений", row.drafts, "/central/transfer"),
-                     ("Отправлено в архив", row.outgoing, "/shipments?register=current")]
+                     ("Черновики отправлений", row.drafts, "/shipments?status=draft"),
+                     ("Отправлено в архив", row.outgoing, "/shipments?status=in_transit")]
         else:
             q = await queue_summary(session)
             requests = (await session.execute(text("""

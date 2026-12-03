@@ -178,6 +178,7 @@ async def central_receive_confirm(
             shipment_id=shipment_id, actor_id=user.id
         )
         number = shipment.shipment_number
+        shipment_id = shipment.id
         await session.commit()
     except ValueError as exc:
         user_id = user.id
@@ -509,7 +510,7 @@ async def central_transfer_confirm(
         )
     message = f"Черновик № {number} сохранён." if is_draft else f"Отправление № {number} передано курьеру."
     return RedirectResponse(
-        url=f"/central/transfer?message={quote(message, safe='')}", status_code=303
+        url=f"/shipments/{shipment_id}?message={quote(message, safe='')}" if is_draft else f"/central/transfer?message={quote(message, safe='')}", status_code=303
     )
 
 
@@ -522,6 +523,7 @@ async def central_draft_action(
     box_id: list[uuid.UUID] = Form(default=[]),
     courier_id: uuid.UUID | None = Form(None),
     command_id: uuid.UUID | None = Form(None),
+    return_to_detail: bool = Form(False),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -544,9 +546,12 @@ async def central_draft_action(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_to_detail:
+            return RedirectResponse(f"/shipments/{shipment_id}?error=" + quote(str(exc) if isinstance(exc, ValueError) else "Конфликт данных.", safe=""), status_code=303)
         return await central_transfer_page(request, error=str(exc) if isinstance(exc, ValueError)
                                            else "Конфликт данных.", user=user, session=session)
-    return RedirectResponse(url=f"/central/transfer?message={quote(message, safe='')}", status_code=303)
+    target = f"/shipments/{shipment_id}" if return_to_detail else "/central/transfer"
+    return RedirectResponse(url=f"{target}?message={quote(message, safe='')}", status_code=303)
 
 
 @router.get("/central/custody")

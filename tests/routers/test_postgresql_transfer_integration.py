@@ -219,7 +219,7 @@ async def test_postgresql_shipment_register_and_detail_are_location_scoped():
             assert central_list.status_code == 200
             assert "№ " + str(central_shipment.shipment_number) in central_list.text
             current = await get_as(central_user, "/shipments?register=current&created_to=2000-01-01")
-            assert "№ " + str(central_shipment.shipment_number) in current.text
+            assert "№ " + str(central_shipment.shipment_number) not in current.text
             assert "№ " + str(shipment.shipment_number) not in central_list.text
             assert central_detail.status_code == 200
             assert hidden_detail.status_code == 404

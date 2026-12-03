@@ -752,6 +752,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             dispatch.get_by_label("Курьер").select_option(label=courier_name)
             dispatch.get_by_role("button", name="Создать черновик отправления").click()
             central_page.locator(".flash-success").wait_for()
+            assert central_page.get_by_role("button", name="Передать курьеру", exact=True).is_visible()
+            assert central_page.get_by_role("button", name="Отменить черновик", exact=True).is_visible()
     finally:
         context.close()
 

@@ -31,6 +31,10 @@ shipment_reader = require_pg_role("branch", "central_office", "archive")
 
 EVENT_LABELS = {
     "shipment.created": "Отправление создано",
+    "shipment.draft_created": "Черновик создан",
+    "shipment.draft_edited": "Состав черновика изменён",
+    "shipment.cancelled": "Черновик отменён",
+    "shipment.courier_changed": "Курьер изменён",
     "shipment.handed_over": "Передано курьеру",
     "shipment.exception_registered": "Зарегистрировано расхождение",
     "shipment.received": "Отправление принято",
@@ -128,17 +132,17 @@ async def _department_name(session: AsyncSession, location: Location) -> str:
 
 
 async def _manifest(session: AsyncSession, shipment: Shipment):
-    box_rows = (await session.scalars(
-        select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id)
+    box_rows = (await session.execute(
+        select(Box, ShipmentBox.received_at).join(ShipmentBox, ShipmentBox.box_id == Box.id)
         .where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number)
     )).all()
     card_rows = await manifest_cards(session, shipment)
     boxes = [{
-        "box_number": box.box_number,
+        "box_number": box.box_number, "received_at": received_at,
         "cards": [{
             "card_number": card.card_number, "full_name": card.full_name,
         } for box_id, card in card_rows if box_id == box.id],
-    } for box in box_rows]
+    } for box, received_at in box_rows]
     standalone = [{
         "card_number": card.card_number, "full_name": card.full_name,
     } for box_id, card in card_rows if box_id is None]
@@ -176,6 +180,9 @@ async def shipment_list(
     )
     if direction is None:
         direction = "outgoing" if user.role in ("archive", "central_office") else "all"
+    central_outgoing = user.role == "central_office"
+    if central_outgoing:
+        direction = "outgoing"
     if direction == "outgoing":
         query = query.where(Shipment.from_location_id == location.id)
     elif direction == "incoming":
@@ -201,8 +208,8 @@ async def shipment_list(
         query = query.where(Shipment.status.notin_(terminal_statuses))
     elif register == "history":
         query = query.where(Shipment.status.in_(terminal_statuses))
-    if user.role not in ("branch", "archive") and register != "history":
-        created_from = created_to = None
+    if central_outgoing:
+        query = query.where(destination.kind == "archive")
     if status in STATUS_LABELS:
         query = query.where(Shipment.status == status)
     if created_from:
@@ -223,7 +230,11 @@ async def shipment_list(
     for shipment, origin, target, courier, box_count, card_count in rows:
         if box_count and not card_count:
             card_count = len(await manifest_cards(session, shipment))
+        box_numbers = []
+        if central_outgoing:
+            box_numbers = list((await session.scalars(select(Box.box_number).join(ShipmentBox, ShipmentBox.box_id == Box.id).where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number))).all())
         items.append({
+            "box_numbers": box_numbers,
             "id": shipment.id, "number": shipment.shipment_number,
             "request_id": request_ids.get(shipment.id),
             "source": await _department_name(session, origin), "destination": await _department_name(session, target),
@@ -238,7 +249,7 @@ async def shipment_list(
         context=_context(
             request, user, location, shipments=items, selected_status=status,
             created_from=created_from, created_to=created_to, register=register, direction=direction,
-            show_period=user.role == "branch" or register == "history", archive_outgoing=archive_outgoing,
+            show_period=user.role == "branch" or register == "history" or central_outgoing, archive_outgoing=archive_outgoing, central_outgoing=central_outgoing,
         ),
     )
 
@@ -267,6 +278,7 @@ async def shipment_detail(
     if result is None:
         raise HTTPException(status_code=404, detail="Отправление не найдено")
     shipment, origin, target, courier = result
+    central_outgoing = user.role == "central_office" and origin.id == location.id and target.kind == "archive"
     boxes, standalone, box_count, card_count = await _manifest(session, shipment)
     timeline_rows = (await session.execute(
         select(DomainEvent, User)
@@ -305,6 +317,8 @@ async def shipment_detail(
             request, user, location, shipment=detail, boxes=boxes,
             standalone_cards=standalone, timeline=timeline, error=error, success=message,
             correction_reasons=RECEIPT_CORRECTION_REASONS, command_key=uuid.uuid4,
+            central_outgoing=central_outgoing,
+            can_manage_draft=central_outgoing and shipment.status == "draft" and shipment.issued_by == user.id,
         ),
     )
 
