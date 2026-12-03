@@ -134,7 +134,7 @@ async def test_postgresql_html_pages_and_navigation_follow_role_matrix():
         all_pages = set().union(*allowed_pages.values())
         expected_nav = {
             "branch": ("/packing", "/transfer"),
-            "central_office": ("/dashboard", "/search", "/requests/new", "/central/receive",
+            "central_office": ("/dashboard", "/central/custody", "/requests/new", "/central/receive",
                                "/central/packing", "/shipments"),
             "archive": ("/dashboard", "/receive", "/storage", "/requests", "/shipments",
                         "/storage/occupancy"),
