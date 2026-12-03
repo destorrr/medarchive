@@ -13,7 +13,7 @@
         {{ section_links('Работа с коробками', [('/packing', 'Ко всем коробкам')]) }}
     {% endif %}
 {% elif workspace == 'central' %}
-    {% if path in ['/search', '/central/custody', '/writeoff', '/history'] %}
+    {% if path in ['/search', '/writeoff', '/history'] %}
         {{ section_links('Работа с картами ЦО', [('/search', 'Поиск карт'), ('/central/custody', 'Внешнее хранение'), ('/writeoff', 'Запросы на списание'), ('/history', 'История')]) }}
     {% elif path in ['/central/packing', '/central/transfer'] %}
         {{ section_links('Подготовка коробок к отправке', [('/central/packing', 'Комплектование коробок'), ('/central/transfer', 'Распределение и черновики')]) }}

@@ -42,3 +42,14 @@
 
 [data-workspace="central"] .co-receipt-row {display:grid;grid-template-columns:17px minmax(0,1fr);align-items:center;gap:8px;font-weight:400;color:#233c4b}
 [data-workspace="central"] .co-receipt-row input {width:17px;height:17px;margin:0}
+
+/* CO V11 card register and external custody form */
+[data-workspace="central"] .co-v11-cards input[type=checkbox] {width:17px;height:17px;vertical-align:middle}
+[data-workspace="central"] .co-plain-link {color:#116d7b;text-decoration:underline;font-weight:600;overflow-wrap:anywhere}
+[data-workspace="central"] .co-external-form {margin-top:14px;padding:16px;border:1px solid #d8e4e9;border-radius:11px;background:#f9fcfd}
+[data-workspace="central"] .co-external-form label,[data-workspace="central"] #co-return-dialog label {display:grid;gap:6px;margin:12px 0;font-weight:400;color:#233c4b}
+[data-workspace="central"] .co-external-form textarea,[data-workspace="central"] #co-return-dialog textarea {min-height:84px;width:100%}
+[data-workspace="central"] .co-external-form[hidden] {display:none}
+[data-workspace="central"] .co-v11-request button:disabled {opacity:.48;cursor:not-allowed}
+[data-workspace="central"] #co-return-dialog {width:min(500px,90vw);border:1px solid #d8e4e9;border-radius:13px;padding:20px;color:#233c4b}
+[data-workspace="central"] #co-return-dialog::backdrop {background:#153d5255}

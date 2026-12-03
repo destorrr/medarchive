@@ -153,9 +153,9 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             assert initial_page.status_code == 200
             assert card.card_number in initial_page.text
             assert "Custody Test Patient" in initial_page.text
-            assert "Отметить передачу" in initial_page.text
-            assert "Контроль внешнего хранения" in initial_page.text
-            assert "custody-action-form" in initial_page.text
+            assert "Оформить внешнее хранение" in initial_page.text
+            assert "Реестр карт на балансе ЦО" in initial_page.text
+            assert "co-card-select" in initial_page.text
 
             marked = await client.post(
                 "/central/custody/mark",
@@ -210,7 +210,8 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             assert card.card_number in external_page.text
             assert "Test External Organization" in external_page.text
             assert "Подтвердить возврат" in external_page.text
-            assert "Отметить передачу" not in external_page.text
+            assert "На внешнем хранении" in external_page.text
+            assert f'data-return-card="{card_id}"' in external_page.text
 
             # External custody remains on the CO balance but must be excluded
             # from packing and internal dispatch until the physical return.
@@ -344,8 +345,8 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             returned_page = await client.get("/central/custody")
             assert returned_page.status_code == 200
             assert card.card_number in returned_page.text
-            assert "Отметить передачу" in returned_page.text
-            assert "Подтвердить возврат" not in returned_page.text
+            assert "Оформить внешнее хранение" in returned_page.text
+            assert f'data-return-card="{card_id}"' not in returned_page.text
             assert "Test External Organization" not in returned_page.text
 
         # After the physical return, the card becomes eligible for normal

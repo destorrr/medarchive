@@ -813,7 +813,6 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                              "Структура архива", "Поиск объектов", "Аудит безопасности"]),
     }
     nested = {
-        ("central", "Карты ЦО"): "Внешнее хранение",
         ("central", "Отправка коробок"): "Распределение и черновики",
         ("admin", "Поиск объектов"): "Восстановление карт",
     }
