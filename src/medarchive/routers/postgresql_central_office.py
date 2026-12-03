@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request, HTTPException
@@ -663,40 +664,58 @@ async def central_receive_resolve(
 @router.get("/central/receive/grouped")
 async def grouped_receive_page(
     request: Request, selected_shipment: uuid.UUID | None = None, message: str | None = None, error: str | None = None,
+    period_from: date | None = None, period_to: date | None = None, mode: str = "active",
     user: User = Depends(central_only), session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
         raise HTTPException(404)
+    if mode not in ("active", "all", "completed"):
+        raise HTTPException(422)
     shipments = (await session.execute(text("""
-        SELECT s.id,s.shipment_number,s.status,s.handed_over_at,
+        SELECT s.id,s.shipment_number,s.status,s.handed_over_at,s.created_at,
                cs.courier_name,s.request_id
         FROM shipments s JOIN locations l ON l.id=s.to_location_id
         JOIN archive_requests r ON r.id=s.request_id
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
         WHERE l.kind='central_office' AND l.is_active
         AND (
-          (CAST(:selected_id AS uuid) IS NULL AND s.status IN ('in_transit','partially_received') AND r.status='processing')
+          (CAST(:selected_id AS uuid) IS NULL AND s.status IN ('in_transit','partially_received','received'))
           OR (s.id=:selected_id AND s.status IN ('in_transit','partially_received','received'))
         )
-        ORDER BY s.handed_over_at,s.shipment_number
+        ORDER BY s.created_at DESC,s.shipment_number
     """), {"selected_id": selected_shipment})).mappings().all()
     if selected_shipment and not shipments:
         raise HTTPException(404)
+    if not selected_shipment:
+        shipments = [s for s in shipments if
+                     (not period_from or s["created_at"].date() >= period_from)
+                     and (not period_to or s["created_at"].date() <= period_to)
+                     and (mode == "all" or (s["status"] == "received") == (mode == "completed"))]
     incoming = []
     for shipment in shipments:
         cards = (await session.execute(text("""
-            SELECT i.id,c.card_number,c.full_name,sc.received_at
+            SELECT i.id,c.card_number,c.full_name,c.date_of_birth,sc.received_at
             FROM shipment_cards sc JOIN archive_request_items i
                 ON i.id=sc.request_item_id AND i.card_id=sc.card_id
             JOIN cards c ON c.id=sc.card_id
             WHERE sc.shipment_id=:shipment AND i.request_id=:parent
             ORDER BY c.full_name,c.card_number
         """), {"shipment": shipment["id"], "parent": shipment["request_id"]})).mappings().all()
-        incoming.append({"shipment": shipment, "cards": cards,
+        history = []
+        if selected_shipment:
+            history = (await session.execute(text("""
+                SELECT e.occurred_at,u.full_name AS actor,e.event_type
+                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
+                WHERE (e.aggregate_type='shipment' AND e.aggregate_id=:shipment)
+                   OR (e.aggregate_type='archive_request' AND e.aggregate_id=:parent
+                       AND e.event_type IN ('archive_request.item_received','archive_request.completed'))
+                ORDER BY e.occurred_at DESC,e.id DESC
+            """), {"shipment": shipment["id"], "parent": shipment["request_id"]})).mappings().all()
+        incoming.append({"shipment": shipment, "cards": cards, "history": history,
                          "received_count": sum(c["received_at"] is not None for c in cards)})
     return await _render(request, user, session, "postgresql_grouped_receive.html",
                          incoming=incoming, error=error, success=message, selected_shipment=selected_shipment,
-                         command_key=uuid.uuid4)
+                         command_key=uuid.uuid4, period_from=period_from, period_to=period_to, mode=mode)
 
 
 @router.post("/central/receive/grouped/confirm")
@@ -714,7 +733,7 @@ async def grouped_receive_confirm(
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
-        return RedirectResponse("/central/receive?error=" + quote(
+        return RedirectResponse(f"/central/receive/grouped?selected_shipment={shipment_id}&error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Приёмка не выполнена.", safe=""), status_code=303)
     return RedirectResponse(
         f"/central/receive/grouped?selected_shipment={shipment_id}&message="
