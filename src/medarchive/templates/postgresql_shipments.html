@@ -17,7 +17,7 @@
 <a class="btn btn-secondary" href="/shipments{% if selected_status %}?status={{ selected_status }}{% endif %}">Сбросить период</a>
 </form>
 {% set labels = {'draft':'Черновик','in_transit':'Передано курьеру','received':'Получено архивом','partially_received':'Частично получено архивом','cancelled':'Отменено','exception':'Инцидент'} %}
-<div class="table-wrap" role="region" tabindex="0" aria-label="Реестр отправлений"><table><thead><tr><th>Номер</th><th>Создано (время сервера*)</th><th>Коробки</th><th>Курьер</th><th>Статус</th><th></th></tr></thead><tbody>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Реестр отправлений"><table><thead><tr><th>Номер</th><th>Создано</th><th>Коробки</th><th>Курьер</th><th>Статус</th><th></th></tr></thead><tbody>
 {% for sh in shipments %}<tr><td>№ {{ sh.number }}</td><td>{{ sh.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ sh.box_numbers|join(', ') or '—' }}</td><td>{{ sh.courier }}</td><td><span class="co-tag">{{ labels.get(sh.status,sh.status_label) }}</span></td><td><a class="btn btn-secondary" href="/shipments/{{ sh.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="6">Отправлений пока нет.</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% else %}
