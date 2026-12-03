@@ -188,6 +188,11 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             })).status_code == 303
 
             client.cookies.set("session", branch_token)
+            observed_response = await client.post("/packing/new-box")
+            assert observed_response.status_code == 303
+            observed_id = uuid.UUID(parse_qs(urlparse(observed_response.headers["location"]).query)["box_id"][0])
+            observed_number = await session.scalar(select(Box.box_number).where(Box.id == observed_id))
+            assert observed_number
             invalid_dispatch = await client.post(
                 "/transfer/confirm",
                 data={
@@ -264,10 +269,18 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             unknown_extra = await client.post("/receive/discrepancy", data={
                 "shipment_id": str(branch_shipment.id), "kind": "extra_box", "box_number": "",
             })
-            assert unknown_extra.status_code == 303
+            assert unknown_extra.status_code == 200
+            assert "Укажите номер коробки вне состава отправления" in unknown_extra.text
             assert (await session.execute(text(
-                "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'extra_box' AND observed_box_id IS NULL"
-            ), {"sid": branch_shipment.id})).scalar_one() == 1
+                "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'extra_box'"
+            ), {"sid": branch_shipment.id})).scalar_one() == 0
+            recorded_extra = await client.post("/receive/discrepancy", data={
+                "shipment_id": str(branch_shipment.id), "kind": "extra_box", "box_number": observed_number,
+            })
+            assert recorded_extra.status_code == 303
+            assert (await session.execute(text(
+                "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'extra_box' AND observed_box_id = :observed"
+            ), {"sid": branch_shipment.id, "observed": observed_id})).scalar_one() == 1
             assert (await session.execute(text(
                 "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'missing_box'"
             ), {"sid": branch_shipment.id})).scalar_one() == 1
