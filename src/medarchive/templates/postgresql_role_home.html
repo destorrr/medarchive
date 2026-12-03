@@ -3,7 +3,7 @@
 <header class="page-header">
     <div>
         {% if role_label == "Центральный офис" %}
-        <h2 class="co-v11-home-title">Главная</h2>
+        <h1 class="co-v11-home-title">Главная</h1>
         <p class="co-v11-home-description">Текущие задачи Центрального офиса. Нажмите на показатель, чтобы открыть соответствующий список.</p>
         {% else %}
         <h1>{{ "Сегодня в архиве" if role_label == "Архив" else "Главная" if role_label == "Центральный офис" else "Работа филиала" }}</h1>

@@ -3,7 +3,7 @@
 [data-workspace="central"] .sidebar nav {display:flex;flex-direction:column;gap:7px}
 [data-workspace="central"] .sidebar nav a {min-height:46px;height:46px;padding:8px 11px;font-size:14px;white-space:nowrap;line-height:1.4}
 [data-workspace="central"] .workspace-nav-heading {border-top:1px solid #d7e4ea;margin-top:8px;padding:12px 3px 3px;font-size:12px;font-weight:700;color:#687e8c;line-height:1.4}
-[data-workspace="central"] .co-v11-home-title {font-size:19px;color:#233c4b;letter-spacing:normal;font-weight:700;margin:.83em 0}
+[data-workspace="central"] .main h1.co-v11-home-title {font-size:19px;color:#233c4b;letter-spacing:normal;font-weight:700;margin:.83em 0}
 [data-workspace="central"] .page-header:has(.co-v11-home-title) {margin-bottom:0}
 [data-workspace="central"] .co-v11-home-description {color:#667d8b;font-size:16px;margin:1em 0}
 [data-workspace="central"] .co-v11-home {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:0}
