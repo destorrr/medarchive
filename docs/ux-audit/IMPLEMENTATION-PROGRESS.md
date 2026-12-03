@@ -865,3 +865,8 @@ Local acceptance reported pending AFTER constraint-trigger events on a populated
 ## Archive V14 — discrepancy closure repair
 
 Local acceptance reported shipment closure blocked by already resolved extra-box observation. Revision 0064 replaces the two trigger functions and protected discrepancy command without touching existing rows or reinstalling triggers. Missing-box effective receipt remains mandatory; new extra observations require an existing non-manifest box. CI adds retained ordinary shipment upgrade and receipt coverage. Verification pending.
+
+
+## Archive V14 — empty unplaced box writeoff
+
+Exposed existing protected box writeoff on storage detail for active empty unplaced archive boxes, including boxes removed from shelves. No schema change. Modal confirmation, return to unplaced worklist, preservation of history. Protected storage regression checks full/placed rejection and both eligible cases. CI pending.

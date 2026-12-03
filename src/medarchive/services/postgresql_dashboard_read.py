@@ -140,7 +140,9 @@ async def storage_rows(session, *, section="", shelf="", number="", placement="a
 async def storage_detail(session, box_id):
     """Reauthorize the box independently of list filters."""
     box = (await session.execute(text("""
-        SELECT b.id,b.box_number,sh.section_name,sh.shelf_name
+        SELECT b.id,b.box_number,p.id AS placement_id,sh.section_name,sh.shelf_name,
+               (p.id IS NULL AND NOT EXISTS (SELECT 1 FROM box_card_memberships m JOIN box_cycles cy ON cy.id=m.box_cycle_id WHERE cy.box_id=b.id AND m.removed_at IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id WHERE sb.box_id=b.id AND sb.received_at IS NULL AND s.status IN ('draft','in_transit','partially_received','exception'))) AS can_write_off
         FROM boxes b JOIN locations l ON l.id=b.current_location_id
         LEFT JOIN box_placements p ON p.box_id=b.id AND p.removed_at IS NULL
         LEFT JOIN archive_shelves sh ON sh.id=p.shelf_id

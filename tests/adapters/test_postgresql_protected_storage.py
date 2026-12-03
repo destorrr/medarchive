@@ -40,11 +40,29 @@ async def test_protected_storage(pg_session):
         with pytest.raises(ArchiveWorkflowError):
             await service.remove_box_from_shelf(box_id=bid,actor_id=uid)
         await pg_session.execute(text("RESET ROLE"))
+    from medarchive.services.postgresql_dashboard_read import storage_detail, storage_rows
+    from medarchive.services.postgresql_shipment_workflow import ShipmentWorkflowError
+    assert not (await storage_detail(pg_session,bid))["box"]["can_write_off"]
+    with pytest.raises(ShipmentWorkflowError):
+        await packing.write_off_box(box_id=bid,actor_id=uid)
     await packing.remove_card_from_box(box_id=bid,card_id=cid,actor_id=uid,preserve_archive_placement=True)
+    assert not (await storage_detail(pg_session,bid))["box"]["can_write_off"]
+    with pytest.raises(ShipmentWorkflowError):
+        await packing.write_off_box(box_id=bid,actor_id=uid)
     async with pg_session.begin_nested():
         await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
         removed=await service.remove_box_from_shelf(box_id=bid,actor_id=uid)
         assert removed.removed_at is not None
+        assert (await storage_detail(pg_session,bid))["box"]["can_write_off"]
+        result=await packing.write_off_box(box_id=bid,actor_id=uid)
+        assert result.status=="written_off"
+        assert await storage_detail(pg_session,bid) is None
+        assert bid not in [r["id"] for r in await storage_rows(pg_session)]
+        assert await pg_session.scalar(text("SELECT count(*) FROM public.box_placements WHERE box_id=:b AND removed_at IS NOT NULL"),{"b":bid}) == 2
+        assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:b AND event_type='box.written_off'"),{"b":bid}) == 1
+        fresh=await packing.create_box(location_id=loc,actor_id=uid)
+        assert (await storage_detail(pg_session,fresh.id))["box"]["can_write_off"]
+        assert (await packing.write_off_box(box_id=fresh.id,actor_id=uid)).status=="written_off"
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
 

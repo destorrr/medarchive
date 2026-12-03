@@ -793,6 +793,7 @@ async def remove_box_from_shelf(
 @router.post("/placement/write-off-box")
 async def archive_write_off_box(
     request: Request, box_id: uuid.UUID = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
 ):
@@ -803,11 +804,17 @@ async def archive_write_off_box(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc), safe=""), status_code=303)
         return await placement_page(request, error=str(exc), user=user, session=session)
     except IntegrityError:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote("Списание заблокировано ограничениями целостности.", safe=""), status_code=303)
         return await placement_page(request, error="Списание заблокировано ограничениями целостности.", user=user, session=session)
+    if return_storage:
+        return RedirectResponse("/storage?placement=unplaced", status_code=303)
     message = f"Пустая коробка {number} списана."
     return RedirectResponse(url=f"/placement?message={quote(message, safe='')}", status_code=303)
 

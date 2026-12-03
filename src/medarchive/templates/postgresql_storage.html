@@ -6,7 +6,7 @@
 <div class="archive-v14">
 <h1>Хранение</h1><p class="muted">На полках хранятся коробки, не отдельные карты.</p>
 <nav class="archive-v14-tabs" aria-label="Хранение коробок">{% for key,label in [('unplaced','Без размещения'),('placed','На полках'),('all','Все коробки')] %}<a class="btn btn-{{ 'primary' if filters.placement == key else 'secondary' }}" href="/storage?placement={{ key }}">{{ label }}</a>{% endfor %}</nav>
-{% for r in worklist_rows %}<article class="archive-v14-item"><div><strong>{{ r.box_number }}</strong><p class="muted">{{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'Нет размещения' }} · Карт: {{ r.card_count }}</p></div><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">{{ 'Открыть' if r.placement_id else 'Разместить' }}</a></article>{% else %}<p class="muted">Коробок в этом разделе нет.</p>{% endfor %}
+{% for r in worklist_rows %}<article class="archive-v14-item"><div><strong>{{ r.box_number }}</strong><p class="muted">{{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'Нет размещения' }} · Карт: {{ r.card_count }}</p></div><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">{{ 'Открыть' if r.placement_id or r.card_count == 0 else 'Разместить' }}</a></article>{% else %}<p class="muted">Коробок в этом разделе нет.</p>{% endfor %}
 </div>
 {% elif archive_occupancy and not detail %}
 <div class="archive-v14 archive-occupancy">
@@ -102,6 +102,7 @@ function archiveReportToggle(button,kind) {
 <p>Карт: {{ detail.cards|length }} · {% if detail.box.shelf_name %}Размещение: {{ detail.box.section_name }} / {{ detail.box.shelf_name }}{% else %}Без размещения{% endif %}</p>
 {% if workspace == 'archive' %}
 <div class="archive-v14-row">
+{% if detail.box.can_write_off %}<form method="post" action="/placement/write-off-box" data-v14-title="Списание коробки {{ detail.box.box_number }}" data-v14-confirm="Списать пустую коробку? История хранения сохранится."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Списать коробку</button></form>{% endif %}
 <button type="button" class="btn btn-primary" onclick="document.getElementById('place-dialog').showModal()">{{ 'Переместить' if detail.box.shelf_name else 'Разместить' }}</button>
 {% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" data-v14-title="Снять с полки {{ detail.box.box_number }}" data-v14-confirm="Снять коробку с полки? История размещения сохраняется."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
 </div>
