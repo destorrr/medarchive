@@ -1150,7 +1150,7 @@ async def _grouped_enabled(session: AsyncSession) -> bool:
 async def grouped_requests_page(
     request: Request, query: str = "", selected_request: uuid.UUID | None = None, error: str | None = None,
     message: str | None = None, period_from: date | None = None,
-    period_to: date | None = None, mode: str = "active", user: User = Depends(central_only),
+    period_to: date | None = None, mode: str = "active", work: bool = False, user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
@@ -1160,7 +1160,7 @@ async def grouped_requests_page(
                s.id AS shipment_id,s.shipment_number,s.status AS shipment_status,s.created_at AS shipment_created_at
         FROM archive_requests r JOIN users u ON u.id=r.requested_by
         LEFT JOIN shipments s ON s.request_id=r.id
-        WHERE (r.requested_by=:actor OR r.status IN (\'submitted\',\'processing\',\'completed\'))
+        WHERE (r.requested_by=:actor OR r.status IN (\'submitted\',\'processing\',\'completed\',\'cancelled\'))
           AND (CAST(:selected_id AS uuid) IS NULL OR r.id=:selected_id)
         ORDER BY r.created_at DESC,r.id
     """), {"actor": user.id, "selected_id": selected_request})).mappings().all()
@@ -1173,7 +1173,7 @@ async def grouped_requests_page(
         mode = "all"
         parents = [p for p in parents if p["status"] in ("completed", "cancelled")]
     if not selected_request:
-        parents = [p for p in parents if
+        parents = [p for p in parents if (not work or p["status"] in ("submitted", "processing")) and
                    (not period_from or p["created_at"].date() >= period_from)
                    and (not period_to or p["created_at"].date() <= period_to)
                    and (mode == "all" or (p["status"] == "cancelled") == (mode == "cancelled"))]
@@ -1201,7 +1201,11 @@ async def grouped_requests_page(
     if len(query) >= 2 and selected_request and parents[0]["status"] == "draft":
         cards = (await session.execute(text("""
             SELECT c.id,c.card_number,c.full_name,c.date_of_birth,
-                   latest.status AS previous_status, latest.resolution_reason_code AS previous_refusal
+                   latest.status AS previous_status, latest.resolution_reason_code AS previous_refusal,
+                   EXISTS (SELECT 1 FROM box_card_memberships m JOIN box_cycles bc ON bc.id=m.box_cycle_id
+                           JOIN box_placements bp ON bp.box_id=bc.box_id
+                           WHERE m.card_id=c.id AND m.removed_at IS NULL AND bc.ended_at IS NULL
+                           AND bp.removed_at IS NULL) AS placed
             FROM cards c JOIN locations l ON l.id=c.current_location_id
             LEFT JOIN LATERAL (
                 SELECT r.status,r.resolution_reason_code FROM card_writeoff_requests r
@@ -1223,7 +1227,7 @@ async def grouped_requests_page(
         context=_central_requests_context(request, user, requests=requests,
             cards=cards, query=query, error=error, success=message,
             selected_request=selected_request, command_key=uuid.uuid4, own_draft=own_draft,
-            period_from=period_from, period_to=period_to, mode=mode),
+            period_from=period_from, period_to=period_to, mode=mode, work=work),
     )
 
 

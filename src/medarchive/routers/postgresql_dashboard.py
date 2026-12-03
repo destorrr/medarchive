@@ -805,16 +805,15 @@ async def target_role_home(request, user, session):
         if user.role == "central_office":
             row = (await session.execute(text("""
                 SELECT
-                  (SELECT count(*) FROM archive_requests WHERE requested_by=:actor
-                    AND status IN ('submitted','processing')) AS requests,
+                  (SELECT count(*) FROM archive_requests WHERE status IN ('submitted','processing')) AS requests,
                   (SELECT count(*) FROM shipments WHERE to_location_id=:loc
                     AND status IN ('in_transit','partially_received')) AS incoming,
                   (SELECT count(*) FROM shipments WHERE from_location_id=:loc
-                    AND issued_by=:actor AND status='draft') AS drafts,
+                    AND status='draft') AS drafts,
                   (SELECT count(*) FROM shipments WHERE from_location_id=:loc
                     AND status IN ('in_transit','partially_received')) AS outgoing
-            """), {"actor": user.id, "loc": location.id})).one()
-            tiles = [("Заявки в архиве", row.requests, "/requests/grouped"),
+            """), {"loc": location.id})).one()
+            tiles = [("Заявки в архиве", row.requests, "/requests/grouped?work=1"),
                      ("Входящие отправления", row.incoming, "/central/receive/grouped"),
                      ("Черновики отправлений", row.drafts, "/shipments?status=draft"),
                      ("Отправлено в архив", row.outgoing, "/shipments?status=in_transit")]

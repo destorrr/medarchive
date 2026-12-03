@@ -741,7 +741,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page.locator(".sidebar nav").get_by_role("link", name="Отправка коробок").click()
             central_page.get_by_role("button", name="Создать коробку", exact=True).click()
             central_page.locator(".flash-success").wait_for()
-            central_page.get_by_role("link", name="Открыть", exact=True).first.click()
+            assert central_page.get_by_role("heading", name="Наполнение коробки").is_visible()
             scanner = central_page.get_by_label("Сканируйте QR медицинской карты")
             scanner.fill(payload)
             scanner.press("Enter")

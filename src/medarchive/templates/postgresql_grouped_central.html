@@ -41,7 +41,7 @@
 <input id="query" name="query" value="{{ query }}" placeholder="Введите фамилию" autocomplete="off" hx-get="/requests/grouped?selected_request={{ parent.id }}" hx-trigger="input changed delay:250ms" hx-target="#co-matches" hx-select="#co-matches" hx-swap="outerHTML" hx-sync="this:replace">
 </form>
 <div id="co-matches">
-{% for card in cards %}<div class="co-item co-row co-between"><span><b>{{ card.card_number }}</b> · {{ card.full_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</span>{{ edit_form(entry,'Добавить в заявку',add=card.id,primary=true) }}</div>
+{% for card in cards %}<div class="co-item co-row co-between"><span><b>{{ card.card_number }}</b> · {{ card.full_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}{% if not card.placed %} · Принята без размещения{% endif %}</span>{{ edit_form(entry,'Добавить в заявку',add=card.id,primary=true) }}</div>
 {% else %}<p class="co-muted">{{ 'Подходящих карт нет.' if query|length >= 2 else 'Введите не менее двух символов ФИО.' }}</p>{% endfor %}
 </div></div>
 <p class="co-muted">В поиск входят только карты на балансе архива, в том числе принятые без размещения.</p>
@@ -67,5 +67,5 @@
 {% endblock %}
 {% block scripts %}<script>
 const toggle=document.getElementById('co-search-toggle');
-if(toggle){const pane=document.getElementById('co-search-pane');toggle.addEventListener('click',()=>{pane.hidden=!pane.hidden;toggle.setAttribute('aria-expanded',String(!pane.hidden));if(!pane.hidden)document.getElementById('query').focus();});}
+if(toggle){const pane=document.getElementById('co-search-pane');toggle.addEventListener('click',()=>{pane.hidden=!pane.hidden;document.getElementById("query").value="";document.getElementById("co-matches").innerHTML='<p class="co-muted">Введите не менее двух символов ФИО.</p>';toggle.setAttribute('aria-expanded',String(!pane.hidden));if(!pane.hidden)document.getElementById('query').focus();});}
 </script>{% endblock %}

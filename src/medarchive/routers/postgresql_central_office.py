@@ -297,6 +297,7 @@ async def central_create_box(
             location_id=location.id, actor_id=user.id, card_ids=card_ids, command_id=command_id
         )
         number = box.box_number
+        new_box_id = box.id
         await session.commit()
     except ValueError as exc:
         await session.rollback()
@@ -311,7 +312,7 @@ async def central_create_box(
         )
     message = f"Коробка {number} создана."
     return RedirectResponse(
-        url=f"/central/packing?message={quote(message, safe='')}", status_code=303
+        url=f"/central/packing?box_id={new_box_id}&message={quote(message, safe='')}", status_code=303
     )
 
 
@@ -332,7 +333,7 @@ async def central_add_card(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_packing_page(request, error=str(exc), user=user, session=session)
+        return await central_packing_page(request, box_id=box_id, error=str(exc), user=user, session=session)
     return RedirectResponse(f"/central/packing?box_id={box_id}&message=Карта+добавлена+в+коробку", status_code=303)
 
 
@@ -353,7 +354,7 @@ async def central_remove_card(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_packing_page(request, error=str(exc), user=user, session=session)
+        return await central_packing_page(request, box_id=box_id, error=str(exc), user=user, session=session)
     return RedirectResponse(f"/central/packing?box_id={box_id}&message=Карта+извлечена+из+коробки", status_code=303)
 
 
@@ -501,11 +502,11 @@ async def central_transfer_confirm(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_transfer_page(request, error=str(exc), user=user, session=session)
+        return await central_packing_page(request, error=str(exc), user=user, session=session)
     except IntegrityError:
         await session.rollback()
         await session.refresh(user)
-        return await central_transfer_page(
+        return await central_packing_page(
             request, error="Отправка заблокирована ограничениями целостности.",
             user=user, session=session,
         )
@@ -551,7 +552,7 @@ async def central_draft_action(
             return RedirectResponse(f"/shipments/{shipment_id}?error=" + quote(str(exc) if isinstance(exc, ValueError) else "Конфликт данных.", safe=""), status_code=303)
         return await central_transfer_page(request, error=str(exc) if isinstance(exc, ValueError)
                                            else "Конфликт данных.", user=user, session=session)
-    target = f"/shipments/{shipment_id}" if return_to_detail else "/central/transfer"
+    target = ("/shipments" if action == "cancel" else f"/shipments/{shipment_id}") if return_to_detail else "/central/transfer"
     return RedirectResponse(url=f"{target}?message={quote(message, safe='')}", status_code=303)
 
 

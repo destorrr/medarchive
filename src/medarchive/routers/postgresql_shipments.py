@@ -210,7 +210,9 @@ async def shipment_list(
         query = query.where(Shipment.status.in_(terminal_statuses))
     if central_outgoing:
         query = query.where(destination.kind == "archive")
-    if status in STATUS_LABELS:
+    if central_outgoing and status == "in_transit":
+        query = query.where(Shipment.status.in_(("in_transit", "partially_received")))
+    elif status in STATUS_LABELS:
         query = query.where(Shipment.status == status)
     if created_from:
         query = query.where(Shipment.created_at >= datetime.combine(created_from, time.min, timezone.utc))
