@@ -45,16 +45,25 @@
 
 /* CO V11 card register and external custody form */
 [data-workspace="central"] .co-v11-cards input[type=checkbox] {width:17px;height:17px;vertical-align:middle}
-[data-workspace="central"] .co-plain-link {color:#116d7b;text-decoration:underline;font-weight:600;overflow-wrap:anywhere}
-[data-workspace="central"] .co-external-form {margin-top:14px;padding:16px;border:1px solid #d8e4e9;border-radius:11px;background:#f9fcfd}
+[data-workspace="central"] .co-plain-link {color:inherit;text-decoration:none;font-weight:600;overflow-wrap:anywhere}
+[data-workspace="central"] .co-external-form {margin:16px 0;padding:18px;border:1px solid #cbdfe5;border-radius:12px;background:#f8fbfc}
 [data-workspace="central"] .co-external-form label,[data-workspace="central"] #co-return-dialog label {display:grid;gap:6px;margin:12px 0;font-weight:400;color:#233c4b}
-[data-workspace="central"] .co-external-form textarea,[data-workspace="central"] #co-return-dialog textarea {min-height:84px;width:100%}
+[data-workspace="central"] .co-external-form textarea,[data-workspace="central"] #co-return-dialog textarea {min-height:90px;width:100%;padding:10px;border:1px solid #c0d1dc;border-radius:8px;resize:vertical}
 [data-workspace="central"] .co-external-form[hidden] {display:none}
 [data-workspace="central"] .co-v11-request button:disabled {opacity:.48;cursor:not-allowed}
 [data-workspace="central"] #co-return-dialog {width:min(500px,90vw);border:1px solid #d8e4e9;border-radius:13px;padding:20px;color:#233c4b}
 [data-workspace="central"] #co-return-dialog::backdrop {background:#153d5255}
 
 [data-workspace="central"] .co-box-heading {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-[data-workspace="central"] .co-scan-panel {padding:16px;border:2px dashed #92c3cc;border-radius:12px;background:#f4fafb;margin:12px 0}
-[data-workspace="central"] .co-scan-panel input {display:block;width:100%;margin-top:10px}
+[data-workspace="central"] .co-scan-panel {padding:16px 20px 26px;border:2px dashed #a6cfdb;border-radius:12px;background:#f4fafc;margin:16px 0;text-align:center;min-height:170px}
+[data-workspace="central"] .co-scan-panel input {display:block;width:100%;max-width:660px;margin:24px auto 0;font-size:16px;padding:13px;border:1px solid #c0d1dc;background:#fff;border-radius:8px}
 [data-workspace="central"] .co-box-match[hidden],[data-workspace="central"] .co-searchpane[hidden] {display:none}
+
+/* Approved V11 final source-level styling corrections. */
+[data-workspace="central"] .co-box-count {border-radius:20px;background:#e5f5ed;padding:7px 12px;font-weight:600;font-size:13px}
+[data-workspace="central"] .co-plain-link:hover {text-decoration:underline}
+[data-workspace="central"] .co-external-form select {display:block;width:100%;padding:10px;border:1px solid #c0d1dc;border-radius:8px;margin-top:5px}
+[data-workspace="central"] .co-v11-request .btn-primary {background:#116d7b;border-color:#116d7b;color:#fff}
+[data-workspace="central"] .co-v11-request .btn-primary:hover:not(:disabled) {background:#0e606c}
+[data-workspace="central"] .co-v11-request .object-timeline {border-left:2px solid #c7e1e6;margin:12px 0 0 8px;padding-left:16px}
+[data-workspace="central"] .co-v11-request .object-timeline article {position:relative;padding:8px 0;border-bottom:1px solid #eaf0f2}

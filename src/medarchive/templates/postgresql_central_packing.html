@@ -19,7 +19,7 @@
 </form>
 {% else %}{% set item = box_items[0] %}
 <h1>Наполнение коробки</h1>
-<div class="co-box-heading"><a class="btn btn-secondary" href="/central/packing">← Ко всем коробкам</a><strong>{{ item.box.box_number }}</strong><span>{{ item.cards|length }} карт</span></div>
+<div class="co-box-heading"><a class="btn btn-secondary" href="/central/packing">← Ко всем коробкам</a><strong>{{ item.box.box_number }}</strong><span class="co-box-count">{{ item.cards|length }} карт</span></div>
 {% if item.state == 'free' %}
 <div class="co-scan-panel"><label for="central-qr"><strong>▣ Сканируйте QR медицинской карты</strong></label><input id="central-qr" autocomplete="off" spellcheck="false" placeholder="Поле сканирования — готово к считыванию"><p role="status" id="co-scan-feedback"></p></div>
 <div class="co-actions"><button type="button" class="btn btn-secondary" id="co-box-search-toggle">Найти карту по ФИО</button></div>
