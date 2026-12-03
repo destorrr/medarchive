@@ -729,8 +729,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 archive_page.locator(".flash-success").wait_for()
 
             central_page.locator(".sidebar nav").get_by_role("link", name="Получение карт").click()
-            central_page.get_by_role("article").filter(has_text=courier_name).get_by_role(
-                "link", name="Открыть отправление"
+            central_page.get_by_role("row").filter(has=central_page.get_by_role("cell", name=request_id, exact=True)).get_by_role(
+                "link", name="Открыть отправление", exact=True
             ).click()
             central_page.get_by_role("checkbox", name=f"Получена карта {number}").check()
             central_page.once("dialog", lambda dialog: dialog.accept())
