@@ -550,40 +550,70 @@ async def central_custody_page(
     request: Request,
     error: str | None = None,
     message: str | None = None,
+    mode: str = "all",
+    selected_card: uuid.UUID | None = None,
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if mode not in ("all", "local", "external", "transit"):
+        raise HTTPException(422)
     location = await _central_location(session)
     cards = []
+    history = []
     if location is not None:
-        active_membership = (
-            select(BoxCardMembership.id)
-            .where(
-                BoxCardMembership.card_id == Card.id,
-                BoxCardMembership.removed_at.is_(None),
-            )
-            .exists()
-        )
-        cards = list((
-            await session.scalars(
-                select(Card).where(
-                    Card.current_location_id == location.id,
-                    Card.current_shipment_id.is_(None),
-                    Card.status == "active",
-                    ~active_membership,
-                ).order_by(Card.card_number)
-            )
-        ).all())
+        rows = (await session.execute(text("""
+            SELECT c.*, b.box_number,
+                   (c.current_shipment_id IS NOT NULL) AS in_transit,
+                   (SELECT max(coalesce(sc.received_at,s.received_at))
+                    FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
+                    WHERE sc.card_id=c.id AND s.to_location_id=:loc) AS accepted_at
+            FROM cards c
+            LEFT JOIN shipments outgoing ON outgoing.id=c.current_shipment_id
+            LEFT JOIN LATERAL (
+                SELECT b.box_number FROM box_card_memberships m
+                JOIN box_cycles bc ON bc.id=m.box_cycle_id
+                JOIN boxes b ON b.id=bc.box_id
+                WHERE m.card_id=c.id AND m.removed_at IS NULL AND bc.ended_at IS NULL
+                LIMIT 1
+            ) b ON true
+            WHERE c.status='active' AND
+                (c.current_location_id=:loc OR outgoing.from_location_id=:loc)
+            ORDER BY c.card_number
+        """), {"loc": location.id})).mappings().all() if await _grouped_enabled(session) else []
+        if not await _grouped_enabled(session):
+            rows = (await session.execute(text("""
+                SELECT c.*, NULL AS box_number, false AS in_transit,
+                       NULL AS accepted_at FROM cards c
+                WHERE c.current_location_id=:loc AND c.status='active'
+                ORDER BY c.card_number
+            """), {"loc": location.id})).mappings().all()
+        cards = [c for c in rows if
+                 (selected_card is None or c["id"] == selected_card)
+                 and (selected_card or mode == "all"
+                      or (mode == "transit" and c["in_transit"])
+                      or (mode == "external" and c["custody_status"] != "available")
+                      or (mode == "local" and not c["in_transit"] and c["custody_status"] == "available"))]
+        if selected_card and cards:
+            history = (await session.execute(text("""
+                SELECT occurred_at,event_type,payload FROM domain_events
+                WHERE aggregate_type='card' AND aggregate_id=:id
+                  AND event_type IN ('card.external_custody_started','card.external_custody_returned')
+                ORDER BY occurred_at DESC,id DESC
+            """), {"id": selected_card})).mappings().all()
+    if selected_card and not cards:
+        raise HTTPException(404)
     return await _render(
         request, user, session, "postgresql_central_custody.html",
-        cards=cards, error=error, success=message,
+        cards=cards, error=error, success=message, mode=mode,
+        selected_card=selected_card, history=history,
     )
 
 
 @router.post("/central/custody/mark")
 async def central_mark_external(
     request: Request,
-    card_id: uuid.UUID = Form(...),
+    card_id: uuid.UUID | None = Form(None),
+    card_ids: list[uuid.UUID] = Form(default=[]),
     custody_status: str = Form(...),
     organization: str = Form(...),
     comment: str = Form(""),
@@ -592,13 +622,17 @@ async def central_mark_external(
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        await PostgreSQLCardCustodyWorkflow(session).mark_external(
-            card_id=card_id,
-            actor_id=user.id,
-            custody_status=custody_status,
-            organization=organization,
-            comment=comment, command_id=command_id,
-        )
+        ids = sorted(set(card_ids or ([card_id] if card_id else [])), key=str)
+        if not ids:
+            raise ValueError("Выберите карты")
+        if card_ids and not comment.strip():
+            raise ValueError("Укажите подробности передачи")
+        for ident in ids:
+            key = uuid.uuid5(command_id, str(ident)) if command_id and card_ids else command_id
+            await PostgreSQLCardCustodyWorkflow(session).mark_external(
+                card_id=ident, actor_id=user.id, custody_status=custody_status,
+                organization=organization, comment=comment, command_id=key,
+            )
         await session.commit()
     except ValueError as exc:
         await session.rollback()
