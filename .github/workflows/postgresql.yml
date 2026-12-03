@@ -138,7 +138,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_numbering_upgrade
           export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_numbering_upgrade
-          python tests/migrations/check_request_number_upgrade.py
+          PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" python tests/migrations/check_request_number_upgrade.py
       - name: Test writeoff execution on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
