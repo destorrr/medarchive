@@ -889,3 +889,6 @@ Baseline e32d56c: Foundation #2137/#2138 and Dedicated #440 success. All eight i
 
 
 Admin V6 acceptance pass 2: baseline 2e8ba12 all three CI success. Artifact 15866575272 published; visual review still open. Protected shelf create/update now requires an existing active section via revision 0066; regression covers missing section on create/update. Branch mutations return to the selected card. System-unit mutation remains open. New CI pending.
+
+
+Admin V6 acceptance pass 3: baseline 67451c8 Foundation #2141/#2142 and Dedicated #442 success. Revision 0067 extends protected directory commands to singleton units with immutable type/id, rename/status, audit, active-user/inventory/shipment/request guards and user assignment guard. Added unit card actions and protected runtime test. CI pending; audit presentation and visual acceptance remain open.

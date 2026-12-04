@@ -170,3 +170,30 @@ async def test_protected_archive_sections(pg_session):
         await service.change_section(actor_id=aid, action="active", section_id=sid, active=True)
         assert (await service.set_shelf_active(shelf_id, True, actor_id=aid)).is_active
         await pg_session.execute(text("RESET ROLE"))
+
+
+@pytest.mark.asyncio
+async def test_protected_system_units(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_active_system_unit_user_guard()') IS NOT NULL")):
+        pytest.skip("System unit schema required")
+    _, _, archive, central, _, archive_user, requester, _ = await seed_locations(pg_session)
+    admin = User(username=uuid4().hex, password_hash="x", full_name="Admin", role="admin", is_active=True)
+    pg_session.add(admin)
+    await pg_session.flush()
+    aid, rid, lid, archive_uid = admin.id, requester.id, archive.id, archive_user.id
+    service = PostgreSQLAdminService(pg_session)
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        with pytest.raises(ValueError):
+            await service.change_system_unit(lid, actor_id=rid, action="update", name="Denied")
+        name = "Archive " + uuid4().hex
+        key = uuid4()
+        changed = await service.change_system_unit(lid, actor_id=aid, action="update", name=name, command_id=key)
+        assert changed.id == lid and changed.kind == "archive" and changed.name == name
+        assert (await service.change_system_unit(lid, actor_id=aid, action="update", name=name, command_id=key)).id == lid
+        with pytest.raises(ValueError):
+            await service.change_system_unit(lid, actor_id=aid, action="active", active=False)
+        await service.update_user(archive_uid, full_name="Archive user", role="archive", branch_id=None, is_active=False, actor_id=aid)
+        assert not (await service.change_system_unit(lid, actor_id=aid, action="active", active=False)).is_active
+        assert (await service.change_system_unit(lid, actor_id=aid, action="active", active=True)).is_active
+        await pg_session.execute(text("RESET ROLE"))

@@ -180,6 +180,33 @@ async def branches_status(
     return _redirect(f"/admin/branches?selected={branch_id}")
 
 
+@router.post("/admin/system-unit/{unit_id}")
+async def system_unit_change(
+    unit_id: uuid.UUID,
+    action: str = Form(...),
+    name: str | None = Form(None),
+    is_active: bool | None = Form(None),
+    command_id: uuid.UUID | None = Form(None),
+    actor: User = Depends(admin_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    if action not in ("update", "active"):
+        raise HTTPException(422)
+    try:
+        unit = await PostgreSQLAdminService(session).change_system_unit(
+            unit_id, actor_id=actor.id, action=action, name=name,
+            active=is_active, command_id=command_id)
+        kind = unit.kind
+        await session.commit()
+    except LookupError as exc:
+        await session.rollback()
+        raise HTTPException(404, detail=str(exc)) from exc
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        raise HTTPException(409, detail=str(exc)) from exc
+    return _redirect(f"/admin/branches?unit={kind}")
+
+
 @router.get("/admin/users")
 async def users_page(
     request: Request,
@@ -616,7 +643,7 @@ AUDIT_EVENT_LABELS = {
     "authn.logout": "Выход из системы",
 }
 for _kind, _label in (("branch", "филиала"), ("courier", "курьера"),
-                      ("shelf", "полки"), ("section", "секции")):
+                      ("shelf", "полки"), ("section", "секции"), ("system_unit", "подразделения")):
     for _action, _title in (("created", "Создание"), ("updated", "Изменение"),
                             ("renamed", "Переименование"), ("activated", "Активация"),
                             ("deactivated", "Деактивация")):
@@ -624,7 +651,7 @@ for _kind, _label in (("branch", "филиала"), ("courier", "курьера"
 
 AUDIT_OBJECT_LABELS = {
     "user": "Сотрудник", "branch": "Филиал", "courier": "Курьер",
-    "archive_shelf": "Архивная полка", "archive_section": "Секция архива",
+    "archive_shelf": "Архивная полка", "archive_section": "Секция архива", "system_unit": "Подразделение",
 }
 
 

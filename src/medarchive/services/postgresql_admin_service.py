@@ -54,7 +54,8 @@ class PostgreSQLAdminService:
             raise ValueError({
                 "scope": "Требуется действующий администратор",
                 "fields": "Заполните обязательные поля",
-                "duplicate": "Секция с таким названием уже существует" if kind == "section" else "Курьер с таким ФИО уже существует",
+                "duplicate": "Запись с таким названием уже существует",
+                "requests": "Есть незавершённые заявки",
                 "section_occupied": "Нельзя деактивировать секцию с активными полками или размещёнными картами и коробками",
                 "section_inactive": "Выберите активную секцию",
                 "users": "Сначала отключите пользователей этого филиала",
@@ -62,8 +63,17 @@ class PostgreSQLAdminService:
                 "shipments": "Нельзя отключить филиал: есть незавершённые отправления",
                 "occupied": "Сначала снимите все коробки и карты с этой полки",
             }.get(row.result_code, "Операция недоступна"))
-        model = {"branch": Branch, "courier": Courier, "shelf": ArchiveShelf, "section": ArchiveSection}[kind]
+        model = {"branch": Branch, "courier": Courier, "shelf": ArchiveShelf, "section": ArchiveSection, "system_unit": Location}[kind]
         return await self.session.get(model, row.object_id, populate_existing=True)
+
+    async def change_system_unit(self, unit_id: uuid.UUID, *, actor_id: uuid.UUID,
+                                 action: str, name: str | None = None,
+                                 active: bool | None = None, command_id: uuid.UUID | None = None) -> Location:
+        result = await self._protected_directory(actor_id=actor_id, kind="system_unit",
+            action=action, object_id=unit_id, first=name, active=active, command_id=command_id)
+        if result is None:
+            raise RuntimeError("Защищённая команда подразделений отсутствует")
+        return result
 
     async def list_branches(self) -> list[Branch]:
         result = await self.session.execute(

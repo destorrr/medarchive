@@ -5,10 +5,17 @@
 <a class="btn btn-secondary" href="/admin/branches">← К списку</a>
 <h1 class="admin-v6-detail-heading">Подотчётные подразделения</h1>
 {% if fixed_item %}
-<h2>{{ fixed_item.name }}</h2>
+<form class="admin-v6-form" method="post" action="/admin/system-unit/{{ fixed_item.id }}">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="action" value="update">
+<div class="form-group"><label for="system-unit-name">Наименование</label><input id="system-unit-name" name="name" maxlength="255" required value="{{ fixed_item.name }}"></div>
+<button type="submit" class="btn btn-primary">Сохранить</button>
+</form>
 <p>Тип: {{ 'Центральный офис' if fixed_item.kind == 'central_office' else 'Архив' }}</p>
 <p><span class="admin-v6-tag">{{ 'Активен' if fixed_item.is_active else 'Неактивен' }}</span></p>
-<p class="admin-v6-hint">Системное подразделение. Доступен просмотр.</p>
+<form class="workspace-actions" method="post" action="/admin/system-unit/{{ fixed_item.id }}">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="action" value="active"><input type="hidden" name="is_active" value="{{ 'false' if fixed_item.is_active else 'true' }}">
+<button type="submit" class="btn btn-secondary">{{ 'Деактивировать' if fixed_item.is_active else 'Активировать' }}</button>
+</form>
 {% else %}
 <form class="admin-v6-form" method="post" action="{{ '/admin/branches/' ~ selected_item.id ~ '/edit' if selected_item else '/admin/branches' }}">
     <input type="hidden" name="command_id" value="{{ command_key() }}">
