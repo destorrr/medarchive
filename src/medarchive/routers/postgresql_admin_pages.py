@@ -601,6 +601,41 @@ async def archive_section_change(
     return _redirect(f"/admin/sections?tab=sections&selected={selected}")
 
 
+AUDIT_EVENT_LABELS = {
+    "admin.user_created": "Создание сотрудника",
+    "admin.user_updated": "Сохранение профиля",
+    "admin.user_role_changed": "Изменение роли",
+    "admin.user_activated": "Активация сотрудника",
+    "admin.user_deactivated": "Деактивация сотрудника",
+    "admin.permission_granted": "Назначение полномочия",
+    "admin.permission_revoked": "Отзыв полномочия",
+    "admin.credential_reset": "Сброс пароля",
+    "authn.password_changed": "Изменение пароля",
+    "authn.login_succeeded": "Вход в систему",
+    "authn.logout": "Выход из системы",
+}
+for _kind, _label in (("branch", "филиала"), ("courier", "курьера"),
+                      ("shelf", "полки"), ("section", "секции")):
+    for _action, _title in (("created", "Создание"), ("updated", "Изменение"),
+                            ("renamed", "Переименование"), ("activated", "Активация"),
+                            ("deactivated", "Деактивация")):
+        AUDIT_EVENT_LABELS[f"admin.{_kind}_{_action}"] = f"{_title} {_label}"
+
+AUDIT_OBJECT_LABELS = {
+    "user": "Сотрудник", "branch": "Филиал", "courier": "Курьер",
+    "archive_shelf": "Архивная полка", "archive_section": "Секция архива",
+}
+
+
+def _audit_result(payload):
+    value = (payload or {}).get("result")
+    if value in ("success", "ok"):
+        return "Успешно"
+    if value in ("denied", "failure", "failed", "error"):
+        return "Отказ" if value == "denied" else "Ошибка"
+    return "—"
+
+
 @router.get("/admin/audit")
 async def admin_audit_page(
     request: Request,
@@ -672,6 +707,9 @@ async def admin_audit_page(
             "event": row,
             "actor_name": row.actor_name or "Не указан",
             "actor_username": row.actor_username or "",
+            "event_label": AUDIT_EVENT_LABELS.get(row.event_type, row.event_type),
+            "object_label": AUDIT_OBJECT_LABELS.get(row.aggregate_type, row.aggregate_type),
+            "result_label": _audit_result(row.payload),
         }
         for row in rows
     ]

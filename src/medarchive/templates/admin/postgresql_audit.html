@@ -1,112 +1,16 @@
 {% extends "base.html" %}
+{% block title %}Аудит безопасности — МедАрхив{% endblock %}
 {% block content %}
-<section class="page-header admin-page-header">
-    <div>
-        <div class="eyebrow">Администрирование · Контроль</div>
-        <h1>Журнал административных действий</h1>
-        <p class="page-description">Неизменяемая история операций с учётными записями и справочниками системы</p>
-    </div>
-    <a class="btn btn-secondary" href="/admin">К настройкам</a>
-</section>
-
-<section class="panel audit-filter-panel">
-    <div class="panel-heading">
-        <div>
-            <h2>Фильтры журнала</h2>
-            <p class="page-description">Отбор событий по типу операции, объекту, сотруднику и дате</p>
-        </div>
-        <span class="status-pill status-pill-muted">Только просмотр</span>
-    </div>
-    <form method="get" action="/admin/audit" class="audit-filter-form">
-        <div class="form-group">
-            <label for="event_type">Тип события</label>
-            <select id="event_type" name="event_type">
-                <option value="">Все события</option>
-                {% for value in event_types %}<option value="{{ value }}" {% if selected_event_type == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
-            </select>
-        </div>
-        <div class="form-group">
-            <label for="aggregate_type">Тип объекта</label>
-            <select id="aggregate_type" name="aggregate_type">
-                <option value="">Все объекты</option>
-                {% for value in aggregate_types %}<option value="{{ value }}" {% if selected_aggregate_type == value %}selected{% endif %}>{{ value }}</option>{% endfor %}
-            </select>
-        </div>
-        <div class="form-group">
-            <label for="actor_id">Сотрудник</label>
-            <select id="actor_id" name="actor_id">
-                <option value="">Все сотрудники</option>
-                {% for actor in actors %}<option value="{{ actor.id }}" {% if selected_actor_id == actor.id|string %}selected{% endif %}>{{ actor.full_name }} ({{ actor.username }})</option>{% endfor %}
-            </select>
-        </div>
-        <div class="form-group">
-            <label for="date_from">С даты</label>
-            <input id="date_from" name="date_from" type="date" value="{{ date_from }}">
-        </div>
-        <div class="form-group">
-            <label for="date_to">По дату</label>
-            <input id="date_to" name="date_to" type="date" value="{{ date_to }}">
-        </div>
-        <div class="audit-filter-actions">
-            <button class="btn btn-primary" type="submit">Применить</button>
-            <a class="btn btn-quiet" href="/admin/audit">Сбросить</a>
-        </div>
-    </form>
-</section>
-
-<section class="panel admin-table-panel audit-results-panel">
-    <div class="panel-heading">
-        <div>
-            <h2>Записи журнала</h2>
-            <p class="page-description">События отсортированы от новых к старым</p>
-        </div>
-        <span class="admin-record-count">Найдено: {{ total }}</span>
-    </div>
-    {% if events %}
-    <div class="table-wrap" tabindex="0" role="region" aria-label="Журнал административных действий; прокручивается по горизонтали">
-        <table class="admin-audit-table">
-            <thead><tr><th>Дата и время</th><th>Событие</th><th>Объект</th><th>Идентификатор</th><th>Сотрудник</th><th>Данные</th></tr></thead>
-            <tbody>
-            {% for item in events %}
-                <tr>
-                    <td class="audit-date">{{ item.event.occurred_at }}</td>
-                    <td><span class="audit-event-type">{{ item.event.event_type }}</span></td>
-                    <td>{{ item.event.aggregate_type }}</td>
-                    <td class="audit-aggregate-id">{{ item.event.aggregate_id }}</td>
-                    <td><div class="audit-actor"><strong>{{ item.actor_name }}</strong>{% if item.actor_username %}<span>{{ item.actor_username }}</span>{% endif %}</div></td>
-                    <td>
-                        <details class="audit-payload-details">
-                            <summary>Показать данные</summary>
-                            {% if item.event.source in ['security', 'legacy'] %}
-                            {% if item.event.event_type in ['admin.permission_granted', 'admin.permission_revoked'] %}<p>Полномочие: {{ item.event.payload.get('permission_code', '—') }}</p>
-                            {% elif item.event.event_type == 'admin.credential_reset' %}<p>Сгенерирован временный пароль</p>
-                            {% elif item.event.event_type == 'authn.password_changed' %}<p>Пароль изменён</p>
-                            {% elif item.event.event_type == 'authn.login_succeeded' %}<p>Успешный вход</p>
-                            {% elif item.event.event_type == 'authn.logout' %}<p>Выход из системы</p>
-                            {% elif item.event.event_type in ['admin.branch_created', 'admin.branch_updated', 'admin.branch_activated', 'admin.branch_deactivated', 'admin.courier_created', 'admin.courier_renamed', 'admin.courier_activated', 'admin.courier_deactivated', 'admin.shelf_created', 'admin.shelf_updated', 'admin.shelf_activated', 'admin.shelf_deactivated', 'admin.user_created', 'admin.user_updated', 'admin.user_role_changed'] %}
-                            {% for key in ['code','name','full_name','username','role','branch_id','is_active','section_name','shelf_name','password_changed'] %}{% if key in item.event.payload %}<p>{{ key }}: {{ item.event.payload[key] }}</p>{% endif %}{% endfor %}
-                            {% for state in ['before','after'] %}{% if state in item.event.payload %}<p>{{ 'До' if state == 'before' else 'После' }}</p>{% for key in ['code','name','full_name','role','branch_id','is_active','section_name','shelf_name'] %}{% if key in item.event.payload[state] %}<p>{{ key }}: {{ item.event.payload[state][key] }}</p>{% endif %}{% endfor %}{% endif %}{% endfor %}
-                            {% else %}<p>Событие безопасности</p>{% endif %}
-                            {% endif %}
-                        </details>
-                    </td>
-                </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <div class="audit-pagination">
-        <span>Страница {{ page }} · до {{ page_size }} записей на странице</span>
-        <div>
-            {% if has_previous %}<a class="btn btn-quiet btn-sm" href="{{ previous_url }}">Назад</a>{% endif %}
-            {% if has_next %}<a class="btn btn-secondary btn-sm" href="{{ next_url }}">Далее</a>{% endif %}
-        </div>
-    </div>
-    {% else %}
-    <div class="empty-state audit-empty-state">
-        <strong>События не найдены</strong>
-        <span>Попробуйте изменить параметры фильтра или сбросить их, чтобы увидеть другие административные записи.</span>
-    </div>
-    {% endif %}
-</section>
+<h1>Аудит безопасности</h1>
+<p class="admin-v6-hint">Административные события отдельно от истории движения медицинских карт.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Аудит безопасности">
+<table class="data admin-v6-table admin-audit-table">
+<thead><tr><th>Дата и время</th><th>Событие</th><th>Инициатор</th><th>Объект</th><th>Результат</th></tr></thead>
+<tbody>
+{% for item in events %}
+<tr><td>{{ item.event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ item.event_label }}</td><td>{{ item.actor_name }}</td><td>{{ item.object_label }}</td><td>{{ item.result_label }}</td></tr>
+{% else %}<tr><td colspan="5">События не найдены</td></tr>{% endfor %}
+</tbody></table>
+</div>
+{% if has_previous or has_next %}<div class="audit-pagination"><span>Страница {{ page }}</span><div>{% if has_previous %}<a class="btn btn-secondary btn-sm" href="{{ previous_url }}">Назад</a>{% endif %}{% if has_next %}<a class="btn btn-secondary btn-sm" href="{{ next_url }}">Далее</a>{% endif %}</div></div>{% endif %}
 {% endblock %}

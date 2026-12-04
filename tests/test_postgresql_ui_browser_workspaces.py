@@ -379,8 +379,12 @@ def _assert_admin_filters_and_forms(page, path):
         "/admin/branches": ("#branch-code", "#branch-name"),
         "/admin/couriers": ("#courier-full-name",),
         "/admin/sections": ("#shelf-section-name", "#shelf-name"),
-        "/admin/audit": ("#event_type", "#aggregate_type", "#actor_id", "#date_from", "#date_to"),
     }
+    if path == "/admin/audit":
+        assert page.get_by_role("heading", name="Аудит безопасности", exact=True).is_visible()
+        assert page.locator("main table thead th").all_inner_texts() == ["Дата и время", "Событие", "Инициатор", "Объект", "Результат"]
+        assert page.locator("main form").count() == 0
+        return
     if path not in expected:
         return
     if path == "/admin/users":
