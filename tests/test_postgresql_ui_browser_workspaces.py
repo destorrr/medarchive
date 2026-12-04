@@ -391,6 +391,12 @@ def _assert_admin_filters_and_forms(page, path):
         page.locator("#admin-unit-query").fill("")
         assert page.locator("#branch-code").count() == 0
         page.get_by_role("link", name="Добавить подразделение").click()
+    if path == "/admin/couriers":
+        page.locator("#admin-courier-query").fill("no-match-courier-xyz")
+        assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
+        page.locator("#admin-courier-query").fill("")
+        assert page.locator("#courier-full-name").count() == 0
+        page.get_by_role("link", name="Добавить", exact=True).click()
     for selector in expected[path]:
         assert page.locator(selector).count() == 1, (path, selector)
         assert page.locator(selector).is_visible(), (path, selector)
@@ -401,6 +407,9 @@ def _assert_admin_filters_and_forms(page, path):
     form = page.locator("form").filter(has=page.locator(expected[path][0]))
     assert form.count() == 1, (path, "expected form is missing")
     assert form.locator("button[type=submit]").count() >= 1, path
+    if path == "/admin/couriers":
+        page.get_by_role("link", name="← К списку").click()
+        assert page.locator("#admin-courier-status").is_visible()
     if path == "/admin/branches":
         page.get_by_role("link", name="← К списку").click()
         assert page.locator("#admin-unit-status").is_visible()

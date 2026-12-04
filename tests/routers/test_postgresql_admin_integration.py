@@ -108,10 +108,13 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
             # Verify courier workspace empty state, creation, and status changes.
             couriers_page = await client.get("/admin/couriers")
             assert couriers_page.status_code == 200, couriers_page.text
-            assert "Добавить курьера" in couriers_page.text
+            assert "Добавить" in couriers_page.text
             assert "Список курьеров" in couriers_page.text
-            assert 'id="courier-full-name"' in couriers_page.text
-            assert "Курьеры ещё не добавлены" in couriers_page.text
+            assert 'id="admin-courier-query"' in couriers_page.text
+            assert 'id="courier-full-name"' not in couriers_page.text
+            creation = await client.get("/admin/couriers?create=true")
+            assert creation.status_code == 200
+            assert 'id="courier-full-name"' in creation.text
             courier_name = f"Тестовый Курьер {uuid.uuid4().hex[:8]}"
             response = await client.post(
                 "/admin/couriers",
@@ -133,7 +136,7 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
             courier_page = await client.get("/admin/couriers", params={"selected": str(courier_id)})
             assert courier_page.status_code == 200
             assert f'action="/admin/couriers/{courier_id}/status"' in courier_page.text
-            assert "Отключить" in courier_page.text
+            assert "Деактивировать" in courier_page.text
             response = await client.post(
                 f"/admin/couriers/{courier_id}/status",
                 data={"is_active": "false"},
@@ -143,7 +146,7 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
                 courier = await session.get(Courier, courier_id)
                 assert courier is not None and courier.is_active is False
             couriers_page = await client.get("/admin/couriers")
-            assert "Отключён" in couriers_page.text
+            assert "Неактивен" in couriers_page.text
             response = await client.post(
                 f"/admin/couriers/{courier_id}/status",
                 data={"is_active": "true"},

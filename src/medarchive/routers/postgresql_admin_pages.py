@@ -392,9 +392,12 @@ async def users_card_correct(
 async def couriers_page(
     request: Request,
     selected: uuid.UUID | None = None,
+    create: bool = False,
     user: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if selected and create:
+        raise HTTPException(400)
     couriers = await PostgreSQLAdminService(session).list_couriers()
     selected_item = next((item for item in couriers if item.id == selected), None) if selected else None
     if selected and selected_item is None:
@@ -402,7 +405,7 @@ async def couriers_page(
     return request.app.state.templates.TemplateResponse(
         request=request,
         name="admin/postgresql_couriers.html",
-        context=_context(request, user, couriers=couriers, selected_item=selected_item),
+        context=_context(request, user, couriers=couriers, selected_item=selected_item, creating=create),
     )
 
 
@@ -414,14 +417,15 @@ async def couriers_create(
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        await PostgreSQLAdminService(session).create_courier(
+        courier = await PostgreSQLAdminService(session).create_courier(
             full_name=full_name, actor_id=actor.id, command_id=command_id
         )
+        courier_id = courier.id
         await session.commit()
     except ValueError as exc:
         await session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _redirect("/admin/couriers")
+    return _redirect(f"/admin/couriers?selected={courier_id}")
 
 
 @router.post("/admin/couriers/{courier_id}/edit")
@@ -443,7 +447,7 @@ async def couriers_edit(
     except ValueError as exc:
         await session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _redirect("/admin/couriers")
+    return _redirect(f"/admin/couriers?selected={courier_id}")
 
 
 @router.post("/admin/couriers/{courier_id}/status")
@@ -465,7 +469,7 @@ async def couriers_status(
     except ValueError as exc:
         await session.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return _redirect("/admin/couriers")
+    return _redirect(f"/admin/couriers?selected={courier_id}")
 
 
 @router.get("/admin/sections")
