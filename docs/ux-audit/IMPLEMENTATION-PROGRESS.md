@@ -875,3 +875,6 @@ Exposed existing protected box writeoff on storage detail for active empty unpla
 ## Administrator V6 — implementation start
 
 Baseline 786cc27: Foundation #2109/#2110, Dedicated #426 success. Read approved UX-08-04-ADMIN-APPROVED-V6 HTML/CSS/JS. First package aligns home six tiles, heading, explanatory text and navigation title. Analytics remains accessible via account header as a separate workspace; incident route and existing permissions remain unchanged. Browser assertion checks six approved tiles. Next: users, directories, archive structure, global object viewing and security audit. CI pending.
+
+
+Admin V6 users package 1: baseline 58d35b6 Foundation #2113/#2114 Dedicated #428 success. Implemented six-column user register, automatic name/login search and activity filter, separate creation screen with role-dependent branch and administrator password fields. Existing creation security and server validation retained. HTTP/browser tests adjusted. Profile tabs and remaining directories next; CI pending.

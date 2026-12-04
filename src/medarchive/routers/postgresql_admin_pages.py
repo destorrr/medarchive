@@ -174,6 +174,7 @@ async def branches_status(
 @router.get("/admin/users")
 async def users_page(
     request: Request,
+    create: bool = False,
     user: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -184,7 +185,7 @@ async def users_page(
         request=request,
         name="admin/postgresql_users.html",
         context=_context(
-            request, user, users=users, branches=branches,
+            request, user, users=users, branches=branches, creating=create,
             role_options=ROLE_OPTIONS, permissions=await service.list_user_permissions(),
         ),
     )

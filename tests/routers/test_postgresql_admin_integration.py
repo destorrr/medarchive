@@ -84,9 +84,12 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
             assert incidents.status_code == 200, incidents.text
             users_page = await client.get("/admin/users")
             assert users_page.status_code == 200, users_page.text
-            assert "Новый сотрудник" in users_page.text
+            assert "Добавить сотрудника" in users_page.text
             assert "Список пользователей" in users_page.text
-            assert 'name="username"' in users_page.text
+            assert 'id="admin-user-query"' in users_page.text
+            creation = await client.get("/admin/users?create=true")
+            assert creation.status_code == 200 and "Новый сотрудник" in creation.text
+            assert 'name="username"' in creation.text
 
             # Verify the redesigned branch workspace and its empty state.
             branches_page = await client.get("/admin/branches")

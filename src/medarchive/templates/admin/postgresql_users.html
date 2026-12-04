@@ -1,51 +1,38 @@
 {% extends "base.html" %}
 {% block title %}Пользователи — Администрирование{% endblock %}
 {% block content %}
-<header class="page-header admin-page-header">
-    <div>
-        <p class="eyebrow"><a href="/admin">Администрирование</a> / Доступ</p>
-        <h1>Пользователи и роли</h1>
-        <p class="page-description">Создание учётных записей, назначение полномочий и управление доступом сотрудников.</p>
-    </div>
-    <span class="badge badge-neutral">{{ users|length }} учётных записей</span>
-</header>
-
-<details class="card admin-form-panel directory-form">
-    <summary>Новый сотрудник</summary>
-    <p class="muted">Для роли «Филиал» укажите действующий филиал.</p>
-    <form class="admin-create-grid" method="post" action="/admin/users">
+{% if creating %}
+<a class="btn btn-secondary" href="/admin/users">← К списку</a>
+<h1 class="admin-v6-detail-heading">Новый сотрудник</h1>
+<form class="admin-v6-form" method="post" action="/admin/users">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
         <div class="form-group"><label for="new-username">Логин</label><input id="new-username" type="text" name="username" maxlength="128" autocomplete="off" required></div>
-        <div class="form-group"><label for="new-full-name">ФИО сотрудника</label><input id="new-full-name" type="text" name="full_name" maxlength="255" required></div>
+        <div class="form-group"><label for="new-full-name">ФИО</label><input id="new-full-name" type="text" name="full_name" maxlength="255" required></div>
         <div class="form-group"><label for="new-password">Пароль</label><input id="new-password" type="password" name="password" minlength="4" autocomplete="new-password" required><span class="field-hint">Не менее 4 символов</span></div>
         <div class="form-group"><label for="new-role">Роль</label><select id="new-role" name="role" required><option value="" disabled selected>Выберите роль</option>{% for r in role_options %}<option value="{{ r.value }}">{{ r.label }}</option>{% endfor %}</select></div>
-        <div class="form-group"><label for="new-branch">Филиал</label><select id="new-branch" name="branch_id"><option value="">— Без филиала —</option>{% for b in branches %}{% if b.is_active %}<option value="{{ b.id }}">{{ b.code }} — {{ b.name }}</option>{% endif %}{% endfor %}</select></div>
-        <div class="form-group"><label for="new-admin-password">Ваш пароль (при назначении администратора)</label><input id="new-admin-password" type="password" name="admin_password" autocomplete="current-password"></div>
-        <div class="admin-form-submit"><button type="submit" class="btn btn-primary">Создать пользователя</button></div>
+        <div class="form-group" id="admin-branch-field"><label for="new-branch">Подотчётное подразделение</label><select id="new-branch" name="branch_id"><option value="">— Без филиала —</option>{% for b in branches %}{% if b.is_active %}<option value="{{ b.id }}">{{ b.code }} — {{ b.name }}</option>{% endif %}{% endfor %}</select></div>
+        <div class="form-group" id="admin-password-field"><label for="new-admin-password">Ваш пароль (при назначении администратора)</label><input id="new-admin-password" type="password" name="admin_password" autocomplete="current-password"></div>
+        <div class="admin-form-submit"><button type="submit" class="btn btn-primary">Создать</button></div>
     </form>
-</details>
-
-<section class="card admin-table-panel">
-    <div class="panel-heading"><div><p class="eyebrow">Действующие и заблокированные</p><h2>Список пользователей</h2><p class="page-description">Изменения вступают в силу после сохранения. Сброс пароля выполняется отдельной операцией.</p></div></div>
-    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблица пользователей; прокручивается по горизонтали">
-        <table class="data admin-users-table">
-            <thead><tr><th>Сотрудник</th><th>Роль</th><th>Филиал</th><th>Статус и управление</th></tr></thead>
-            <tbody>
-            {% for u in users %}
-                <tr>
-                    <td><div class="admin-user-identity"><strong>{{ u.full_name }}</strong><span>@{{ u.username }}</span><small>Создан: {{ u.created_at.strftime("%d.%m.%Y") if u.created_at else "—" }}</small></div></td>
-                    <td>{{ (role_options|selectattr('value', 'equalto', u.role)|map(attribute='label')|first) or u.role }}</td>
-                    <td>{{ branches|selectattr('id', 'equalto', u.branch_id)|map(attribute='name')|first|default('—') }}</td>
-                    <td>
-                        <span class="badge badge-{{ 'completed' if u.is_active else 'neutral' }}">{{ 'Активен' if u.is_active else 'Неактивен' }}</span>
-                        <a class="btn btn-secondary" href="/admin/users/{{ u.id }}">Карточка сотрудника</a>
-                    </td>
-                </tr>
-            {% else %}
-                <tr><td colspan="4"><div class="empty-state"><strong>Пользователей пока нет</strong><span>Создайте первую учётную запись с помощью формы выше.</span></div></td></tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</section>
+<p id="admin-role-hint" class="admin-v6-hint"></p>
+<script>
+(()=>{const role=document.getElementById('new-role'),branch=document.getElementById('new-branch'),password=document.getElementById('new-admin-password'),hint=document.getElementById('admin-role-hint');
+function update(){const r=role.value;document.getElementById('admin-branch-field').hidden=r!=='branch';branch.required=r==='branch';if(r!=='branch')branch.value='';document.getElementById('admin-password-field').hidden=r!=='admin';password.required=r==='admin';if(r!=='admin')password.value='';hint.textContent=r==='admin'?'Администратор не привязан к подразделению.':r==='archive'?'Подотчётное подразделение: Архив':r==='central_office'?'Подотчётное подразделение: Центральный офис':'';}
+role.addEventListener('change',update);update();})();
+</script>
+{% else %}
+<h1>Пользователи</h1>
+<div class="admin-v6-row"><input id="admin-user-query" placeholder="Поиск" aria-label="Поиск по ФИО или логину" autocomplete="off"><select id="admin-user-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></div>
+<a class="btn btn-primary" href="/admin/users?create=true">Добавить сотрудника</a>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Список пользователей">
+<table class="data admin-v6-table"><thead><tr><th>ФИО</th><th>Логин</th><th>Роль</th><th>Подразделение</th><th>Статус</th><th>Действие</th></tr></thead><tbody>
+{% for u in users %}
+<tr data-admin-user="{{ u.full_name }} {{ u.username }}" data-status="{{ 'active' if u.is_active else 'inactive' }}"><td>{{ u.full_name }}</td><td>{{ u.username }}</td><td>{{ (role_options|selectattr('value','equalto',u.role)|map(attribute='label')|first) or u.role }}</td><td>{% if u.role == 'branch' %}{{ branches|selectattr('id','equalto',u.branch_id)|map(attribute='name')|first|default('—') }}{% elif u.role == 'central_office' %}Центральный офис{% elif u.role == 'archive' %}Архив{% else %}—{% endif %}</td><td><span class="admin-v6-tag">{{ 'Активен' if u.is_active else 'Неактивен' }}</span></td><td><a class="btn btn-secondary" href="/admin/users/{{ u.id }}">Открыть</a></td></tr>
+{% endfor %}
+<tr id="admin-users-empty" {% if users %}hidden{% endif %}><td colspan="6">Ничего не найдено</td></tr>
+</tbody></table></div>
+<script>
+(()=>{const query=document.getElementById('admin-user-query'),status=document.getElementById('admin-user-status'),rows=[...document.querySelectorAll('[data-admin-user]')],empty=document.getElementById('admin-users-empty');const norm=v=>v.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');function filter(){let count=0;for(const row of rows){row.hidden=!(norm(row.dataset.adminUser).includes(norm(query.value))&&(status.value==='all'||status.value===row.dataset.status));if(!row.hidden)count++;}empty.hidden=count>0;}query.addEventListener('input',filter);status.addEventListener('change',filter);})();
+</script>
+{% endif %}
 {% endblock %}

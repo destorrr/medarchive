@@ -384,7 +384,7 @@ def _assert_admin_filters_and_forms(page, path):
     if path not in expected:
         return
     if path == "/admin/users":
-        page.locator("summary").filter(has_text="Новый сотрудник").press("Enter")
+        page.get_by_role("link", name="Добавить сотрудника").click()
     for selector in expected[path]:
         assert page.locator(selector).count() == 1, (path, selector)
         assert page.locator(selector).is_visible(), (path, selector)
@@ -393,6 +393,12 @@ def _assert_admin_filters_and_forms(page, path):
     form = page.locator("form").filter(has=page.locator(expected[path][0]))
     assert form.count() == 1, (path, "expected form is missing")
     assert form.locator("button[type=submit]").count() >= 1, path
+    if path == "/admin/users":
+        page.get_by_role("link", name="← К списку").click()
+        page.locator("#admin-user-query").fill("no-match-user-xyz")
+        assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
+        page.locator("#admin-user-query").fill("")
+        assert page.locator("[data-admin-user]").first.is_visible()
 
 
 def _assert_status_contrast(page, path):
@@ -864,7 +870,7 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                             assert page.get_by_role("heading", name="Хранение", exact=True).is_visible()
                     page.screenshot(path=artifact_dir / f"archive-v14-{expected.index(label)+1}-application.png", full_page=True)
                 if role == "admin" and label == "Пользователи":
-                    page.get_by_role("link", name="Карточка сотрудника", exact=True).first.click()
+                    page.locator(".admin-v6-table").get_by_role("link", name="Открыть", exact=True).first.click()
                     tabs = page.get_by_role("navigation", name="Вкладки карточки сотрудника")
                     assert tabs.get_by_role("link").all_inner_texts() == [
                         "Профиль", "Полномочия", "Безопасность", "История изменений"

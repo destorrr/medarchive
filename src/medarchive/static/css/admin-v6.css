@@ -5,3 +5,15 @@
 [data-workspace="admin"] .admin-v6-home .workspace-tile {display:block;padding:20px;border:1px solid #d8e4e9;border-radius:11px;background:#f9fcfd;color:#233c4b}
 [data-workspace="admin"] .admin-v6-home .workspace-tile:hover {background:#edf8fa}
 [data-workspace="admin"] .admin-v6-home .workspace-tile p {margin:1em 0;color:#667d8b}
+
+[data-workspace="admin"] .admin-v6-row {display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
+[data-workspace="admin"] .admin-v6-table {border-collapse:collapse;width:100%;margin-top:12px}
+[data-workspace="admin"] .admin-v6-table th,[data-workspace="admin"] .admin-v6-table td {text-align:left;border-bottom:1px solid #e5edf0;padding:11px 8px}
+[data-workspace="admin"] .admin-v6-table th {font-size:13px;color:#667d8b}
+[data-workspace="admin"] .admin-v6-table .btn {white-space:nowrap}
+[data-workspace="admin"] .admin-v6-tag {display:inline-block;background:#eaf3f6;border-radius:20px;padding:5px 10px;font-size:13px;white-space:nowrap}
+[data-workspace="admin"] .admin-v6-form {max-width:460px}
+[data-workspace="admin"] .admin-v6-form .form-group {display:grid;gap:5px;margin:12px 0}
+[data-workspace="admin"] .admin-v6-form input,[data-workspace="admin"] .admin-v6-form select {width:100%}
+[data-workspace="admin"] .admin-v6-form [hidden],[data-workspace="admin"] .admin-v6-table tr[hidden] {display:none!important}
+[data-workspace="admin"] .admin-v6-detail-heading {margin-top:16px}
