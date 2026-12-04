@@ -80,17 +80,25 @@ async def admin_home(
 async def branches_page(
     request: Request,
     selected: uuid.UUID | None = None,
+    create: bool = False,
+    unit: str | None = None,
     user: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     branches = await PostgreSQLAdminService(session).list_branches()
+    fixed_units = list((await session.scalars(select(Location).where(Location.kind.in_(("central_office", "archive"))).order_by(Location.kind))).all())
+    fixed_item = next((item for item in fixed_units if item.kind == unit), None)
+    if unit and fixed_item is None:
+        raise HTTPException(404)
+    if sum((bool(selected), create, bool(unit))) > 1:
+        raise HTTPException(400)
     selected_item = next((item for item in branches if item.id == selected), None) if selected else None
     if selected and selected_item is None:
         raise HTTPException(404)
     return request.app.state.templates.TemplateResponse(
         request=request,
         name="admin/postgresql_branches.html",
-        context=_context(request, user, branches=branches, selected_item=selected_item),
+        context=_context(request, user, branches=branches, selected_item=selected_item, creating=create, fixed_units=fixed_units, fixed_item=fixed_item),
     )
 
 
