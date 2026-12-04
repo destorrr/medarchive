@@ -385,14 +385,25 @@ def _assert_admin_filters_and_forms(page, path):
         return
     if path == "/admin/users":
         page.get_by_role("link", name="Добавить сотрудника").click()
+    if path == "/admin/branches":
+        page.locator("#admin-unit-query").fill("no-match-unit-xyz")
+        assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
+        page.locator("#admin-unit-query").fill("")
+        assert page.locator("#branch-code").count() == 0
+        page.get_by_role("link", name="Добавить подразделение").click()
     for selector in expected[path]:
         assert page.locator(selector).count() == 1, (path, selector)
         assert page.locator(selector).is_visible(), (path, selector)
+    if path == "/admin/branches":
+        assert page.locator("#branch-type").is_visible()
     if path == "/admin/couriers":
         assert page.locator("#courier-phone").count() == 0
     form = page.locator("form").filter(has=page.locator(expected[path][0]))
     assert form.count() == 1, (path, "expected form is missing")
     assert form.locator("button[type=submit]").count() >= 1, path
+    if path == "/admin/branches":
+        page.get_by_role("link", name="← К списку").click()
+        assert page.locator("#admin-unit-status").is_visible()
     if path == "/admin/users":
         page.get_by_role("link", name="← К списку").click()
         page.locator("#admin-user-query").fill("no-match-user-xyz")
