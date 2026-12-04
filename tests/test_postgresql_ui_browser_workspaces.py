@@ -605,12 +605,17 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             courier_name = f"Синтетический курьер {suffix}"
             second_courier = f"Второй курьер {suffix}"
             for name in (courier_name, second_courier):
+                admin_page.get_by_role("link", name="Добавить", exact=True).click()
                 admin_page.locator("#courier-full-name").fill(name)
                 admin_page.locator('form[action="/admin/couriers"] button[type=submit]').click()
+                admin_page.wait_for_url("**/admin/couriers?selected=*")
+                assert admin_page.locator("#courier-full-name").input_value() == name
+                admin_page.get_by_role("link", name="← К списку").click()
                 admin_page.get_by_text(name, exact=True).first.wait_for()
             courier_row = admin_page.get_by_role("row").filter(has_text=courier_name)
-            courier_row.get_by_role("link", name="Открыть карточку").click()
-            assert admin_page.get_by_role("heading", name="Курьер", exact=True).is_visible()
+            courier_row.get_by_role("link", name="Открыть", exact=True).click()
+            assert admin_page.get_by_role("heading", name="Курьеры", exact=True).is_visible()
+            assert admin_page.locator("#courier-full-name").input_value() == courier_name
             admin_page.screenshot(path=artifact_dir / "admin-courier-application.png", full_page=True)
 
         # The courier directory was changed in another browser session.
