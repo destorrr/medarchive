@@ -213,8 +213,8 @@ def upgrade():
         RETURN QUERY SELECT 'ok'::text,oid;
     END $fn$
     """)
+    op.execute("REVOKE ALL ON public.archive_sections FROM PUBLIC")
     op.execute("""
-        REVOKE ALL ON public.archive_sections FROM PUBLIC;
         DO $acl$ BEGIN
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='medarchive_runtime') THEN
                 REVOKE ALL ON public.archive_sections FROM medarchive_runtime;
