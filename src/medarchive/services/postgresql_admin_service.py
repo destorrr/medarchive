@@ -11,7 +11,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
-    AdminSecurityAudit, ArchiveShelf, Box, BoxPlacement, Branch, Card, CardPlacement, Courier, DomainEvent, Location, Shipment, User, UserPermission,
+    AdminSecurityAudit, ArchiveSection, ArchiveShelf, Box, BoxPlacement, Branch, Card, CardPlacement, Courier, DomainEvent, Location, Shipment, User, UserPermission,
 )
 from medarchive.adapters.postgresql.repositories import UserRepository
 
@@ -54,13 +54,15 @@ class PostgreSQLAdminService:
             raise ValueError({
                 "scope": "Требуется действующий администратор",
                 "fields": "Заполните обязательные поля",
-                "duplicate": "Курьер с таким ФИО уже существует",
+                "duplicate": "Секция с таким названием уже существует" if kind == "section" else "Курьер с таким ФИО уже существует",
+                "section_occupied": "Нельзя деактивировать секцию с активными полками или размещёнными картами и коробками",
+                "section_inactive": "Выберите активную секцию",
                 "users": "Сначала отключите пользователей этого филиала",
                 "inventory": "Нельзя отключить филиал: на его балансе остаются карты или коробки",
                 "shipments": "Нельзя отключить филиал: есть незавершённые отправления",
                 "occupied": "Сначала снимите все коробки и карты с этой полки",
             }.get(row.result_code, "Операция недоступна"))
-        model = {"branch": Branch, "courier": Courier, "shelf": ArchiveShelf}[kind]
+        model = {"branch": Branch, "courier": Courier, "shelf": ArchiveShelf, "section": ArchiveSection}[kind]
         return await self.session.get(model, row.object_id, populate_existing=True)
 
     async def list_branches(self) -> list[Branch]:
@@ -251,6 +253,20 @@ class PostgreSQLAdminService:
             event = "admin.courier_activated" if active else "admin.courier_deactivated"
             await self._audit_admin_change(event, "courier", courier.id, actor_id, {"full_name": courier.full_name, "is_active": active})
         return courier
+
+    async def list_sections(self) -> list[ArchiveSection]:
+        return list((await self.session.scalars(select(ArchiveSection).order_by(ArchiveSection.name))).all())
+
+    async def change_section(self, *, actor_id: uuid.UUID, action: str,
+                             section_id: uuid.UUID | None = None, name: str | None = None,
+                             active: bool | None = None, command_id: uuid.UUID | None = None) -> ArchiveSection:
+        if not await self.session.scalar(text("SELECT to_regclass('public.archive_sections') IS NOT NULL")):
+            raise ValueError("Требуется миграция справочника секций")
+        result = await self._protected_directory(actor_id=actor_id, kind="section", action=action,
+            object_id=section_id, first=name, active=active, command_id=command_id)
+        if result is None:
+            raise RuntimeError("Защищённая команда секций отсутствует")
+        return result
 
     async def list_shelves(self) -> list[ArchiveShelf]:
         result = await self.session.execute(

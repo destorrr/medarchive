@@ -335,6 +335,15 @@ class ArchiveRequest(Base):
     result_note: Mapped[str | None] = mapped_column(Text)
 
 
+class ArchiveSection(Base):
+    __tablename__ = "archive_sections"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    name: Mapped[str] = mapped_column(Text, unique=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ArchiveShelf(Base):
     __tablename__ = "archive_shelves"
     __table_args__ = (UniqueConstraint("section_name", "shelf_name"),)

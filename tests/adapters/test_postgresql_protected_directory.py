@@ -124,3 +124,41 @@ async def test_protected_auth_writes(pg_session):
         await throttle.clear_identity_failures("test","127.0.0.1")
         assert await throttle.retry_after("test","127.0.0.1") is None
         await pg_session.execute(text("RESET ROLE"))
+
+
+@pytest.mark.asyncio
+async def test_protected_archive_sections(pg_session):
+    if not await pg_session.scalar(text("SELECT to_regclass('public.archive_sections') IS NOT NULL")):
+        pytest.skip("Archive section schema required")
+    _, _, _, _, _, _, requester, _ = await seed_locations(pg_session)
+    admin = User(username=uuid4().hex, password_hash="x", full_name="Admin", role="admin", is_active=True)
+    pg_session.add(admin)
+    await pg_session.flush()
+    aid, rid = admin.id, requester.id
+    service = PostgreSQLAdminService(pg_session)
+    name = "Section " + uuid4().hex
+    async with pg_session.begin_nested():
+        await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        assert not await pg_session.scalar(text("SELECT has_table_privilege(current_user,'public.archive_sections','INSERT')"))
+        with pytest.raises(ValueError):
+            await service.change_section(actor_id=rid, action="create", name=name)
+        key = uuid4()
+        section = await service.change_section(actor_id=aid, action="create", name=name, command_id=key)
+        sid = section.id
+        assert (await service.change_section(actor_id=aid, action="create", name=name, command_id=key)).id == sid
+        with pytest.raises(ValueError):
+            await service.change_section(actor_id=aid, action="create", name=name.upper())
+        shelf = await service.create_shelf(section_name=name, shelf_name="01", actor_id=aid)
+        shelf_id = shelf.id
+        with pytest.raises(ValueError):
+            await service.change_section(actor_id=aid, action="active", section_id=sid, active=False)
+        renamed = name + " renamed"
+        await service.change_section(actor_id=aid, action="update", section_id=sid, name=renamed)
+        assert await pg_session.scalar(text("SELECT section_name FROM public.archive_shelves WHERE id=:id"), {"id": shelf_id}) == renamed
+        await service.set_shelf_active(shelf_id, False, actor_id=aid)
+        assert not (await service.change_section(actor_id=aid, action="active", section_id=sid, active=False)).is_active
+        with pytest.raises(ValueError):
+            await service.set_shelf_active(shelf_id, True, actor_id=aid)
+        await service.change_section(actor_id=aid, action="active", section_id=sid, active=True)
+        assert (await service.set_shelf_active(shelf_id, True, actor_id=aid)).is_active
+        await pg_session.execute(text("RESET ROLE"))
