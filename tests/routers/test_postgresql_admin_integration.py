@@ -3493,8 +3493,10 @@ async def test_admin_ui_archive_shelf_create_edit_and_status_on_postgresql():
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             page = await client.get("/admin/sections")
             assert page.status_code == 200, page.text
-            assert "Секции и полки архива" in page.text
-            assert "Добавить полку" in page.text
+            assert "Структура архива" in page.text
+            assert "Создать полку" in page.text
+            page = await client.get("/admin/sections?create=true")
+            assert page.status_code == 200
             assert 'id="shelf-section-name"' in page.text
             assert 'id="shelf-name"' in page.text
 
@@ -3557,7 +3559,7 @@ async def test_admin_ui_archive_shelf_create_edit_and_status_on_postgresql():
                 shelf = await session.get(ArchiveShelf, shelf_id)
                 assert shelf is not None and shelf.is_active is False
             page = await client.get("/admin/sections")
-            assert "Отключена" in page.text
+            assert "Неактивна" in page.text
 
             response = await client.post(
                 f"/admin/sections/{shelf_id}/status",

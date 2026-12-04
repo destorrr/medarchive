@@ -397,6 +397,11 @@ def _assert_admin_filters_and_forms(page, path):
         page.locator("#admin-courier-query").fill("")
         assert page.locator("#courier-full-name").count() == 0
         page.get_by_role("link", name="Добавить", exact=True).click()
+    if path == "/admin/sections":
+        page.locator("#admin-storage-query").fill("no-match-storage-xyz")
+        assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
+        page.locator("#admin-storage-query").fill("")
+        page.get_by_role("link", name="Создать полку", exact=True).click()
     for selector in expected[path]:
         assert page.locator(selector).count() == 1, (path, selector)
         assert page.locator(selector).is_visible(), (path, selector)
@@ -407,6 +412,14 @@ def _assert_admin_filters_and_forms(page, path):
     form = page.locator("form").filter(has=page.locator(expected[path][0]))
     assert form.count() == 1, (path, "expected form is missing")
     assert form.locator("button[type=submit]").count() >= 1, path
+    if path == "/admin/sections":
+        page.get_by_role("link", name="← К списку").click()
+        if page.get_by_role("link", name="Секции", exact=True).count():
+            page.get_by_role("link", name="Секции", exact=True).click()
+            page.get_by_role("link", name="Создать секцию", exact=True).click()
+            assert page.locator("#archive-section-name").is_visible()
+            page.get_by_role("link", name="← К списку").click()
+            page.get_by_role("link", name="Полки", exact=True).click()
     if path == "/admin/couriers":
         page.get_by_role("link", name="← К списку").click()
         assert page.locator("#admin-courier-status").is_visible()

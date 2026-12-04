@@ -6,14 +6,14 @@ from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
-from sqlalchemy import func, select, literal, union_all
+from sqlalchemy import func, select, literal, union_all, text
 from sqlalchemy.orm import aliased
 from sqlalchemy.exc import IntegrityError
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
-    AdminSecurityAudit, Box, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox, ShipmentCard, User,
+    AdminSecurityAudit, Box, BoxPlacement, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox, ShipmentCard, User,
 )
 from medarchive.dependencies import get_auth, get_pg_session, require_pg_role
 from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
@@ -476,17 +476,29 @@ async def couriers_status(
 async def shelves_page(
     request: Request,
     selected: uuid.UUID | None = None,
+    create: bool = False,
+    tab: str = 'shelves',
     user: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
-    shelves = await PostgreSQLAdminService(session).list_shelves()
-    selected_item = next((item for item in shelves if item.id == selected), None) if selected else None
+    if tab not in ("shelves", "sections") or (selected and create):
+        raise HTTPException(400)
+    service = PostgreSQLAdminService(session)
+    shelves = await service.list_shelves()
+    section_schema = await session.scalar(text("SELECT to_regclass('public.archive_sections') IS NOT NULL"))
+    sections = await service.list_sections() if section_schema else []
+    if tab == "sections" and not section_schema:
+        raise HTTPException(409, detail="Требуется миграция справочника секций")
+    items = shelves if tab == "shelves" else sections
+    selected_item = next((item for item in items if item.id == selected), None) if selected else None
+    box_counts = dict((await session.execute(select(BoxPlacement.shelf_id, func.count()).where(BoxPlacement.removed_at.is_(None)).group_by(BoxPlacement.shelf_id))).all())
+    section_counts = {section.name: sum(shelf.section_name == section.name for shelf in shelves) for section in sections}
     if selected and selected_item is None:
         raise HTTPException(404)
     return request.app.state.templates.TemplateResponse(
         request=request,
         name="admin/postgresql_shelves.html",
-        context=_context(request, user, shelves=shelves, selected_item=selected_item),
+        context=_context(request, user, shelves=shelves, selected_item=selected_item, sections=sections, section_schema=section_schema, tab=tab, creating=create, box_counts=box_counts, section_counts=section_counts),
     )
 
 
@@ -499,9 +511,10 @@ async def shelves_create(
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        await PostgreSQLAdminService(session).create_shelf(
+        shelf = await PostgreSQLAdminService(session).create_shelf(
             section_name=section_name, shelf_name=shelf_name, actor_id=actor.id, command_id=command_id
         )
+        shelf_id = shelf.id
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -509,7 +522,7 @@ async def shelves_create(
     except ValueError as exc:
         await session.rollback()
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _redirect("/admin/sections")
+    return _redirect(f"/admin/sections?selected={shelf_id}")
 
 
 @router.post("/admin/sections/{shelf_id}/edit")
@@ -535,7 +548,7 @@ async def shelves_edit(
     except IntegrityError as exc:
         await session.rollback()
         raise HTTPException(status_code=409, detail="Такая полка уже существует") from exc
-    return _redirect("/admin/sections")
+    return _redirect(f"/admin/sections?selected={shelf_id}")
 
 
 @router.post("/admin/sections/{shelf_id}/status")
@@ -557,7 +570,35 @@ async def shelves_status(
     except ValueError as exc:
         await session.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return _redirect("/admin/sections")
+    return _redirect(f"/admin/sections?selected={shelf_id}")
+
+
+@router.post("/admin/archive-section")
+async def archive_section_change(
+    action: str = Form(...),
+    section_id: uuid.UUID | None = Form(None),
+    name: str | None = Form(None),
+    is_active: bool | None = Form(None),
+    command_id: uuid.UUID | None = Form(None),
+    actor: User = Depends(admin_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    if action not in ("create", "update", "active") or (action != "create" and section_id is None):
+        raise HTTPException(422)
+    try:
+        section = await PostgreSQLAdminService(session).change_section(
+            actor_id=actor.id, action=action, section_id=section_id, name=name,
+            active=is_active, command_id=command_id,
+        )
+        selected = section.id
+        await session.commit()
+    except LookupError as exc:
+        await session.rollback()
+        raise HTTPException(404, detail=str(exc)) from exc
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        raise HTTPException(409, detail=str(exc) if isinstance(exc, ValueError) else "Секция уже существует") from exc
+    return _redirect(f"/admin/sections?tab=sections&selected={selected}")
 
 
 @router.get("/admin/audit")
