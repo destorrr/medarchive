@@ -167,8 +167,8 @@ def upgrade():
                 ELSE
                     IF NOT p_active AND EXISTS (
                         SELECT 1 FROM public.archive_shelves x WHERE x.section_name=sec.name AND
-                        (x.is_active OR EXISTS (SELECT 1 FROM public.box_placements b WHERE b.shelf_id=x.id AND b.removed_at IS NULL)
-                         OR EXISTS (SELECT 1 FROM public.card_placements c WHERE c.shelf_id=x.id AND c.removed_at IS NULL)))
+                        (x.is_active OR EXISTS (SELECT 1 FROM public.box_placements bp WHERE bp.shelf_id=x.id AND bp.removed_at IS NULL)
+                         OR EXISTS (SELECT 1 FROM public.card_placements cp WHERE cp.shelf_id=x.id AND cp.removed_at IS NULL)))
                         THEN RETURN QUERY SELECT 'section_occupied'::text,NULL::uuid; RETURN; END IF;
                     UPDATE public.archive_sections SET is_active=p_active WHERE id=oid;
                     IF sec.is_active IS DISTINCT FROM p_active THEN
