@@ -880,6 +880,13 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 nav.get_by_role("link", name=label, exact=True).click()
                 assert page.locator("main h1").is_visible()
                 assert nav.get_by_role("link").all_inner_texts() == expected
+                if role == "admin" and label == "Поиск объектов":
+                    for registry in ("Коробки", "Отправления", "Заявки", "Карты"):
+                        page.get_by_role("link", name=registry, exact=True).click()
+                        assert page.locator("#admin-object-query").is_visible()
+                        page.locator("#admin-object-query").fill("no-match-object-xyz")
+                        page.get_by_text("Ничего не найдено", exact=True).wait_for()
+                    page.locator("#admin-object-query").fill("")
                 if role == "central":
                     page.screenshot(path=artifact_dir / f"central-v11-{expected.index(label)+1}-application.png", full_page=True)
                 if role == "archive":

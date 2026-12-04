@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Глобальный просмотр объектов — МедАрхив{% endblock %}
+{% block content %}
+{% if selected %}
+<a class="btn btn-secondary" href="/search?registry={{ registry }}">← К реестру</a>
+<h1 class="admin-v6-detail-heading">Карточка объекта</h1>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Реквизиты объекта"><table class="data admin-v6-table"><thead><tr><th>Параметр</th><th>Значение</th></tr></thead><tbody>{% for head in heads %}<tr><td>{{ head }}</td><td>{{ rows[0]['values'][loop.index0] }}</td></tr>{% endfor %}</tbody></table></div>
+{% if registry != 'cards' %}
+<h2>Состав</h2><div class="table-wrap" role="region" tabindex="0" aria-label="Состав"><table class="data admin-v6-table"><thead><tr><th>Объект</th><th>Номер</th></tr></thead><tbody>{% for kind,number in composition %}<tr><td>{{ kind }}</td><td>{{ number }}</td></tr>{% else %}<tr><td colspan="2">Нет записей</td></tr>{% endfor %}</tbody></table></div>
+{% endif %}
+<h2>История объекта</h2><div class="table-wrap" role="region" tabindex="0" aria-label="История объекта"><table class="data admin-v6-table"><thead><tr><th>Дата</th><th>Событие</th></tr></thead><tbody>{% for stamp,event in events %}<tr><td>{{ stamp.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ event }}</td></tr>{% else %}<tr><td colspan="2">Нет событий</td></tr>{% endfor %}</tbody></table></div><p class="admin-v6-hint">Только просмотр.</p>
+{% else %}
+<h1>Глобальный просмотр объектов</h1><p class="admin-v6-hint">Просмотр объектов без операционных действий.</p>
+<div class="admin-v6-row admin-v6-tabs">{% for key,label in [('cards','Карты'),('boxes','Коробки'),('shipments','Отправления'),('requests','Заявки')] %}<a class="btn btn-secondary {{ 'active' if registry == key else '' }}" href="/search?registry={{ key }}">{{ label }}</a>{% endfor %}</div>
+<form method="get" action="/search" role="search"><input type="hidden" name="registry" value="{{ registry }}"><input id="admin-object-query" name="query" type="search" aria-label="{{ 'Поиск по ФИО' if registry == 'cards' else 'Поиск по номеру' }}" placeholder="{{ 'Поиск по ФИО' if registry == 'cards' else 'Поиск по номеру' }}" autocomplete="off" value="{{ query }}"></form>
+<div id="admin-object-results" aria-live="polite">{% include "admin/postgresql_objects_rows.html" %}</div>
+<script>
+(()=>{const q=document.getElementById('admin-object-query'),out=document.getElementById('admin-object-results');let timer,controller;let seq=0;q.addEventListener('input',()=>{clearTimeout(timer);if(controller)controller.abort();const version=++seq;out.textContent='Поиск…';timer=setTimeout(async()=>{controller=new AbortController();try{const url=new URLSearchParams({registry:{{ registry|tojson }},query:q.value});const response=await fetch('/search/results?'+url,{signal:controller.signal,cache:'no-store'});if(version!==seq)return;if(!response.ok)throw Error();out.innerHTML=await response.text();}catch(e){if(version===seq&&e.name!=='AbortError')out.textContent='Не удалось выполнить поиск';}},350);});})();
+</script>
+{% endif %}
+{% endblock %}

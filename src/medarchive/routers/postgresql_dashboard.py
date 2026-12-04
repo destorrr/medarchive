@@ -523,14 +523,100 @@ async def _search_context(
     return {"query": query, "cards": cards_out, "boxes": boxes_out, "patient_only": True, "object_search": object_search}
 
 
+ADMIN_OBJECT_HEADS = {
+    "cards": ["ФИО", "Номер карты", "Дата рождения", "Телефон", "Местонахождение"],
+    "boxes": ["Номер коробки", "Размещение", "Статус"],
+    "shipments": ["Номер отправления", "Маршрут", "Статус", "Дата и время создания"],
+    "requests": ["Номер заявки", "Инициатор", "Статус", "Дата и время создания"],
+}
+ADMIN_OBJECT_STATUS = {
+    "draft": "Черновик", "in_transit": "В пути", "received": "Получено",
+    "partially_received": "Частично получено", "cancelled": "Отменено",
+    "submitted": "Новая", "processing": "В обработке", "completed": "Исполнена",
+    "new": "Новая", "in_progress": "В обработке", "not_found": "Не найдена",
+    "exception": "Расхождение",
+}
+
+
+async def _admin_objects(session, registry, query="", selected=None, page=1):
+    if registry not in ADMIN_OBJECT_HEADS:
+        raise HTTPException(404)
+    query = " ".join((query or "").split())
+    page = 1 if selected else max(1, page)
+    # All SQL fragments below are fixed by the registry, never supplied by the caller.
+    grouped = bool(await session.scalar(text("SELECT to_regclass('public.archive_request_items') IS NOT NULL")))
+    numbered = bool(await session.scalar(text("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='archive_requests' AND column_name='request_number')")))
+    request_number = "r.request_number::text" if numbered else "r.id::text"
+    statements = {
+        "cards": """SELECT c.id,c.full_name,c.card_number,to_char(c.date_of_birth,'DD.MM.YYYY'),coalesce(c.phone,'—'),
+            CASE WHEN c.current_shipment_id IS NOT NULL THEN 'В пути' ELSE coalesce(l.name,'—') END
+            FROM public.cards c LEFT JOIN public.locations l ON l.id=c.current_location_id""",
+        "boxes": """SELECT b.id,b.box_number,CASE WHEN b.current_shipment_id IS NOT NULL THEN 'В пути'
+            ELSE coalesce(s.section_name || ' / ' || s.shelf_name,l.name,'—') END,
+            CASE WHEN b.status='written_off' THEN 'Списана' WHEN b.status='under_review' THEN 'На проверке'
+            WHEN b.current_shipment_id IS NOT NULL THEN 'В пути' WHEN s.id IS NOT NULL THEN 'Размещена'
+            WHEN l.kind='archive' THEN 'Ожидает размещения' ELSE 'На месте хранения' END
+            FROM public.boxes b LEFT JOIN public.locations l ON l.id=b.current_location_id
+            LEFT JOIN public.box_placements bp ON bp.box_id=b.id AND bp.removed_at IS NULL
+            LEFT JOIN public.archive_shelves s ON s.id=bp.shelf_id""",
+        "shipments": """SELECT sh.id,sh.shipment_number::text,src.name || ' → ' || dst.name,sh.status,
+            to_char(sh.created_at,'DD.MM.YYYY HH24:MI') FROM public.shipments sh
+            JOIN public.locations src ON src.id=sh.from_location_id JOIN public.locations dst ON dst.id=sh.to_location_id""",
+        "requests": f"""SELECT r.id,{request_number},'Центральный офис',r.status,to_char(r.created_at,'DD.MM.YYYY HH24:MI')
+            FROM public.archive_requests r""",
+    }
+    identifiers = {"cards": ("c.id", "c.full_name"), "boxes": ("b.id", "b.box_number"),
+                   "shipments": ("sh.id", "sh.shipment_number::text"), "requests": ("r.id", request_number)}
+    identity, searchable = identifiers[registry]
+    params = {"selected": selected, "query": query.lower().replace("ё", "е"),
+              "offset": (page-1)*50}
+    predicate = f"{identity}=:selected" if selected else f"strpos(replace(lower({searchable}),'ё','е'),:query)>0"
+    result = (await session.execute(text(statements[registry] + f" WHERE {predicate} ORDER BY {searchable}, {identity} LIMIT 51 OFFSET :offset"), params)).all()
+    rows = []
+    for row in result[:50]:
+        values = list(row[1:])
+        if registry in ("shipments", "requests"):
+            values[2] = ADMIN_OBJECT_STATUS.get(values[2], values[2])
+        rows.append({"id": row[0], "values": values})
+    ctx = dict(registry=registry, heads=ADMIN_OBJECT_HEADS[registry], rows=rows,
+               query=query, page=page, has_next=len(result)>50, selected=selected, composition=[], events=[])
+    if selected:
+        if not rows:
+            raise HTTPException(404)
+        compositions = {
+            "boxes": """SELECT 'Медицинская карта',c.card_number FROM public.box_card_memberships m
+                JOIN public.box_cycles cy ON cy.id=m.box_cycle_id JOIN public.cards c ON c.id=m.card_id
+                WHERE cy.box_id=:selected AND cy.ended_at IS NULL AND m.removed_at IS NULL""",
+            "shipments": """SELECT 'Коробка',b.box_number FROM public.shipment_boxes sb JOIN public.boxes b ON b.id=sb.box_id WHERE sb.shipment_id=:selected
+                UNION ALL SELECT 'Медицинская карта',c.card_number FROM public.shipment_cards sc JOIN public.cards c ON c.id=sc.card_id
+                WHERE sc.shipment_id=:selected AND sc.box_id IS NULL""",
+            "requests": """SELECT 'Медицинская карта',c.card_number FROM public.archive_request_items i JOIN public.cards c ON c.id=i.card_id WHERE i.request_id=:selected""" if grouped else
+                """SELECT 'Медицинская карта',c.card_number FROM public.archive_requests r JOIN public.cards c ON c.id=r.card_id WHERE r.id=:selected""",
+        }
+        if registry in compositions:
+            ctx["composition"] = (await session.execute(text(compositions[registry] + " ORDER BY 1,2"), params)).all()
+        kind = {"cards":"card","boxes":"box","shipments":"shipment","requests":"archive_request"}[registry]
+        events = (await session.execute(select(DomainEvent.occurred_at, DomainEvent.event_type)
+            .where(DomainEvent.aggregate_type == kind, DomainEvent.aggregate_id == selected)
+            .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc()))).all()
+        ctx["events"] = [(stamp, EVENT_LABELS.get(event, event)) for stamp,event in events]
+    return ctx
+
+
 @router.get("/search")
 async def postgresql_search_page(
     request: Request,
     query: str | None = None,
+    registry: str | None = None,
+    selected: uuid.UUID | None = None,
+    page: int = 1,
     user: User = Depends(require_pg_role("branch", "archive", "central_office", "viewer", "admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
     ctx = _dashboard_context(request, user, None)
+    if user.role == "admin" and (registry is not None or not query):
+        ctx.update(await _admin_objects(session, registry or "cards", query, selected, page))
+        return request.app.state.templates.TemplateResponse(request=request, name="admin/postgresql_objects.html", context=ctx)
     ctx.update(await _search_context(session, user, query))
     return request.app.state.templates.TemplateResponse(
         request=request, name="search.html", context=ctx
@@ -541,9 +627,15 @@ async def postgresql_search_page(
 async def postgresql_search_results(
     request: Request,
     query: str | None = None,
+    registry: str | None = None,
+    selected: uuid.UUID | None = None,
+    page: int = 1,
     user: User = Depends(require_pg_role("branch", "archive", "central_office", "viewer", "admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if user.role == "admin" and registry is not None:
+        ctx = await _admin_objects(session, registry, query, selected, page)
+        return request.app.state.templates.TemplateResponse(request=request, name="admin/postgresql_objects_rows.html", context=ctx)
     ctx = await _search_context(session, user, query)
     return request.app.state.templates.TemplateResponse(
         request=request, name="search_fragment.html", context=ctx
