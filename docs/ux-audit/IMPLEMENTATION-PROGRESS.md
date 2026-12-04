@@ -881,3 +881,8 @@ Admin V6 users package 1: baseline 58d35b6 Foundation #2113/#2114 Dedicated #428
 
 
 Admin V6 user detail: baseline d7d85a0 all three CI success. Aligned profile, explicit activation/deactivation dialog, role-dependent fields, immutable login, password reset modal, permission status and five-column history. Preserved additional existing archive permissions and password/security checks. Permission changes return to same tab. CI pending.
+
+
+## Administrator V6 — final acceptance, pass 1
+
+Baseline e32d56c: Foundation #2137/#2138 and Dedicated #440 success. All eight initial UI blocks are implemented, not yet accepted. Removed the legacy administrator search fallback for query-only URLs and fragments; aligned P09 number display with existing numbering and card location with actual shelf/external custody. Added regression for query-only navigation and screenshots for all seven admin navigation entries. New CI pending. Remaining: compare actual screenshots with approved V6, department system-unit editing/status rules, strict section selection at command boundary, object composition/history and access tests, audit object/result accuracy, complete workflow and responsive acceptance. Do not mark V6 closed based solely on CI.

@@ -546,11 +546,19 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
     # All SQL fragments below are fixed by the registry, never supplied by the caller.
     grouped = bool(await session.scalar(text("SELECT to_regclass('public.archive_request_items') IS NOT NULL")))
     numbered = bool(await session.scalar(text("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='archive_requests' AND column_name='request_number')")))
-    request_number = "r.request_number::text" if numbered else "r.id::text"
+    request_number = "('P09-' || r.request_number::text)" if numbered else "r.id::text"
     statements = {
         "cards": """SELECT c.id,c.full_name,c.card_number,to_char(c.date_of_birth,'DD.MM.YYYY'),coalesce(c.phone,'—'),
-            CASE WHEN c.current_shipment_id IS NOT NULL THEN 'В пути' ELSE coalesce(l.name,'—') END
-            FROM public.cards c LEFT JOIN public.locations l ON l.id=c.current_location_id""",
+            CASE WHEN c.custody_status <> 'available' THEN coalesce(c.external_organization,'Внешняя организация')
+            WHEN c.current_shipment_id IS NOT NULL THEN 'В пути'
+            ELSE coalesce(bs.section_name || ' / ' || bs.shelf_name, ds.section_name || ' / ' || ds.shelf_name,l.name,'—') END
+            FROM public.cards c LEFT JOIN public.locations l ON l.id=c.current_location_id
+            LEFT JOIN public.card_placements cp ON cp.card_id=c.id AND cp.removed_at IS NULL
+            LEFT JOIN public.archive_shelves ds ON ds.id=cp.shelf_id
+            LEFT JOIN public.box_card_memberships m ON m.card_id=c.id AND m.removed_at IS NULL
+            LEFT JOIN public.box_cycles cy ON cy.id=m.box_cycle_id AND cy.ended_at IS NULL
+            LEFT JOIN public.box_placements bp ON bp.box_id=cy.box_id AND bp.removed_at IS NULL
+            LEFT JOIN public.archive_shelves bs ON bs.id=bp.shelf_id""",
         "boxes": """SELECT b.id,b.box_number,CASE WHEN b.current_shipment_id IS NOT NULL THEN 'В пути'
             ELSE coalesce(s.section_name || ' / ' || s.shelf_name,l.name,'—') END,
             CASE WHEN b.status='written_off' THEN 'Списана' WHEN b.status='under_review' THEN 'На проверке'
@@ -614,7 +622,7 @@ async def postgresql_search_page(
     session: AsyncSession = Depends(get_pg_session),
 ):
     ctx = _dashboard_context(request, user, None)
-    if user.role == "admin" and (registry is not None or not query):
+    if user.role == "admin":
         ctx.update(await _admin_objects(session, registry or "cards", query, selected, page))
         return request.app.state.templates.TemplateResponse(request=request, name="admin/postgresql_objects.html", context=ctx)
     ctx.update(await _search_context(session, user, query))
@@ -633,8 +641,8 @@ async def postgresql_search_results(
     user: User = Depends(require_pg_role("branch", "archive", "central_office", "viewer", "admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
-    if user.role == "admin" and registry is not None:
-        ctx = await _admin_objects(session, registry, query, selected, page)
+    if user.role == "admin":
+        ctx = await _admin_objects(session, registry or "cards", query, selected, page)
         return request.app.state.templates.TemplateResponse(request=request, name="admin/postgresql_objects_rows.html", context=ctx)
     ctx = await _search_context(session, user, query)
     return request.app.state.templates.TemplateResponse(

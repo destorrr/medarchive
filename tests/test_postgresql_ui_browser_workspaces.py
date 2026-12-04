@@ -890,7 +890,14 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                         assert page.locator("#admin-object-query").is_visible()
                         page.locator("#admin-object-query").fill("no-match-object-xyz")
                         page.get_by_text("Ничего не найдено", exact=True).wait_for()
+                    page.goto(base_url + "/search?query=no-match-object-xyz")
+                    assert page.locator("#admin-object-query").input_value() == "no-match-object-xyz"
+                    assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
                     page.locator("#admin-object-query").fill("")
+                    page.get_by_text("Поиск…", exact=True).wait_for(state="hidden")
+                    page.screenshot(path=artifact_dir / "admin-v6-objects-application.png", full_page=True)
+                if role == "admin":
+                    page.screenshot(path=artifact_dir / f"admin-v6-{expected.index(label)+1}-application.png", full_page=True)
                 if role == "central":
                     page.screenshot(path=artifact_dir / f"central-v11-{expected.index(label)+1}-application.png", full_page=True)
                 if role == "archive":
