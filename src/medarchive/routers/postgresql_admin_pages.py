@@ -205,8 +205,8 @@ async def user_detail_page(
     service = PostgreSQLAdminService(session)
     events = []
     if tab == "history":
-        events = (await session.scalars(
-            select(AdminSecurityAudit)
+        events = (await session.execute(
+            select(AdminSecurityAudit, User.full_name).outerjoin(User, User.id == AdminSecurityAudit.actor_user_id)
             .where(AdminSecurityAudit.target_user_id == user_id)
             .order_by(AdminSecurityAudit.occurred_at.desc(), AdminSecurityAudit.id.desc())
             .limit(50)
@@ -276,6 +276,7 @@ async def users_edit(
     branch_id: str = Form(""),
     password: str = Form(""),
     is_active: bool = Form(False),
+    return_detail: bool = Form(False),
     admin_password: str = Form(""),
     command_id: uuid.UUID | None = Form(None),
     actor: User = Depends(admin_only),
@@ -323,7 +324,23 @@ async def users_edit(
     except Exception:
         await session.rollback()
         raise
-    return _redirect("/admin/users")
+    return _redirect(f"/admin/users/{user_id}" if return_detail else "/admin/users")
+
+
+@router.post("/admin/users/{user_id}/status")
+async def users_status(
+    request: Request, user_id: uuid.UUID, is_active: bool = Form(...),
+    admin_password: str = Form(""), command_id: uuid.UUID | None = Form(None),
+    actor: User = Depends(admin_only), session: AsyncSession = Depends(get_pg_session),
+):
+    employee = await session.get(User, user_id)
+    if employee is None:
+        raise HTTPException(404)
+    return await users_edit(request, user_id, full_name=employee.full_name,
+                            role=employee.role, branch_id=str(employee.branch_id or ""),
+                            password="", is_active=is_active, return_detail=True,
+                            admin_password=admin_password, command_id=command_id,
+                            actor=actor, session=session)
 
 
 @router.post("/admin/users/{user_id}/reset-password")
@@ -360,7 +377,7 @@ async def users_card_correct(
     except ValueError as exc:
         await session.rollback()
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return _redirect("/admin/users")
+    return _redirect(f"/admin/users/{user_id}?tab=permissions")
 
 
 @router.get("/admin/couriers")

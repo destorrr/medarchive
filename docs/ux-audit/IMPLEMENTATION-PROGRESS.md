@@ -878,3 +878,6 @@ Baseline 786cc27: Foundation #2109/#2110, Dedicated #426 success. Read approved 
 
 
 Admin V6 users package 1: baseline 58d35b6 Foundation #2113/#2114 Dedicated #428 success. Implemented six-column user register, automatic name/login search and activity filter, separate creation screen with role-dependent branch and administrator password fields. Existing creation security and server validation retained. HTTP/browser tests adjusted. Profile tabs and remaining directories next; CI pending.
+
+
+Admin V6 user detail: baseline d7d85a0 all three CI success. Aligned profile, explicit activation/deactivation dialog, role-dependent fields, immutable login, password reset modal, permission status and five-column history. Preserved additional existing archive permissions and password/security checks. Permission changes return to same tab. CI pending.

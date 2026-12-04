@@ -17,3 +17,8 @@
 [data-workspace="admin"] .admin-v6-form input,[data-workspace="admin"] .admin-v6-form select {width:100%}
 [data-workspace="admin"] .admin-v6-form [hidden],[data-workspace="admin"] .admin-v6-table tr[hidden] {display:none!important}
 [data-workspace="admin"] .admin-v6-detail-heading {margin-top:16px}
+
+[data-workspace="admin"] .admin-v6-tabs .active {background:#e2f3f5;border-color:#62afbb;font-weight:700}
+[data-workspace="admin"] .admin-v6-user-detail form:not(.admin-v6-form) {margin:12px 0}
+[data-workspace="admin"] .admin-v6-dialog {width:min(440px,90vw);border:1px solid #d8e4e9;border-radius:13px;padding:20px;color:#233c4b;background:white}
+[data-workspace="admin"] .admin-v6-dialog::backdrop {background:#153d5255}
