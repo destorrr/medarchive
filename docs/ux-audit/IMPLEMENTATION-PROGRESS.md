@@ -886,3 +886,6 @@ Admin V6 user detail: baseline d7d85a0 all three CI success. Aligned profile, ex
 ## Administrator V6 — final acceptance, pass 1
 
 Baseline e32d56c: Foundation #2137/#2138 and Dedicated #440 success. All eight initial UI blocks are implemented, not yet accepted. Removed the legacy administrator search fallback for query-only URLs and fragments; aligned P09 number display with existing numbering and card location with actual shelf/external custody. Added regression for query-only navigation and screenshots for all seven admin navigation entries. New CI pending. Remaining: compare actual screenshots with approved V6, department system-unit editing/status rules, strict section selection at command boundary, object composition/history and access tests, audit object/result accuracy, complete workflow and responsive acceptance. Do not mark V6 closed based solely on CI.
+
+
+Admin V6 acceptance pass 2: baseline 2e8ba12 all three CI success. Artifact 15866575272 published; visual review still open. Protected shelf create/update now requires an existing active section via revision 0066; regression covers missing section on create/update. Branch mutations return to the selected card. System-unit mutation remains open. New CI pending.

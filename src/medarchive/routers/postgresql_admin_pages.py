@@ -111,7 +111,8 @@ async def branches_create(
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        await PostgreSQLAdminService(session).create_branch(code=code, name=name, actor_id=actor.id, command_id=command_id)
+        branch = await PostgreSQLAdminService(session).create_branch(code=code, name=name, actor_id=actor.id, command_id=command_id)
+        branch_id = branch.id
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -122,7 +123,7 @@ async def branches_create(
     except Exception:
         await session.rollback()
         raise
-    return _redirect("/admin/branches")
+    return _redirect(f"/admin/branches?selected={branch_id}")
 
 
 @router.post("/admin/branches/{branch_id}/edit")
@@ -151,7 +152,7 @@ async def branches_edit(
     except Exception:
         await session.rollback()
         raise
-    return _redirect("/admin/branches")
+    return _redirect(f"/admin/branches?selected={branch_id}")
 
 
 @router.post("/admin/branches/{branch_id}/status")
@@ -176,7 +177,7 @@ async def branches_status(
     except Exception:
         await session.rollback()
         raise
-    return _redirect("/admin/branches")
+    return _redirect(f"/admin/branches?selected={branch_id}")
 
 
 @router.get("/admin/users")

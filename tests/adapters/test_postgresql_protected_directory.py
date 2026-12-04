@@ -37,9 +37,13 @@ async def test_protected_directory(pg_session):
             await service.create_courier(full_name=courier.full_name.upper(),actor_id=aid)
         await service.rename_courier(cid,full_name="New "+uuid4().hex,actor_id=aid)
         assert not (await service.set_courier_active(cid,False,actor_id=aid)).is_active
-        shelf=await service.create_shelf(section_name="Test",shelf_name=uuid4().hex,actor_id=aid)
+        section_name, new_section_name = "Test "+uuid4().hex, "New "+uuid4().hex
+        if await pg_session.scalar(text("SELECT to_regclass('public.archive_sections') IS NOT NULL")):
+            await service.change_section(actor_id=aid, action="create", name=section_name)
+            await service.change_section(actor_id=aid, action="create", name=new_section_name)
+        shelf=await service.create_shelf(section_name=section_name,shelf_name=uuid4().hex,actor_id=aid)
         sid=shelf.id
-        await service.update_shelf(sid,section_name="New",shelf_name=uuid4().hex,actor_id=aid)
+        await service.update_shelf(sid,section_name=new_section_name,shelf_name=uuid4().hex,actor_id=aid)
         assert not (await service.set_shelf_active(sid,False,actor_id=aid)).is_active
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
@@ -142,6 +146,8 @@ async def test_protected_archive_sections(pg_session):
         assert not await pg_session.scalar(text("SELECT has_table_privilege(current_user,'public.archive_sections','INSERT')"))
         with pytest.raises(ValueError):
             await service.change_section(actor_id=rid, action="create", name=name)
+        with pytest.raises(ValueError):
+            await service.create_shelf(section_name=name, shelf_name="01", actor_id=aid)
         key = uuid4()
         section = await service.change_section(actor_id=aid, action="create", name=name, command_id=key)
         sid = section.id
@@ -150,6 +156,8 @@ async def test_protected_archive_sections(pg_session):
             await service.change_section(actor_id=aid, action="create", name=name.upper())
         shelf = await service.create_shelf(section_name=name, shelf_name="01", actor_id=aid)
         shelf_id = shelf.id
+        with pytest.raises(ValueError):
+            await service.update_shelf(shelf_id, section_name=name+" missing", shelf_name="01", actor_id=aid)
         with pytest.raises(ValueError):
             await service.change_section(actor_id=aid, action="active", section_id=sid, active=False)
         renamed = name + " renamed"
