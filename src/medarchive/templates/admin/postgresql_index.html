@@ -2,18 +2,17 @@
 {% block title %}Администрирование — МедАрхив{% endblock %}
 {% block content %}
 <h1>Управление МедАрхивом</h1>
-<section class="admin-overview-grid" aria-label="Разделы администрирования">
-    {% for url, label, description in [
-        ('/admin/users', 'Пользователи', 'Учётные записи, роли и доступ сотрудников'),
-        ('/admin/branches', 'Подразделения', 'Филиалы организации'),
-        ('/admin/couriers', 'Курьеры', 'Справочник сотрудников доставки'),
-        ('/admin/sections', 'Структура архива', 'Секции, полки и QR-этикетки'),
-        ('/search', 'Поиск объектов', 'Поиск и переход к истории объекта'),
-        ('/admin/audit', 'Аудит безопасности', 'История изменений и действий с учётными записями'),
-        ('/admin/incidents', 'Инциденты отправлений', 'Расхождения и результаты разбирательств'),
-        ('/analytics', 'Аналитика', 'Рабочие очереди и движение за период')
+<p class="admin-v6-hint">Управление сотрудниками, структурой и безопасностью. Без операционных действий архива и филиалов.</p>
+<section class="admin-overview-grid admin-v6-home" aria-label="Разделы администрирования">
+    {% for url, label in [
+        ('/admin/users', 'Пользователи'),
+        ('/admin/branches', 'Подразделения'),
+        ('/admin/couriers', 'Курьеры'),
+        ('/admin/sections', 'Структура архива'),
+        ('/search', 'Поиск объектов'),
+        ('/admin/audit', 'Аудит безопасности')
     ] %}
-    <a class="workspace-tile" href="{{ url }}"><strong>{{ label }}</strong><span>{{ description }}</span></a>
+    <a class="workspace-tile" href="{{ url }}"><strong>{{ label }}</strong><p>Открыть раздел</p></a>
     {% endfor %}
 </section>
 {% endblock %}

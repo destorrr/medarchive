@@ -879,7 +879,9 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     assert nav.get_by_role("link").all_inner_texts() == expected
             if role == "admin":
                 page.goto(base_url + "/admin")
-                page.get_by_role("link", name="Аналитика", exact=False).click()
+                assert page.locator(".admin-v6-home .workspace-tile strong").all_inner_texts() == expected[1:]
+                assert page.locator(".admin-v6-home .workspace-tile").count() == 6
+                page.get_by_role("link", name="Аналитика", exact=True).click()
                 assert nav.get_by_role("link").all_inner_texts() == ["Аналитика движения", "Хранение"]
                 page.get_by_role("link", name="Заявки ЦО в работе", exact=False).click()
                 assert page.locator("#queue").is_visible()

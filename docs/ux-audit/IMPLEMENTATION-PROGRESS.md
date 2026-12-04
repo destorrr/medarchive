@@ -870,3 +870,8 @@ Local acceptance reported shipment closure blocked by already resolved extra-box
 ## Archive V14 — empty unplaced box writeoff
 
 Exposed existing protected box writeoff on storage detail for active empty unplaced archive boxes, including boxes removed from shelves. No schema change. Modal confirmation, return to unplaced worklist, preservation of history. Protected storage regression checks full/placed rejection and both eligible cases. CI pending.
+
+
+## Administrator V6 — implementation start
+
+Baseline 786cc27: Foundation #2109/#2110, Dedicated #426 success. Read approved UX-08-04-ADMIN-APPROVED-V6 HTML/CSS/JS. First package aligns home six tiles, heading, explanatory text and navigation title. Analytics remains accessible via account header as a separate workspace; incident route and existing permissions remain unchanged. Browser assertion checks six approved tiles. Next: users, directories, archive structure, global object viewing and security audit. CI pending.

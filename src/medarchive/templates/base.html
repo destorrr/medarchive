@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/static/app.css">
     {% if role_label|default('') == 'Архив' %}<link rel="stylesheet" href="/static/css/archive-v14.css?v=4">{% endif %}
     {% if role_label|default('') == 'Центральный офис' %}<link rel="stylesheet" href="/static/css/co-v11.css?v=9">{% endif %}
+    {% if role_label|default('') == 'Администратор' %}<link rel="stylesheet" href="/static/css/admin-v6.css?v=1">{% endif %}
     <script src="/static/htmx.min.js" defer></script>
     <script src="/static/app.js" defer></script>
     {% if role_label|default('') == 'Центральный офис' %}<script src="/static/co-v11.js?v=1" defer></script>{% endif %}
@@ -23,13 +24,14 @@
     <div><b>МедАрхив</b> · {{ 'Управленческая аналитика' if workspace == 'analytics' else 'Администрирование' if workspace == 'admin' else role_label }}</div>
     <div class="workspace-account">
         <span>{{ user_full_name }}{% if user_branch and user_branch != role_label %} · {{ user_branch }}{% endif %}</span>
-        {% if workspace == "analytics" %}<a href="/dashboard">Рабочее место</a>{% endif %}
+        {% if workspace == "analytics" %}<a href="/dashboard">Рабочее место</a>{% elif workspace == "admin" %}<a href="/analytics">Аналитика</a>{% endif %}
         <form method="post" action="/logout"><button type="submit">Выйти из системы</button></form>
     </div>
 </header>
 <div class="app-shell">
     <aside class="sidebar ma-panel" aria-label="Основная навигация">
         {% if workspace == 'central' %}<h3 class="co-v11-nav-title">Центральный офис</h3>{% endif %}
+        {% if workspace == 'admin' %}<h3 class="admin-v6-nav-title">Администратор</h3>{% endif %}
         <nav aria-label="Разделы системы">
             {% set nav_groups = {
                 'branch': [('', [('/packing', 'Коробки', ['/cards/register', '/boxes/']),

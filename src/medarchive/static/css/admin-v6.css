@@ -1,0 +1,7 @@
+/* Approved UX-08-04 V6. Scoped to administration, not analytics. */
+[data-workspace="admin"] .admin-v6-nav-title {margin:0 0 16px;font-size:19px;color:#233c4b}
+[data-workspace="admin"] .admin-v6-hint {color:#667d8b;margin:0 0 16px}
+[data-workspace="admin"] .admin-v6-home {gap:12px}
+[data-workspace="admin"] .admin-v6-home .workspace-tile {display:block;padding:20px;border:1px solid #d8e4e9;border-radius:11px;background:#f9fcfd;color:#233c4b}
+[data-workspace="admin"] .admin-v6-home .workspace-tile:hover {background:#edf8fa}
+[data-workspace="admin"] .admin-v6-home .workspace-tile p {margin:1em 0;color:#667d8b}
