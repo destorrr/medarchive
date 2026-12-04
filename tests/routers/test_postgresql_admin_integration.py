@@ -75,7 +75,13 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
             assert landing.status_code == 200, landing.text
             assert "Управление МедАрхивом" in landing.text
             assert "Пользователи" in landing.text
-            assert "Инциденты отправлений" in landing.text
+            for url in ("/admin/users", "/admin/branches", "/admin/couriers", "/admin/sections", "/search", "/admin/audit"):
+                assert f'class="workspace-tile" href="{url}"' in landing.text
+            assert landing.text.count('class="workspace-tile"') == 6
+            assert 'class="workspace-tile" href="/admin/incidents"' not in landing.text
+            assert 'href="/analytics"' in landing.text
+            incidents = await client.get("/admin/incidents")
+            assert incidents.status_code == 200, incidents.text
             users_page = await client.get("/admin/users")
             assert users_page.status_code == 200, users_page.text
             assert "Новый сотрудник" in users_page.text
