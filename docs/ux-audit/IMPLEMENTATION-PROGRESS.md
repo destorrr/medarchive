@@ -916,3 +916,6 @@ Admin V6 acceptance pass 8 CI repair: cf2447c PR Foundation #2156 and Dedicated 
 
 
 Admin V6 acceptance pass 9: baseline a997b05 Foundation #2157/#2158 and Dedicated #450 success, including 77 responsive overflow assertions. Removed redundant top-level object actions navigation from global search; preserved existing restore/history access in collapsed supplementary disclosure on cards registry. Browser scenario now checks absence of duplicate navigation and opens disclosure before recovery navigation. This disclosure is a deliberate compatibility deviation from the approved read-only reference, pending final acceptance. No role or database changes. New CI pending.
+
+
+Admin V6 acceptance pass 10: baseline 41b0127 Foundation #2159/#2160 and Dedicated #451 success. Extended authenticated Chromium acceptance with real branch, courier, section and shelf creation, rename, deactivate/reactivate and registry rediscovery; section confirmation handled explicitly. No production changes. CI pending. Employee mutation workflows, object detail coverage and final visual reconciliation remain open; supplementary recovery disclosure is still a documented deviation.

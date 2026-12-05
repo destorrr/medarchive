@@ -976,6 +976,69 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     assert page.locator("main h1").is_visible()
                     assert nav.get_by_role("link").all_inner_texts() == expected
             if role == "admin":
+                # Exercise real directory mutations in the same authenticated browser.
+                def submit_directory():
+                    with page.expect_navigation(wait_until="domcontentloaded"):
+                        page.get_by_role("button", name="Сохранить", exact=True).click()
+                    assert "selected=" in page.url, page.url
+
+                def toggle_directory(confirm=False):
+                    for action in ("Деактивировать", "Активировать"):
+                        if confirm:
+                            page.once("dialog", lambda dialog: dialog.accept())
+                        with page.expect_navigation(wait_until="domcontentloaded"):
+                            page.get_by_role("button", name=action, exact=True).click()
+                        assert "selected=" in page.url, page.url
+                        opposite = "Активировать" if action == "Деактивировать" else "Деактивировать"
+                        assert page.get_by_role("button", name=opposite, exact=True).is_visible()
+
+                page.goto(base_url + "/admin/branches")
+                page.get_by_role("link", name="Добавить подразделение").click()
+                branch_name = f"V6 branch {suffix}"
+                page.locator("#branch-name").fill(branch_name)
+                page.locator("#branch-code").fill(f"V6-{suffix}")
+                submit_directory()
+                page.locator("#branch-name").fill(branch_name + " renamed")
+                submit_directory()
+                assert page.locator("#branch-name").input_value() == branch_name + " renamed"
+                toggle_directory()
+                page.get_by_role("link", name="← К списку").click()
+                page.locator("#admin-unit-query").fill(branch_name)
+                assert page.get_by_role("cell", name=branch_name + " renamed", exact=True).is_visible()
+
+                page.goto(base_url + "/admin/couriers")
+                page.get_by_role("link", name="Добавить", exact=True).click()
+                courier_name = f"V6 courier {suffix}"
+                page.locator("#courier-full-name").fill(courier_name)
+                submit_directory()
+                page.locator("#courier-full-name").fill(courier_name + " renamed")
+                submit_directory()
+                assert page.locator("#courier-full-name").input_value() == courier_name + " renamed"
+                toggle_directory()
+
+                page.goto(base_url + "/admin/sections?tab=sections")
+                page.get_by_role("link", name="Создать секцию", exact=True).click()
+                section_name = f"V6 section {suffix}"
+                page.locator("#archive-section-name").fill(section_name)
+                submit_directory()
+                page.locator("#archive-section-name").fill(section_name + " renamed")
+                submit_directory()
+                assert page.locator("#archive-section-name").input_value() == section_name + " renamed"
+                toggle_directory(confirm=True)
+
+                page.goto(base_url + "/admin/sections?tab=shelves")
+                page.get_by_role("link", name="Создать полку", exact=True).click()
+                page.locator("#shelf-section-name").select_option(section_name + " renamed")
+                page.locator("#shelf-name").fill(f"V6 shelf {suffix}")
+                submit_directory()
+                page.locator("#shelf-name").fill(f"V6 shelf {suffix} renamed")
+                submit_directory()
+                assert page.locator("#shelf-name").input_value() == f"V6 shelf {suffix} renamed"
+                toggle_directory()
+                page.get_by_role("link", name="← К списку").click()
+                page.locator("#admin-storage-query").fill(section_name)
+                assert page.get_by_role("cell", name=f"V6 shelf {suffix} renamed", exact=True).is_visible()
+
                 page.goto(base_url + "/admin")
                 assert page.locator(".admin-v6-home .workspace-tile strong").all_inner_texts() == expected[1:]
                 assert page.locator(".admin-v6-home .workspace-tile").count() == 6
