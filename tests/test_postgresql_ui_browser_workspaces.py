@@ -87,7 +87,16 @@ async def postgres_browser_server():
         )))
         if target:
             users = [user for user in users if user.role != "viewer"]
-        session.add_all([branch, branch_location, *users])
+        session.add_all([branch, branch_location])
+        for kind, name in (("archive", "Архив"), ("central_office", "Центральный офис")):
+            existing = await session.scalar(text("SELECT is_active FROM locations WHERE kind=:kind"), {"kind": kind})
+            if existing is None:
+                session.add(Location(kind=kind, name=name, is_active=True))
+            elif not existing:
+                raise RuntimeError(f"Browser fixture requires active {kind}")
+        # The system-unit assignment trigger requires persisted locations.
+        await session.flush()
+        session.add_all(users)
         await session.commit()
 
     with socket.socket() as sock:

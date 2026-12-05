@@ -195,5 +195,11 @@ async def test_protected_system_units(pg_session):
             await service.change_system_unit(lid, actor_id=aid, action="active", active=False)
         await service.update_user(archive_uid, full_name="Archive user", role="archive", branch_id=None, is_active=False, actor_id=aid)
         assert not (await service.change_system_unit(lid, actor_id=aid, action="active", active=False)).is_active
+        from sqlalchemy.exc import IntegrityError
+        with pytest.raises(IntegrityError, match="Выберите действующее подразделение"):
+            async with pg_session.begin_nested():
+                await service.update_user(archive_uid, full_name="Archive user", role="archive", branch_id=None, is_active=True, actor_id=aid)
+        assert not await pg_session.scalar(text("SELECT is_active FROM public.users WHERE id=:id"), {"id": archive_uid})
         assert (await service.change_system_unit(lid, actor_id=aid, action="active", active=True)).is_active
+        assert (await service.update_user(archive_uid, full_name="Archive user", role="archive", branch_id=None, is_active=True, actor_id=aid)).is_active
         await pg_session.execute(text("RESET ROLE"))

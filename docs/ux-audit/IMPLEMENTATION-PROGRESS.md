@@ -892,3 +892,6 @@ Admin V6 acceptance pass 2: baseline 2e8ba12 all three CI success. Artifact 1586
 
 
 Admin V6 acceptance pass 3: baseline 67451c8 Foundation #2141/#2142 and Dedicated #442 success. Revision 0067 extends protected directory commands to singleton units with immutable type/id, rename/status, audit, active-user/inventory/shipment/request guards and user assignment guard. Added unit card actions and protected runtime test. CI pending; audit presentation and visual acceptance remain open.
+
+
+Admin V6 acceptance pass 3 CI repair: 98d74f3 Dedicated #443 success; Foundation #2143/#2144 fail during Chromium fixture insertion of active archive users before singleton locations exist. Seed missing singleton locations and flush before creating users; preserve the assignment trigger. Regression checks rejection of reactivation in an inactive unit and success after unit activation. CI pending.
