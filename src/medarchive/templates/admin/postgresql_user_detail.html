@@ -51,6 +51,18 @@
     <span>card_correct: <b>{{ 'Назначено' if can_correct else 'Не назначено' }}</b></span>
     <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_correct else 'Назначить' }}</button>
 </form>
+<hr><h3>Управленческая аналитика</h3>
+{% if u.role in ['central_office', 'archive'] %}
+{% set can_dashboard = 'dashboard_view' in permissions.get(u.id, []) %}
+<form method="post" action="/admin/users/{{ u.id }}/permissions/dashboard_view">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="enabled" value="{{ 'false' if can_dashboard else 'true' }}">
+    <span>Доступ к управленческим дашбордам: <b>{{ 'Назначено' if can_dashboard else 'Не назначено' }}</b></span>
+    <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_dashboard else 'Назначить' }}</button>
+</form>
+{% endif %}
+{% if u.role == 'archive' or 'card_writeoff_execute' in permissions.get(u.id, []) or 'placement_correct' in permissions.get(u.id, []) %}
+<details class="admin-v6-row"><summary>Дополнительные полномочия архива</summary>
 {% if u.role == 'archive' or 'card_writeoff_execute' in permissions.get(u.id, []) %}
 {% set can_writeoff = 'card_writeoff_execute' in permissions.get(u.id, []) %}
 <form method="post" action="/admin/users/{{ u.id }}/permissions/card_writeoff_execute">
@@ -69,15 +81,7 @@
     <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_placement_correct else 'Назначить' }}</button>
 </form>
 {% endif %}
-<hr><h3>Управленческая аналитика</h3>
-{% if u.role in ['central_office', 'archive'] %}
-{% set can_dashboard = 'dashboard_view' in permissions.get(u.id, []) %}
-<form method="post" action="/admin/users/{{ u.id }}/permissions/dashboard_view">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-    <input type="hidden" name="enabled" value="{{ 'false' if can_dashboard else 'true' }}">
-    <span>Доступ к управленческим дашбордам: <b>{{ 'Назначено' if can_dashboard else 'Не назначено' }}</b></span>
-    <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_dashboard else 'Назначить' }}</button>
-</form>
+</details>
 {% endif %}
 {% else %}<p>Изменение полномочий недоступно для этой учётной записи.</p>{% endif %}
 <p class="admin-v6-hint">card_number_correct автоматически доступно активному администратору.</p>

@@ -848,6 +848,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert box_number.strip()
             assert composition.get_by_role("cell", name=number, exact=True).is_visible(), composition.inner_text()
             open_object("boxes", box_number, box_number)
+            admin_page.locator("summary").filter(has_text="История циклов хранения").click()
             assert admin_page.get_by_role("region", name="История циклов хранения").get_by_role("cell", name=number, exact=True).is_visible()
             open_object("requests", request_number, request_number)
             assert admin_page.get_by_role("region", name="Состав").get_by_role("cell", name=number, exact=True).is_visible()
@@ -1006,6 +1007,13 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                         assert page.get_by_role("heading", name="Карточка сотрудника").is_visible()
                         if tab == "Полномочия":
                             assert page.get_by_text("card_correct:", exact=False).is_visible()
+                            extra = page.locator("details").filter(has=page.get_by_text("Дополнительные полномочия архива", exact=True))
+                            assert extra.is_visible()
+                            assert not extra.locator("form").first.is_visible()
+                            extra.locator("summary").click()
+                            assert extra.locator('form[action$="/permissions/card_writeoff_execute"]').is_visible()
+                            assert extra.locator('form[action$="/permissions/placement_correct"]').is_visible()
+                            extra.locator("summary").click()
                         if tab == "Безопасность":
                             assert page.get_by_role("button", name="Сбросить пароль", exact=True).is_visible()
                         for width in (320, 390, 768, 800, 801, 1024, 1440):
