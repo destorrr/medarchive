@@ -901,3 +901,6 @@ Admin V6 acceptance pass 4: baseline 4c64bd6 Foundation #2145/#2146 and Dedicate
 
 
 Admin V6 acceptance pass 5: baseline f459a59 Foundation #2147/#2148 and Dedicated #445 success. Global object detail now includes packed cards in shipment manifests, request-item status and historical box cycle memberships including removed cards. Added real shipment workflow assertions for manifest and cycle history. CI pending. Full historical event completeness, all registry detail access tests, screenshot comparison and responsive acceptance remain open. The extra cycle history table is a functional extension to the prototype's conditional composition/history and needs visual acceptance.
+
+
+Admin V6 acceptance pass 6: baseline 6b0c07c Foundation #2149/#2150 and Dedicated #446 success. Downloaded artifact 15911424685 and visually inspected seven application navigation screenshots and reference home. Main composition/colors close; tile height, table header fill and extra object navigation differ. Scoped CSS correction for tile minimum height and white table headers; generate reference screenshots for all seven screens and employee tabs. Extra operational links remain pending reconciliation with approved recovery permissions. New CI pending; full screen-by-screen comparison not yet completed.

@@ -882,6 +882,18 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
     }
     artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
     artifact_dir.mkdir(parents=True, exist_ok=True)
+    prototype = Path(__file__).resolve().parents[1] / "docs/ux-audit/prototypes/UX-08-04-ADMIN-APPROVED-V6.html"
+    with postgres_chromium.new_context(viewport={"width": 1440, "height": 900}) as context:
+        reference = context.new_page()
+        reference.set_content(prototype.read_text(encoding="utf-8"))
+        for index, label in enumerate(cases["admin"][1], 1):
+            reference.locator("#nav").get_by_role("button", name=label, exact=True).click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-{index}-reference.png", full_page=True)
+        reference.locator("#nav").get_by_role("button", name="Пользователи", exact=True).click()
+        reference.get_by_role("button", name="Открыть", exact=True).first.click()
+        for tab in ("Профиль", "Полномочия", "Безопасность", "История изменений"):
+            reference.get_by_role("button", name=tab, exact=True).click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-user-{tab}-reference.png", full_page=True)
     for role, (start, expected) in cases.items():
         with postgres_chromium.new_context() as context:
             page = context.new_page()

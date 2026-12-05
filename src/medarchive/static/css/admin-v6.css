@@ -22,3 +22,7 @@
 [data-workspace="admin"] .admin-v6-user-detail form:not(.admin-v6-form) {margin:12px 0}
 [data-workspace="admin"] .admin-v6-dialog {width:min(440px,90vw);border:1px solid #d8e4e9;border-radius:13px;padding:20px;color:#233c4b;background:white}
 [data-workspace="admin"] .admin-v6-dialog::backdrop {background:#153d5255}
+
+/* Match the reference tile's content-driven height rather than shared workspace minimums. */
+[data-workspace="admin"] .admin-v6-home .workspace-tile {min-height:0;width:100%;text-align:left}
+[data-workspace="admin"] .admin-v6-table th {background:white}
