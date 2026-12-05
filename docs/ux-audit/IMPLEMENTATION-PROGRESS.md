@@ -898,3 +898,6 @@ Admin V6 acceptance pass 3 CI repair: 98d74f3 Dedicated #443 success; Foundation
 
 
 Admin V6 acceptance pass 4: baseline 4c64bd6 Foundation #2145/#2146 and Dedicated #444 success. Audit now displays allowlisted historical object names, explicitly marked current-name fallback, and known successful event outcomes; same presentation in employee history. Added presentation regression. CI pending. Object composition and visual acceptance remain open.
+
+
+Admin V6 acceptance pass 5: baseline f459a59 Foundation #2147/#2148 and Dedicated #445 success. Global object detail now includes packed cards in shipment manifests, request-item status and historical box cycle memberships including removed cards. Added real shipment workflow assertions for manifest and cycle history. CI pending. Full historical event completeness, all registry detail access tests, screenshot comparison and responsive acceptance remain open. The extra cycle history table is a functional extension to the prototype's conditional composition/history and needs visual acceptance.

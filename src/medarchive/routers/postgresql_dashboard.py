@@ -587,7 +587,7 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             values[2] = ADMIN_OBJECT_STATUS.get(values[2], values[2])
         rows.append({"id": row[0], "values": values})
     ctx = dict(registry=registry, heads=ADMIN_OBJECT_HEADS[registry], rows=rows,
-               query=query, page=page, has_next=len(result)>50, selected=selected, composition=[], events=[])
+               query=query, page=page, has_next=len(result)>50, selected=selected, composition=[], events=[], cycles=[])
     if selected:
         if not rows:
             raise HTTPException(404)
@@ -596,13 +596,22 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
                 JOIN public.box_cycles cy ON cy.id=m.box_cycle_id JOIN public.cards c ON c.id=m.card_id
                 WHERE cy.box_id=:selected AND cy.ended_at IS NULL AND m.removed_at IS NULL""",
             "shipments": """SELECT 'Коробка',b.box_number FROM public.shipment_boxes sb JOIN public.boxes b ON b.id=sb.box_id WHERE sb.shipment_id=:selected
-                UNION ALL SELECT 'Медицинская карта',c.card_number FROM public.shipment_cards sc JOIN public.cards c ON c.id=sc.card_id
-                WHERE sc.shipment_id=:selected AND sc.box_id IS NULL""",
-            "requests": """SELECT 'Медицинская карта',c.card_number FROM public.archive_request_items i JOIN public.cards c ON c.id=i.card_id WHERE i.request_id=:selected""" if grouped else
+                UNION ALL SELECT CASE WHEN sc.box_id IS NULL THEN 'Медицинская карта' ELSE 'Медицинская карта в коробке ' || coalesce(b.box_number,'—') END,c.card_number FROM public.shipment_cards sc JOIN public.cards c ON c.id=sc.card_id
+                LEFT JOIN public.boxes b ON b.id=sc.box_id WHERE sc.shipment_id=:selected""",
+            "requests": """SELECT 'Медицинская карта · ' || CASE i.status WHEN 'pending' THEN 'Ожидает обработки' WHEN 'extracted' THEN 'Извлечена' WHEN 'removed_by_central_office' THEN 'Исключена ЦО' WHEN 'removed_by_archive' THEN 'Исключена архивом' WHEN 'not_found' THEN 'Не найдена' WHEN 'issued_pending_receipt' THEN 'Ожидает получения' WHEN 'completed' THEN 'Получена' WHEN 'cancelled' THEN 'Отменена' ELSE i.status END,c.card_number FROM public.archive_request_items i JOIN public.cards c ON c.id=i.card_id WHERE i.request_id=:selected""" if grouped else
                 """SELECT 'Медицинская карта',c.card_number FROM public.archive_requests r JOIN public.cards c ON c.id=r.card_id WHERE r.id=:selected""",
         }
         if registry in compositions:
             ctx["composition"] = (await session.execute(text(compositions[registry] + " ORDER BY 1,2"), params)).all()
+        if registry == "boxes":
+            ctx["cycles"] = (await session.execute(text("""
+                SELECT cy.cycle_number, cy.started_at, cy.ended_at, c.card_number, m.added_at, m.removed_at
+                FROM public.box_cycles cy
+                LEFT JOIN public.box_card_memberships m ON m.box_cycle_id=cy.id
+                LEFT JOIN public.cards c ON c.id=m.card_id
+                WHERE cy.box_id=:selected
+                ORDER BY cy.cycle_number DESC, m.added_at, m.id
+            """), params)).all()
         kind = {"cards":"card","boxes":"box","shipments":"shipment","requests":"archive_request"}[registry]
         events = (await session.execute(select(DomainEvent.occurred_at, DomainEvent.event_type)
             .where(DomainEvent.aggregate_type == kind, DomainEvent.aggregate_id == selected)
