@@ -937,3 +937,6 @@ Admin V6 acceptance pass 12 CI repair 3: de72483 Dedicated #456 passed; Foundati
 
 
 Admin V6 acceptance pass 13: baseline 6ce3d0d Foundation #2171/#2172 and Dedicated #457 success, including historical box shipment composition and credential reset. Downloaded artifact 15916030283 and reviewed all 11 paired navigation/employee captures at 1440x900. Align profile save/status buttons in one wrapping row without nesting forms; remove redundant employee history heading. Browser assertion added. Still open: reference captures of object details and populated storage, role-matched employee captures, explicit disposition of supplementary recovery navigation and cycle history. Real data, authenticated header, and pagination differ from demo. CI pending; do not close V6 yet.
+
+
+Admin V6 acceptance pass 14: baseline 788b8be Foundation #2173/#2174 and Dedicated #458 success. Expanded visual evidence to reference archive-role employee (petrov), both populated storage registries and their details, and all four reference object detail screens matching existing application captures. Application storage screenshots use real synthetic records created in the authenticated browser. No prototype or production changes. CI pending; comparison of new pairs and disposition of remaining reference deviations still open.

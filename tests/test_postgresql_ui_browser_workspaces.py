@@ -922,10 +922,23 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
             reference.locator("#nav").get_by_role("button", name=label, exact=True).click()
             reference.screenshot(path=artifact_dir / f"admin-v6-{index}-reference.png", full_page=True)
         reference.locator("#nav").get_by_role("button", name="Пользователи", exact=True).click()
-        reference.get_by_role("button", name="Открыть", exact=True).first.click()
+        reference.get_by_role("row").filter(has=reference.get_by_role("cell", name="petrov", exact=True)).get_by_role("button", name="Открыть", exact=True).click()
         for tab in ("Профиль", "Полномочия", "Безопасность", "История изменений"):
             reference.get_by_role("button", name=tab, exact=True).click()
             reference.screenshot(path=artifact_dir / f"admin-v6-user-{tab}-reference.png", full_page=True)
+        reference.locator("#nav").get_by_role("button", name="Структура архива", exact=True).click()
+        for label, key in (("Полки", "shelves"), ("Секции", "sections")):
+            reference.get_by_role("button", name=label, exact=True).click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-{key}-populated-reference.png", full_page=True)
+            reference.get_by_role("button", name="Открыть", exact=True).first.click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-{key}-detail-reference.png", full_page=True)
+            reference.get_by_role("button", name="← К списку", exact=True).click()
+        reference.locator("#nav").get_by_role("button", name="Поиск объектов", exact=True).click()
+        for label, key in (("Карты", "cards"), ("Коробки", "boxes"), ("Отправления", "shipments"), ("Заявки", "requests")):
+            reference.get_by_role("button", name=label, exact=True).click()
+            reference.get_by_role("button", name="Открыть", exact=True).first.click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-{key}-detail-reference.png", full_page=True)
+            reference.get_by_role("button", name="← К реестру", exact=True).click()
     for role, (start, expected) in cases.items():
         with postgres_chromium.new_context(viewport={"width": 1440, "height": 900}) as context:
             page = context.new_page()
@@ -1154,6 +1167,17 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 page.get_by_role("link", name="← К списку").click()
                 page.locator("#admin-storage-query").fill(section_name)
                 assert page.get_by_role("cell", name=f"V6 shelf {suffix} renamed", exact=True).is_visible()
+                for key, name, field in (
+                    ("shelves", f"V6 shelf {suffix} renamed", "#shelf-name"),
+                    ("sections", section_name + " renamed", "#archive-section-name"),
+                ):
+                    page.goto(base_url + "/admin/sections?tab=" + key)
+                    page.locator("#admin-storage-query").fill("")
+                    page.screenshot(path=artifact_dir / f"admin-v6-{key}-populated-application.png", full_page=True)
+                    row = page.locator("main tbody tr").filter(has=page.get_by_role("cell", name=name, exact=True))
+                    row.get_by_role("link", name="Открыть", exact=True).click()
+                    assert page.locator(field).input_value() == name
+                    page.screenshot(path=artifact_dir / f"admin-v6-{key}-detail-application.png", full_page=True)
 
                 page.goto(base_url + "/admin")
                 assert page.locator(".admin-v6-home .workspace-tile strong").all_inner_texts() == expected[1:]
