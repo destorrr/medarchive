@@ -970,6 +970,8 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                         page.screenshot(path=artifact_dir / f"admin-v6-user-{tab}-application.png", full_page=True)
                     page.screenshot(path=artifact_dir / "admin-user-application.png", full_page=True)
                 if action := nested.get((role, label)):
+                    assert page.get_by_role("navigation", name="Работа с объектами").count() == 0
+                    page.get_by_text("Дополнительные возможности", exact=True).click()
                     page.get_by_role("link", name=action, exact=True).click()
                     assert page.locator("main h1").is_visible()
                     assert nav.get_by_role("link").all_inner_texts() == expected

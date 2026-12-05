@@ -913,3 +913,6 @@ Admin V6 acceptance pass 8: baseline 27d2669 Foundation #2153/#2154 and Dedicate
 
 
 Admin V6 acceptance pass 8 CI repair: cf2447c PR Foundation #2156 and Dedicated #449 passed; push Foundation #2155 failed in QR duplicate registration browser scenario. The scan helper waited for a load state that could already be satisfied by the previous document. Arm navigation expectation before Enter, including same-URL reloads. Preserve duplicate registration and packing assertions. New CI pending.
+
+
+Admin V6 acceptance pass 9: baseline a997b05 Foundation #2157/#2158 and Dedicated #450 success, including 77 responsive overflow assertions. Removed redundant top-level object actions navigation from global search; preserved existing restore/history access in collapsed supplementary disclosure on cards registry. Browser scenario now checks absence of duplicate navigation and opens disclosure before recovery navigation. This disclosure is a deliberate compatibility deviation from the approved read-only reference, pending final acceptance. No role or database changes. New CI pending.

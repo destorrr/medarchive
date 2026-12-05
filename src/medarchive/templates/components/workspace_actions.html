@@ -24,6 +24,6 @@
     {% elif path == '/requests' or path == '/writeoff' %}
         {{ section_links('Работа с заявками', [('/requests', 'Заявки ЦО'), ('/writeoff', 'Запросы на списание')]) }}
     {% endif %}
-{% elif workspace == 'admin' and path in ['/search', '/history', '/admin/card-restore'] %}
+{% elif workspace == 'admin' and path in ['/history', '/admin/card-restore'] %}
     {{ section_links('Работа с объектами', [('/search', 'Поиск объектов'), ('/history', 'История объектов'), ('/admin/card-restore', 'Восстановление карт')]) }}
 {% endif %}
