@@ -928,3 +928,6 @@ Admin V6 acceptance pass 12: baseline 58fc4aa Foundation #2163/#2164 and Dedicat
 
 
 Admin V6 acceptance pass 12 CI repair: baseline 9784ae8 Dedicated #454 passed; Foundation #2165/#2166 both failed on two newly added browser assertions. Global shipment register now displays the same № prefix as branch register and accepts searches with or without it. Revoked session test asserts HTTP 401 and Session revoked before navigating explicitly to login, matching existing security contract; verifies dashboard access after mandatory password change. No security logic or prototype changes. New CI pending.
+
+
+Admin V6 acceptance pass 12 CI repair 2: baseline 26dbf2f Dedicated #455 passed; Foundation #2167/#2168 both report 3 browser tests passed and 1 failed. Actual password reset scenario passed. Shipment detail opens correctly, but composition row filter incorrectly nests a region locator inside each row. Use relative cell locator and assert exactly one box row with nonempty number; preserve all manifest, cycle and request checks. No application changes. New CI pending.

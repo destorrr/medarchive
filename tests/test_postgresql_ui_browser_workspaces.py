@@ -839,7 +839,13 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             open_object("cards", f"Synthetic QR patient {suffix}", number)
             open_object("shipments", shipment_number, shipment_number)
             composition = admin_page.get_by_role("region", name="Состав")
-            box_number = composition.get_by_role("row").filter(has=composition.get_by_role("cell", name="Коробка", exact=True)).locator("td").last.inner_text()
+            # The inner locator must be relative to each candidate row, not to the region.
+            box_row = composition.get_by_role("row").filter(
+                has=admin_page.get_by_role("cell", name="Коробка", exact=True)
+            )
+            assert box_row.count() == 1, composition.inner_text()
+            box_number = box_row.get_by_role("cell").nth(1).inner_text()
+            assert box_number.strip()
             assert composition.get_by_role("cell", name=number, exact=True).is_visible()
             open_object("boxes", box_number, box_number)
             assert admin_page.get_by_role("region", name="История циклов хранения").get_by_role("cell", name=number, exact=True).is_visible()
