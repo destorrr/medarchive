@@ -86,7 +86,7 @@
 {% else %}
 <h2>История изменений</h2>
 <div class="table-wrap"><table class="data admin-v6-table"><thead><tr><th>Дата и время</th><th>Событие</th><th>Инициатор</th><th>Объект</th><th>Результат</th></tr></thead><tbody>
-{% for event, actor_name in events %}<tr><td>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ event.event_type }}</td><td>{{ actor_name or 'Система' }}</td><td>{{ u.full_name }}</td><td>{{ event.payload.get('result', '—') }}</td></tr>{% else %}<tr><td colspan="5">Изменений пока нет.</td></tr>{% endfor %}
+{% for event, actor_name in events %}<tr><td>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ audit_event_labels.get(event.event_type, event.event_type) }}</td><td>{{ actor_name or 'Система' }}</td><td>{{ audit_object_label('user', event.payload, u.full_name) }}</td><td>{{ audit_result(event.payload, event.event_type) }}</td></tr>{% else %}<tr><td colspan="5">Изменений пока нет.</td></tr>{% endfor %}
 </tbody></table></div>
 {% endif %}
 </section>

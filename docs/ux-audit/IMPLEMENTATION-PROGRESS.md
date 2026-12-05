@@ -895,3 +895,6 @@ Admin V6 acceptance pass 3: baseline 67451c8 Foundation #2141/#2142 and Dedicate
 
 
 Admin V6 acceptance pass 3 CI repair: 98d74f3 Dedicated #443 success; Foundation #2143/#2144 fail during Chromium fixture insertion of active archive users before singleton locations exist. Seed missing singleton locations and flush before creating users; preserve the assignment trigger. Regression checks rejection of reactivation in an inactive unit and success after unit activation. CI pending.
+
+
+Admin V6 acceptance pass 4: baseline 4c64bd6 Foundation #2145/#2146 and Dedicated #444 success. Audit now displays allowlisted historical object names, explicitly marked current-name fallback, and known successful event outcomes; same presentation in employee history. Added presentation regression. CI pending. Object composition and visual acceptance remain open.

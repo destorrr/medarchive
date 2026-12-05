@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
-    AdminSecurityAudit, Box, BoxPlacement, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox, ShipmentCard, User,
+    AdminSecurityAudit, ArchiveSection, ArchiveShelf, Branch, Box, BoxPlacement, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox, ShipmentCard, User,
 )
 from medarchive.dependencies import get_auth, get_pg_session, require_pg_role
 from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
@@ -252,7 +252,8 @@ async def user_detail_page(
         name="admin/postgresql_user_detail.html",
         context=_context(request, user, u=employee, tab=tab, events=events,
                          branches=await service.list_branches(), role_options=ROLE_OPTIONS,
-                         permissions=await service.list_user_permissions()),
+                         permissions=await service.list_user_permissions(), audit_event_labels=AUDIT_EVENT_LABELS,
+                         audit_object_label=_audit_object_label, audit_result=_audit_result),
     )
 
 
@@ -655,13 +656,34 @@ AUDIT_OBJECT_LABELS = {
 }
 
 
-def _audit_result(payload):
+def _audit_result(payload, event_type=None):
     value = (payload or {}).get("result")
     if value in ("success", "ok"):
         return "Успешно"
     if value in ("denied", "failure", "failed", "error"):
         return "Отказ" if value == "denied" else "Ошибка"
+    # These event types are written only after their successful operation.
+    if event_type in AUDIT_EVENT_LABELS:
+        return "Успешно"
     return "—"
+
+
+def _audit_object_label(kind, payload, fallback=None):
+    label = AUDIT_OBJECT_LABELS.get(kind, kind)
+    payload = payload or {}
+    fields = {
+        "user": ("full_name", "username"), "branch": ("name", "code"),
+        "courier": ("full_name",), "archive_section": ("name",),
+        "system_unit": ("name",), "archive_shelf": ("section_name", "shelf_name"),
+    }.get(kind, ())
+    for snapshot in (payload.get("after"), payload, payload.get("before")):
+        if not isinstance(snapshot, dict):
+            continue
+        values = [snapshot.get(key) for key in fields]
+        values = [v for v in values if isinstance(v, str) and v.strip()]
+        if values:
+            return label + ": " + " / ".join(values)
+    return label + (": " + fallback + " (текущее наименование)" if fallback else "")
 
 
 @router.get("/admin/audit")
@@ -730,14 +752,30 @@ async def admin_audit_page(
         .limit(page_size)
         .offset((page - 1) * page_size)
     )).all()
+    object_names = {}
+    for kind, model, columns in (
+        ("user", User, (User.full_name,)),
+        ("branch", Branch, (Branch.name,)),
+        ("courier", Courier, (Courier.full_name,)),
+        ("archive_shelf", ArchiveShelf, (ArchiveShelf.section_name, ArchiveShelf.shelf_name)),
+        ("archive_section", ArchiveSection, (ArchiveSection.name,)),
+        ("system_unit", Location, (Location.name,)),
+    ):
+        ids = {row.aggregate_id for row in rows if row.aggregate_type == kind and row.aggregate_id}
+        if not ids:
+            continue
+        if kind == "archive_section" and not await session.scalar(text("SELECT to_regclass('public.archive_sections') IS NOT NULL")):
+            continue
+        for item in (await session.execute(select(model.id, *columns).where(model.id.in_(ids)))).all():
+            object_names[(kind, item[0])] = " / ".join(item[1:])
     events = [
         {
             "event": row,
             "actor_name": row.actor_name or "Не указан",
             "actor_username": row.actor_username or "",
             "event_label": AUDIT_EVENT_LABELS.get(row.event_type, row.event_type),
-            "object_label": AUDIT_OBJECT_LABELS.get(row.aggregate_type, row.aggregate_type),
-            "result_label": _audit_result(row.payload),
+            "object_label": _audit_object_label(row.aggregate_type, row.payload, object_names.get((row.aggregate_type, row.aggregate_id))),
+            "result_label": _audit_result(row.payload, row.event_type),
         }
         for row in rows
     ]

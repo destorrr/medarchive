@@ -3692,3 +3692,12 @@ async def test_i03_password_reset_and_required_change():
         await transaction.rollback()
         await connection.close()
         await database.close()
+
+
+def test_v6_audit_presentation_preserves_historical_names_and_known_outcomes():
+    from medarchive.routers.postgresql_admin_pages import _audit_object_label, _audit_result
+    assert _audit_object_label("branch", {"after": {"name": "Историческое имя"}, "password_hash": "secret"}, "Новое имя") == "Филиал: Историческое имя"
+    assert _audit_object_label("user", {}, "Текущий сотрудник") == "Сотрудник: Текущий сотрудник (текущее наименование)"
+    assert _audit_result({}, "admin.branch_updated") == "Успешно"
+    assert _audit_result({}, "admin.unknown") == "—"
+    assert _audit_result({"result": "denied"}, "admin.branch_updated") == "Отказ"
