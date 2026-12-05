@@ -958,3 +958,12 @@ Admin V6 acceptance pass 19: ca103f6 Foundation #2183/#2184 and Dedicated #463 s
 
 
 Admin V6 acceptance pass 20: 81fdc9b Foundation #2185/#2186 and Dedicated #464 success. Historical cycle timeline now projects actual actor IDs from cycle/membership records and explicitly linked domain events, resolving names in a bounded query. Current account names are explicitly labelled, missing actors are not invented. Browser assertions cover populated actor cells for four lifecycle operations. No migration or prototype change. Historical actor-name snapshots, ordinary shipment manifest scope and residual UI deviations remain open. CI pending.
+
+
+## Administrator V6 — implementation handoff (2026-12-05)
+
+99d6dcd: Foundation #2187/#2188 and Dedicated #465 success. Main admin screens, directory/user operations, credential reset, read-only object details, cycle authorization and responsive checks implemented and verified in isolated CI. 19 paired visual screens reviewed in prior pass. Per owner direction, stop further scope expansion and move to next approved interface. Implementation package complete for handoff, not a claim of exact visual equivalence or final user acceptance. Retained existing recovery and archive permissions disclosures and separate cycle detail (previously agreed business functionality); their presentation is not independently approved. Deferred: historical actor-name snapshots, remaining cycle-event detail, ordinary shipment projection contract reconciliation, and final user visual acceptance. No prototype revision or production authorization.
+
+## Analytics V5 — implementation start
+
+Read approved UX-08-05-ANALYTICS-APPROVED-V5 and current analytics template. First bounded package: two-column queue tiles, units, automatic period/route filters, unplaced tile links to existing storage registry for authorized roles. CO retains existing aggregate queue access until storage authorization is reconciled with V5. No schema or business-rule changes. Next: storage view and analytics navigation against V5, then CI and concise acceptance. CI pending.

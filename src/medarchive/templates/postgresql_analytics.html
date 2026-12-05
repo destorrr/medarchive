@@ -2,7 +2,7 @@
 {% block content %}
 <header class="page-header dashboard-header"><div><h1>Аналитика движения</h1><p>Текущие рабочие очереди организации. Коробки, карты и заявки учитываются отдельно.</p></div></header>
 <h2>Требуют внимания сейчас</h2>
-<section class="analytics-tiles">{% for key,label,count in tiles %}<a class="workspace-tile{% if queue == key %} is-selected{% endif %}" href="/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ key }}#queue"><strong>{{ label }}</strong><span class="analytics-metric">{{ count }}</span></a>{% endfor %}</section>
+<section class="analytics-tiles">{% for key,label,count in tiles %}<a class="workspace-tile{% if queue == key %} is-selected{% endif %}" href="{% if key == 'unplaced' and user.role in ['admin','archive'] %}/analytics/storage?view=table&amp;placement=unplaced{% else %}/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ key }}#queue{% endif %}"><strong>{{ label }}</strong><span class="analytics-metric">{{ count }}</span><small>{{ 'заявок' if key == 'requests' else 'карт' if key == 'awaiting_co' else 'коробок' }}</small></a>{% endfor %}</section>
 {% if queue %}
 <section class="card" id="queue">
 <div class="workspace-row"><h2>{{ queue_label }}</h2><a class="btn btn-secondary" href="/analytics?days={{ days }}&amp;route={{ route }}">Закрыть</a></div>
@@ -18,12 +18,12 @@
 <h2>Движение за период</h2>
 <form method="get" action="/analytics" class="workspace-actions analytics-filters">
 {% if queue %}<input type="hidden" name="queue" value="{{ queue }}">{% endif %}
-<label>Период <select name="days"><option value="7" {% if days == 7 %}selected{% endif %}>7 дней</option><option value="30" {% if days == 30 %}selected{% endif %}>30 дней</option></select></label>
-<label>Маршрут <select name="route">
+<label>Период <select name="days" onchange="this.form.submit()"><option value="7" {% if days == 7 %}selected{% endif %}>Последние 7 дней</option><option value="30" {% if days == 30 %}selected{% endif %}>Последние 30 дней</option></select></label>
+<label>Маршрут <select name="route" onchange="this.form.submit()">
 {% for key,label in [('all','Все маршруты'),('branch_archive','Филиал → архив'),('co_archive','ЦО ↔ архив')] %}
 <option value="{{ key }}" {% if route == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
 </select></label>
-<button class="btn btn-secondary">Применить</button>
+<noscript><button class="btn btn-secondary">Применить</button></noscript>
 </form>
 <p>Календарные дни UTC, текущий день включён. Текущие очереди выше не зависят от фильтров.</p>
 <div class="analytics-totals">
