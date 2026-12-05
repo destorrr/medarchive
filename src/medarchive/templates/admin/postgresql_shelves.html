@@ -40,8 +40,8 @@
 {% endif %}
 {% endif %}
 {% else %}
-<h1>Структура архива</h1>
 <div class="admin-v6-row admin-v6-tabs"><a class="btn btn-secondary {{ 'active' if tab == 'shelves' else '' }}" href="/admin/sections?tab=shelves">Полки</a>{% if section_schema %}<a class="btn btn-secondary {{ 'active' if tab == 'sections' else '' }}" href="/admin/sections?tab=sections">Секции</a>{% endif %}</div>
+<h1>Структура архива</h1>
 <div class="admin-v6-row"><input id="admin-storage-query" placeholder="Поиск" aria-label="Поиск" autocomplete="off"><select id="admin-storage-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></div>
 <a class="btn btn-primary" href="/admin/sections?tab={{ tab }}&amp;create=true">{{ 'Создать секцию' if tab == 'sections' else 'Создать полку' }}</a>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Структура архива">

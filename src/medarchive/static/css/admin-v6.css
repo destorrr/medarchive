@@ -26,3 +26,17 @@
 /* Match the reference tile's content-driven height rather than shared workspace minimums. */
 [data-workspace="admin"] .admin-v6-home .workspace-tile {min-height:0;width:100%;text-align:left}
 [data-workspace="admin"] .admin-v6-table th {background:white}
+
+/* Approved V6 layout and typography, isolated from other roles. */
+[data-workspace="admin"] .app-shell {max-width:1320px;margin:20px auto;padding:0 16px;gap:18px}
+[data-workspace="admin"] .main h1 {margin-bottom:15px;font-size:25px}
+[data-workspace="admin"] .main h2 {font-size:19px}
+[data-workspace="admin"] .admin-v6-home .workspace-tile {font-size:16px;line-height:normal}
+[data-workspace="admin"] .admin-v6-home .workspace-tile p {line-height:normal}
+@media (min-width:801px) {
+  [data-workspace="admin"] .app-shell {grid-template-columns:240px minmax(0,1fr)}
+  [data-workspace="admin"] .workspace-header {padding:19px 25px}
+}
+@media (max-width:800px) {
+  [data-workspace="admin"] .app-shell,[data-workspace="admin"] .admin-v6-home {grid-template-columns:1fr}
+}

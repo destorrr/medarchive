@@ -904,3 +904,6 @@ Admin V6 acceptance pass 5: baseline f459a59 Foundation #2147/#2148 and Dedicate
 
 
 Admin V6 acceptance pass 6: baseline 6b0c07c Foundation #2149/#2150 and Dedicated #446 success. Downloaded artifact 15911424685 and visually inspected seven application navigation screenshots and reference home. Main composition/colors close; tile height, table header fill and extra object navigation differ. Scoped CSS correction for tile minimum height and white table headers; generate reference screenshots for all seven screens and employee tabs. Extra operational links remain pending reconciliation with approved recovery permissions. New CI pending; full screen-by-screen comparison not yet completed.
+
+
+Admin V6 acceptance pass 7: baseline f119ca0 Foundation #2151/#2152 and Dedicated #447 success. Downloaded artifact 15912004051 and reviewed paired screenshots for seven navigation screens. Corrected shell width/grid, heading spacing and tile typography, and moved archive tabs above the registry title as in reference. Capture application and reference at identical 1440x900 viewport and capture all employee tabs. Synthetic data differ, and full-height screenshots may differ in length. Additional object action navigation retained pending reconciliation with existing recovery workflow. New CI pending; visual acceptance remains open.

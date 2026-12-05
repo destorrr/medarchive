@@ -895,7 +895,7 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
             reference.get_by_role("button", name=tab, exact=True).click()
             reference.screenshot(path=artifact_dir / f"admin-v6-user-{tab}-reference.png", full_page=True)
     for role, (start, expected) in cases.items():
-        with postgres_chromium.new_context() as context:
+        with postgres_chromium.new_context(viewport={"width": 1440, "height": 900}) as context:
             page = context.new_page()
             _login(page, base_url, f"browser-{role}-{suffix}")
             page.wait_for_url(base_url + start)
@@ -955,6 +955,7 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     for tab in ("Полномочия", "Безопасность", "История изменений", "Профиль"):
                         tabs.get_by_role("link", name=tab, exact=True).click()
                         assert page.get_by_role("heading", name="Карточка сотрудника").is_visible()
+                        page.screenshot(path=artifact_dir / f"admin-v6-user-{tab}-application.png", full_page=True)
                     page.screenshot(path=artifact_dir / "admin-user-application.png", full_page=True)
                 if action := nested.get((role, label)):
                     page.get_by_role("link", name=action, exact=True).click()
