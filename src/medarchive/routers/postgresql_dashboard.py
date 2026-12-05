@@ -1060,7 +1060,7 @@ async def analytics_page(
             raise HTTPException(422, detail=str(exc)) from exc
     ctx = _dashboard_context(request, user, None)
     ctx.update(days=days, route=route, series=series,
-               can_open_storage=user.role in ("admin", "archive"),
+               can_open_storage=True,
                tiles=[(key,label,q[key]) for key,label in labels.items()],
                queue=queue, queue_label=labels.get(queue), queue_total=total,
                queue_rows=rows, page=page, queue_has_next=page*50<total)
@@ -1070,6 +1070,53 @@ async def analytics_page(
 
 
 @router.get("/analytics/storage")
+async def analytics_storage_v5(
+    request: Request, view: str = "map", section: str = "", shelf: str = "",
+    number: str = "", placement: str = "all", sort: str = "number",
+    page: int = 1, box_id: uuid.UUID | None = None,
+    user: User = Depends(require_pg_role("admin", "archive", "central_office")),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    from urllib.parse import urlencode
+    from medarchive.services.postgresql_dashboard_read import analytics_allowed, storage_rows, storage_detail
+    if not await analytics_allowed(session, user):
+        raise HTTPException(403)
+    if view not in ("map", "table"):
+        raise HTTPException(422)
+    try:
+        rows = await storage_rows(session, section=section, shelf=shelf, number=number,
+                                  placement=placement, sort=sort)
+    except ValueError as exc:
+        raise HTTPException(422, detail=str(exc)) from exc
+    shelves = (await session.execute(text("""
+        SELECT section_name,shelf_name,is_active FROM public.archive_shelves
+        ORDER BY section_name,shelf_name
+    """))).mappings().all()
+    sections = sorted({sh["section_name"] for sh in shelves})
+    section_counts = {name: sum(row["section_name"] == name for row in rows) for name in sections}
+    shelf_counts = {(sh["section_name"], sh["shelf_name"]): sum(
+        row["section_name"] == sh["section_name"] and row["shelf_name"] == sh["shelf_name"]
+        for row in rows) for sh in shelves}
+    detail = await storage_detail(session, box_id) if box_id else None
+    if box_id and detail is None:
+        raise HTTPException(404)
+    page = max(1, page)
+    filters = dict(section=section, shelf=shelf, number=number, placement=placement, sort=sort)
+    def link(**updates):
+        return "/analytics/storage?" + urlencode({**filters, "view":view, **updates})
+    ctx = _dashboard_context(request, user, None)
+    ctx.update(view=view, filters=filters, shelves=shelves, sections=sections,
+               section_counts=section_counts, shelf_counts=shelf_counts,
+               rows=rows[(page-1)*50:page*50], total=len(rows),
+               placed=sum(row["placement_id"] is not None for row in rows),
+               total_cards=sum(row["card_count"] for row in rows),
+               detail=detail, page=page, has_next=page*50<len(rows), link=link)
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="analytics_storage_v5.html", context=ctx,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 @router.get("/storage/occupancy")
 @router.get("/storage")
 async def storage_page(

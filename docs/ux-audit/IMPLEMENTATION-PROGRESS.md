@@ -970,3 +970,6 @@ Read approved UX-08-05-ANALYTICS-APPROVED-V5 and current analytics template. Fir
 
 
 Analytics V5 CI repair: de095cd Dedicated #466 success; Foundation #2189/#2190 both fail test_analytics_role_grant_and_filters (38 passed, 1 failed) because template user is undefined. Pass explicit can_open_storage flag from existing authenticated role; preserve existing authorization and CO queue fallback. No schema or prototype changes. New CI pending.
+
+
+Analytics V5 storage: e2bbfa3 Foundation #2191/#2192 and Dedicated #467 success. Dedicated read-only analytics storage route/template, V5 section/shelf/box tiles, table, filters, reset, metrics and inline card number/name detail. Authorized CO now uses the analytics-only route according to approved V5; ordinary archive storage unchanged. HTTP regression covers authorized CO and separation from operational storage. CI pending. No schema/prototype changes. Pagination retained for real inventory.

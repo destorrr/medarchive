@@ -70,6 +70,12 @@ async def test_analytics_role_grant_and_filters(pg_session):
             page = await client.get("/analytics?days=30&route=branch_archive")
             assert page.status_code == 200
             assert "Принято архивом" in page.text
+            storage = await client.get("/analytics/storage?view=table")
+            assert storage.status_code == 200
+            assert "Хранение медицинских карт" in storage.text
+            assert "Карт внутри" in storage.text
+            assert (await client.get("/analytics/storage?view=map")).status_code == 200
+            assert (await client.get("/storage")).status_code == 403
             assert "Передано архивом, карт" not in page.text
             await PostgreSQLAdminService(session).set_permission(
                 co_user.id, code="dashboard_view", enabled=False, actor_id=admin.id)

@@ -1090,3 +1090,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .analytics-tiles .workspace-tile small {display:block;color:#667d8b}
 .analytics-metric {font-size:28px;font-weight:700;margin:9px 0}
 @media(max-width:800px){.analytics-tiles {grid-template-columns:1fr}}
+
+/* Approved analytics V5 storage view, isolated from archive operations. */
+[data-workspace="analytics"] .v5-storage-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px}
+[data-workspace="analytics"] .v5-storage-grid .workspace-tile {padding:20px;min-height:0;border-radius:11px}
+[data-workspace="analytics"] .analytics-v5-storage .analytics-filters {align-items:flex-end;flex-wrap:wrap;gap:10px}
+[data-workspace="analytics"] .analytics-v5-storage .analytics-filters label {flex:1;min-width:135px}
+[data-workspace="analytics"] .analytics-v5-storage .analytics-filters select,[data-workspace="analytics"] .analytics-v5-storage .analytics-filters input {width:100%;height:39px}
+[data-workspace="analytics"] .analytics-v5-storage .workspace-tile small {display:block;color:#667d8b}
