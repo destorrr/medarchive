@@ -25,10 +25,10 @@
 <p class="muted">Физическая вместимость не определена. Итоги по текущей выборке.</p>
 {% if view=='map' %}
 <h2>Секции архива</h2><div class="v5-storage-grid">
-{% for name in sections if not filters.section or name==filters.section %}<a class="workspace-tile" href="{{ link(section=name,shelf='') }}"><strong>Секция {{ name }}</strong><span class="analytics-metric">{{ section_counts[name] }}</span><small>коробок</small></a>{% endfor %}
+{% for name in sections if not filters.section or name==filters.section %}<a class="workspace-tile {{ 'is-selected' if filters.section==name else '' }}" href="{{ link(section=name,shelf='') }}"><strong>Секция {{ name }}</strong><span class="analytics-metric">{{ section_counts[name] }}</span><small>коробок</small></a>{% endfor %}
 </div>
 <h2>Полки{% if filters.section %} секции {{ filters.section }}{% endif %}</h2><div class="v5-storage-grid">
-{% for sh in shelves if (not filters.section or sh.section_name==filters.section) and (not filters.shelf or sh.shelf_name==filters.shelf) %}<a class="workspace-tile" href="{{ link(section=sh.section_name,shelf=sh.shelf_name) }}"><strong>Полка {{ sh.shelf_name }}</strong><span class="analytics-metric">{{ shelf_counts[(sh.section_name,sh.shelf_name)] }}</span><small>коробок · {{ 'активна' if sh.is_active else 'неактивна' }}</small></a>{% endfor %}
+{% for sh in shelves if (not filters.section or sh.section_name==filters.section) and (not filters.shelf or sh.shelf_name==filters.shelf) %}<a class="workspace-tile {{ 'is-selected' if filters.section==sh.section_name and filters.shelf==sh.shelf_name else '' }}" href="{{ link(section=sh.section_name,shelf=sh.shelf_name) }}"><strong>Полка {{ sh.shelf_name }}</strong><span class="analytics-metric">{{ shelf_counts[(sh.section_name,sh.shelf_name)] }}</span><small>коробок · {{ 'активна' if sh.is_active else 'неактивна' }}</small></a>{% endfor %}
 </div>
 <h2>Коробки</h2><div class="v5-storage-grid">
 {% for r in rows %}<a class="workspace-tile" href="{{ link(page=page,box_id=r.id) }}#detail"><strong>{{ r.box_number }}</strong><span class="analytics-metric">{{ r.card_count }}</span><small>карт · {{ r.shelf_name or 'без размещения' }}</small></a>{% endfor %}

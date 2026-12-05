@@ -1100,3 +1100,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 [data-workspace="analytics"] .analytics-v5-storage .workspace-tile small {display:block;color:#667d8b}
 
 [data-workspace="analytics"] .v5-storage-sort {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+
+[data-workspace="analytics"] .analytics-v5-storage .v5-storage-grid .workspace-tile.is-selected {border-color:#62afbb;background:#e2f3f5}
+[data-workspace="analytics"] .analytics-v5-storage .btn.active {background:#e2f3f5;border-color:#62afbb;font-weight:700}

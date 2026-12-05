@@ -980,3 +980,8 @@ Analytics V5 storage: e2bbfa3 Foundation #2191/#2192 and Dedicated #467 success.
 Owner reported registry action spacing, overlapping back/title controls, branch deactivation JSON error, courier button wording and action alignment, missing actor and three untranslated object events, analytics sorting spacing. Fixed these only: shared admin spacing, inline branch refusal on same card (transaction rollback preserved), courier actions, actor snapshot/current-name fallback and three event labels, analytics sorting gap. Adjusted existing tests. No prototype, schema or business-rule changes. Analytics development remains paused pending owner admin acceptance. CI pending.
 
 Local owner acceptance follow-up: system unit (archive/CO) deactivation refusal previously returned raw HTTP 409 JSON. Redirect to the same system unit card with existing inline error display after rollback; replace branch-specific wording with subdivision wording. Browser regression covers both units with active employees. No business rules, schema or prototype changes. CI pending.
+
+
+## Owner acceptance and analytics V5 continuation
+
+Owner accepted administrator V6 in first approximation on 2026-12-05 after local corrections; 3ff2097 Foundation #2197/#2198 and Dedicated #470 passed. Close current administrator implementation/initial acceptance; previously recorded noncritical items remain deferred. Resume analytics V5 only. Complete storage navigation for all authorized analytics users, selected section/shelf and view styling, basic browser navigation and map/table captures. Existing server authorization unchanged. CI and owner visual acceptance of analytics pending. No schema or approved prototype changes.

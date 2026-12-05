@@ -1236,3 +1236,14 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 nav.get_by_role("link", name="Хранение", exact=True).click()
                 page.wait_for_url("**/analytics/storage")
                 assert nav.get_by_role("link").all_inner_texts() == ["Аналитика движения", "Хранение"]
+                assert page.get_by_role("heading", name="Хранение медицинских карт").is_visible()
+                assert page.get_by_role("heading", name="Секции архива").is_visible()
+                page.screenshot(path=artifact_dir / "analytics-v5-storage-map-application.png", full_page=True)
+                page.get_by_role("link", name="Табличный реестр", exact=True).click()
+                assert page.get_by_role("region", name="Табличный реестр").is_visible()
+                page.screenshot(path=artifact_dir / "analytics-v5-storage-table-application.png", full_page=True)
+                page.get_by_role("link", name="Сбросить", exact=True).click()
+                assert page.locator("#v5-storage-number").input_value() == ""
+                nav.get_by_role("link", name="Аналитика движения", exact=True).click()
+                page.get_by_role("link", name="Коробки без размещения", exact=False).click()
+                assert page.locator('#v5-storage-filters select[name="placement"]').input_value() == "unplaced"

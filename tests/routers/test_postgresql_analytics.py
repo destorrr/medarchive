@@ -70,6 +70,7 @@ async def test_analytics_role_grant_and_filters(pg_session):
             page = await client.get("/analytics?days=30&route=branch_archive")
             assert page.status_code == 200
             assert "Принято архивом" in page.text
+            assert 'href="/analytics/storage"' in page.text
             storage = await client.get("/analytics/storage?view=table")
             assert storage.status_code == 200
             assert "Хранение медицинских карт" in storage.text

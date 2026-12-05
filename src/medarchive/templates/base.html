@@ -76,9 +76,7 @@
             {% endfor %}
             {% if workspace == 'analytics' %}
                 {{ nav_link('/analytics', 'Аналитика движения', path == '/analytics') }}
-                {% if role_label in ['Архив', 'Администратор'] %}
-                    {{ nav_link('/analytics/storage', 'Хранение', path == '/analytics/storage') }}
-                {% endif %}
+                {{ nav_link('/analytics/storage', 'Хранение', path == '/analytics/storage') }}
             {% elif workspace == 'default' %}
                 {{ nav_link('/dashboard', 'Главная', path == '/dashboard') }}
                 {{ nav_link('/search', 'Поиск', path == '/search') }}
