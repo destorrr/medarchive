@@ -689,6 +689,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
 
         register = page.locator("#sent-register")
         assert register.locator("table.shipment-table tbody tr").count() == 2
+        shipment_number = register.locator("table.shipment-table tbody tr").filter(has_text=courier_name).first.locator("td").first.inner_text().strip()
         assert register.get_by_role("columnheader").all_inner_texts() == ["Отправление", "Маршрут", "Курьер", "Состав", "Статус", "Создано"]
         register.get_by_role("link", name="Завершённые").click()
         assert register.locator("table.shipment-table tbody tr").count() == 0
@@ -820,6 +821,30 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             dispatch.get_by_role("button", name="Создать черновик отправления").click()
             central_page.get_by_role("button", name="Передать курьеру", exact=True).wait_for()
             assert central_page.get_by_role("button", name="Отменить черновик", exact=True).is_visible()
+        with postgres_chromium.new_context(viewport={"width": 1440, "height": 900}) as admin:
+            admin_page = admin.new_page()
+            _login(admin_page, base_url, f"browser-admin-{suffix}")
+
+            def open_object(registry, query, expected):
+                admin_page.goto(base_url + "/search?registry=" + registry)
+                admin_page.locator("#admin-object-query").fill(query)
+                row = admin_page.locator("#admin-object-results tbody tr").filter(has=admin_page.get_by_role("cell", name=expected, exact=True))
+                row.get_by_role("link", name="Открыть", exact=True).click()
+                assert admin_page.get_by_role("heading", name="Карточка объекта").is_visible()
+                assert admin_page.get_by_role("region", name="Реквизиты объекта").get_by_text(expected, exact=True).is_visible()
+                assert admin_page.get_by_role("heading", name="История объекта").is_visible()
+                assert admin_page.locator("main form[method=post]").count() == 0
+                admin_page.screenshot(path=artifact_dir / f"admin-v6-{registry}-detail-application.png", full_page=True)
+
+            open_object("cards", f"Synthetic QR patient {suffix}", number)
+            open_object("shipments", shipment_number, shipment_number)
+            composition = admin_page.get_by_role("region", name="Состав")
+            box_number = composition.get_by_role("row").filter(has=composition.get_by_role("cell", name="Коробка", exact=True)).locator("td").last.inner_text()
+            assert composition.get_by_role("cell", name=number, exact=True).is_visible()
+            open_object("boxes", box_number, box_number)
+            assert admin_page.get_by_role("region", name="История циклов хранения").get_by_role("cell", name=number, exact=True).is_visible()
+            open_object("requests", request_number, request_number)
+            assert admin_page.get_by_role("region", name="Состав").get_by_role("cell", name=number, exact=True).is_visible()
     finally:
         context.close()
 
@@ -1012,6 +1037,29 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 assert reset_dialog.locator('input[name="admin_password"]').evaluate("(el) => el.required")
                 reset_dialog.get_by_role("button", name="Отмена", exact=True).click()
                 assert not reset_dialog.is_visible()
+                with postgres_chromium.new_context() as employee:
+                    employee_page = employee.new_page()
+                    _login(employee_page, base_url, login)
+                    page.get_by_role("button", name="Сбросить пароль", exact=True).click()
+                    reset_dialog.locator('input[name="admin_password"]').fill(PASSWORD)
+                    with page.expect_navigation(wait_until="domcontentloaded") as navigation:
+                        reset_dialog.get_by_role("button", name="Сгенерировать временный пароль").click()
+                    assert "no-store" in navigation.value.headers.get("cache-control", "")
+                    assert page.get_by_role("heading", name="Временный пароль").is_visible()
+                    temporary = page.locator("main code").inner_text()
+                    assert len(temporary) >= 16
+                    employee_page.goto(base_url + "/dashboard")
+                    employee_page.wait_for_url("**/login*")
+                    employee_page.locator("#username").fill(login)
+                    employee_page.locator("#password").fill(temporary)
+                    employee_page.get_by_role("button", name="Войти").click()
+                    employee_page.wait_for_url("**/password/change*")
+                    assert employee_page.get_by_role("heading", name="Установите новый пароль").is_visible()
+                    employee_page.locator('input[name="new_password"]').fill(PASSWORD + "-changed")
+                    with employee_page.expect_navigation(wait_until="domcontentloaded"):
+                        employee_page.get_by_role("button", name="Сохранить пароль").click()
+                    assert "/password/change" not in employee_page.url
+                page.goto(employee_url)
                 page.get_by_role("link", name="Профиль", exact=True).click()
                 page.get_by_role("button", name="Деактивировать", exact=True).click()
                 status_dialog = page.locator("#admin-status-dialog")

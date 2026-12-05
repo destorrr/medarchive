@@ -922,3 +922,6 @@ Admin V6 acceptance pass 10: baseline 41b0127 Foundation #2159/#2160 and Dedicat
 
 
 Admin V6 acceptance pass 11: baseline 3454bb8 Foundation #2161/#2162 and Dedicated #452 success, including directory mutation browser scenarios. Added disposable employee creation, profile rename, grant/revoke card_correct and dashboard_view, reset-dialog required password and cancellation, status-dialog cancellation, deactivate/reactivate, history rendering and final deactivation. Actual password reset is not exercised by this addition; object details and visual reconciliation remain open. No production changes. New CI pending.
+
+
+Admin V6 acceptance pass 12: baseline 58fc4aa Foundation #2163/#2164 and Dedicated #453 success. Added actual password-reset browser flow on disposable account (no-store, session invalidation, temporary credential login, required password change), and global read-only detail checks for real cards, shipments, boxes and requests created in cross-role QR scenario. Captures four detail screenshots, never the temporary password. CI pending. Final visual reconciliation and documented prototype deviations remain open.
