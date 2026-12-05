@@ -931,3 +931,6 @@ Admin V6 acceptance pass 12 CI repair: baseline 9784ae8 Dedicated #454 passed; F
 
 
 Admin V6 acceptance pass 12 CI repair 2: baseline 26dbf2f Dedicated #455 passed; Foundation #2167/#2168 both report 3 browser tests passed and 1 failed. Actual password reset scenario passed. Shipment detail opens correctly, but composition row filter incorrectly nests a region locator inside each row. Use relative cell locator and assert exactly one box row with nonempty number; preserve all manifest, cycle and request checks. No application changes. New CI pending.
+
+
+Admin V6 acceptance pass 12 CI repair 3: de72483 Dedicated #456 passed; Foundation #2169/#2170 both fail on missing card in ordinary shipment detail. Root cause: target ordinary shipment manifests are intentionally box-only; direct shipment_cards query misses packed cards. Reuse existing manifest_cards service (draft membership, historical handover events, legacy/card-only manifests) instead of duplicating manifest logic. Preserve cross-role assertion after extraction and add composition diagnostics. No schema or business-rule changes. CI pending.

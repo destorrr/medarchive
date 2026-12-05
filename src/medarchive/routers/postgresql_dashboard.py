@@ -32,6 +32,7 @@ from medarchive.adapters.postgresql.models import (
 from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.adapters.postgresql.repositories import CardRepository
 from medarchive.services.postgresql_responsibility import current_responsibilities
+from medarchive.services.postgresql_manifest import manifest_cards
 
 
 router = APIRouter()
@@ -597,14 +598,25 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             "boxes": """SELECT 'Медицинская карта',c.card_number FROM public.box_card_memberships m
                 JOIN public.box_cycles cy ON cy.id=m.box_cycle_id JOIN public.cards c ON c.id=m.card_id
                 WHERE cy.box_id=:selected AND cy.ended_at IS NULL AND m.removed_at IS NULL""",
-            "shipments": """SELECT 'Коробка',b.box_number FROM public.shipment_boxes sb JOIN public.boxes b ON b.id=sb.box_id WHERE sb.shipment_id=:selected
-                UNION ALL SELECT CASE WHEN sc.box_id IS NULL THEN 'Медицинская карта' ELSE 'Медицинская карта в коробке ' || coalesce(b.box_number,'—') END,c.card_number FROM public.shipment_cards sc JOIN public.cards c ON c.id=sc.card_id
-                LEFT JOIN public.boxes b ON b.id=sc.box_id WHERE sc.shipment_id=:selected""",
+            "shipments": """SELECT 'Коробка',b.box_number FROM public.shipment_boxes sb JOIN public.boxes b ON b.id=sb.box_id WHERE sb.shipment_id=:selected""",
             "requests": """SELECT 'Медицинская карта · ' || CASE i.status WHEN 'pending' THEN 'Ожидает обработки' WHEN 'extracted' THEN 'Извлечена' WHEN 'removed_by_central_office' THEN 'Исключена ЦО' WHEN 'removed_by_archive' THEN 'Исключена архивом' WHEN 'not_found' THEN 'Не найдена' WHEN 'issued_pending_receipt' THEN 'Ожидает получения' WHEN 'completed' THEN 'Получена' WHEN 'cancelled' THEN 'Отменена' ELSE i.status END,c.card_number FROM public.archive_request_items i JOIN public.cards c ON c.id=i.card_id WHERE i.request_id=:selected""" if grouped else
                 """SELECT 'Медицинская карта',c.card_number FROM public.archive_requests r JOIN public.cards c ON c.id=r.card_id WHERE r.id=:selected""",
         }
         if registry in compositions:
             ctx["composition"] = (await session.execute(text(compositions[registry] + " ORDER BY 1,2"), params)).all()
+        if registry == "shipments":
+            shipment = await session.get(Shipment, selected)
+            packed_cards = await manifest_cards(session, shipment)
+            box_ids = {box_id for box_id, _ in packed_cards if box_id is not None}
+            box_numbers = dict((await session.execute(
+                select(Box.id, Box.box_number).where(Box.id.in_(box_ids))
+            )).all()) if box_ids else {}
+            ctx["composition"].extend(
+                ("Медицинская карта" if box_id is None else
+                 "Медицинская карта в коробке " + box_numbers.get(box_id, "—"),
+                 card.card_number)
+                for box_id, card in packed_cards
+            )
         if registry == "boxes":
             ctx["cycles"] = (await session.execute(text("""
                 SELECT cy.cycle_number, cy.started_at, cy.ended_at, c.card_number, m.added_at, m.removed_at

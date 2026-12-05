@@ -846,7 +846,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert box_row.count() == 1, composition.inner_text()
             box_number = box_row.get_by_role("cell").nth(1).inner_text()
             assert box_number.strip()
-            assert composition.get_by_role("cell", name=number, exact=True).is_visible()
+            assert composition.get_by_role("cell", name=number, exact=True).is_visible(), composition.inner_text()
             open_object("boxes", box_number, box_number)
             assert admin_page.get_by_role("region", name="История циклов хранения").get_by_role("cell", name=number, exact=True).is_visible()
             open_object("requests", request_number, request_number)
