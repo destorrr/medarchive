@@ -103,7 +103,7 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
     return series
 
 
-async def storage_rows(session, *, section="", shelf="", number="", placement="all", sort="number"):
+async def storage_rows(session, *, section="", shelf="", number="", placement="all", sort="number", search_cards=False):
     """One authorized archive inventory projection for table and visual modes."""
     if placement not in ("all", "placed", "unplaced") or sort not in ("number", "count"):
         raise ValueError("Недопустимый фильтр хранения")
@@ -122,20 +122,27 @@ async def storage_rows(session, *, section="", shelf="", number="", placement="a
           AND b.current_shipment_id IS NULL
           AND (:section='' OR sh.section_name=:section)
           AND (:shelf='' OR sh.shelf_name=:shelf)
-          AND (:number='' OR strpos(lower(b.box_number),lower(:number))>0)
+          AND (:number='' OR strpos(lower(b.box_number),lower(:number))>0
+            OR (:search_cards AND (strpos(lower(coalesce(sh.section_name,'') || ' / ' || coalesce(sh.shelf_name,'')),lower(:number))>0 OR EXISTS (
+                SELECT 1 FROM box_cycles bc JOIN box_card_memberships cm ON cm.box_cycle_id=bc.id AND cm.removed_at IS NULL
+                JOIN cards c ON c.id=cm.card_id WHERE bc.box_id=b.id AND bc.ended_at IS NULL
+                AND (strpos(lower(c.card_number),lower(:number))>0 OR strpos(lower(c.full_name),lower(:number))>0)
+            ))))
           AND (:placement='all' OR (:placement='placed' AND p.id IS NOT NULL)
                                 OR (:placement='unplaced' AND p.id IS NULL))
         ORDER BY CASE WHEN :sort='count' THEN COALESCE(m.card_count,0) END DESC,
                  b.box_number,b.id
     """), {"section":section,"shelf":shelf,"number":number.strip(),
-            "placement":placement,"sort":sort})).mappings().all()
+            "placement":placement,"sort":sort,"search_cards":search_cards})).mappings().all()
     return [dict(row) for row in rows]
 
 
 async def storage_detail(session, box_id):
     """Reauthorize the box independently of list filters."""
     box = (await session.execute(text("""
-        SELECT b.id,b.box_number,sh.section_name,sh.shelf_name
+        SELECT b.id,b.box_number,p.id AS placement_id,sh.section_name,sh.shelf_name,
+               (p.id IS NULL AND NOT EXISTS (SELECT 1 FROM box_card_memberships m JOIN box_cycles cy ON cy.id=m.box_cycle_id WHERE cy.box_id=b.id AND m.removed_at IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id WHERE sb.box_id=b.id AND sb.received_at IS NULL AND s.status IN ('draft','in_transit','partially_received','exception'))) AS can_write_off
         FROM boxes b JOIN locations l ON l.id=b.current_location_id
         LEFT JOIN box_placements p ON p.box_id=b.id AND p.removed_at IS NULL
         LEFT JOIN archive_shelves sh ON sh.id=p.shelf_id
@@ -145,18 +152,28 @@ async def storage_detail(session, box_id):
     if box is None:
         return None
     cards = (await session.execute(text("""
-        SELECT c.id,c.card_number,c.full_name FROM box_cycles bc
+        SELECT c.id,c.card_number,c.full_name,c.date_of_birth,
+               EXISTS (SELECT 1 FROM archive_request_items i WHERE i.card_id=c.id AND i.reservation_active) AS reserved
+        FROM box_cycles bc
         JOIN box_card_memberships m ON m.box_cycle_id=bc.id AND m.removed_at IS NULL
         JOIN cards c ON c.id=m.card_id
         WHERE bc.box_id=:id AND bc.ended_at IS NULL
         ORDER BY c.full_name,c.card_number
     """), {"id":box_id})).mappings().all()
     cycles = (await session.execute(text("""
-        SELECT bc.cycle_number,bc.started_at,bc.ended_at,
+        SELECT bc.id,bc.cycle_number,bc.started_at,bc.ended_at,
                (SELECT count(*) FROM box_card_memberships m WHERE m.box_cycle_id=bc.id) AS member_count
         FROM box_cycles bc WHERE bc.box_id=:id ORDER BY bc.cycle_number DESC
     """), {"id":box_id})).mappings().all()
-    return {"box":dict(box),"cards":cards,"cycles":cycles}
+    membership = (await session.execute(text("""
+        SELECT bc.id AS cycle_id,c.card_number,m.added_at,m.removed_at,
+               a.full_name AS added_by,r.full_name AS removed_by
+        FROM box_cycles bc JOIN box_card_memberships m ON m.box_cycle_id=bc.id
+        JOIN cards c ON c.id=m.card_id
+        LEFT JOIN users a ON a.id=m.added_by LEFT JOIN users r ON r.id=m.removed_by
+        WHERE bc.box_id=:id ORDER BY m.added_at,m.id
+    """), {"id":box_id})).mappings().all()
+    return {"box":dict(box),"cards":cards,"cycles":cycles,"membership":membership}
 
 
 # Management drilldowns expose only operational identifiers, no patient data.

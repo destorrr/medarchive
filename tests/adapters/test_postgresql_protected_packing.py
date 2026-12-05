@@ -32,6 +32,11 @@ async def test_protected_packing(pg_session):
             assert replay.id == box.id
             with pytest.raises(ShipmentWorkflowError):
                 await service.create_box(location_id=lid,actor_id=uid,card_ids=[],command_id=key)
+        if await pg_session.scalar(text("SELECT to_regclass('public.medarchive_box_number_seq') IS NOT NULL")):
+            assert box.box_number.startswith('BX-') and box.box_number[3:].isdigit()
+            second = await service.create_box(location_id=lid,actor_id=uid)
+            assert second.box_number.startswith('BX-') and second.box_number[3:].isdigit()
+            assert int(second.box_number[3:]) > int(box.box_number[3:])
         bid=box.id
         with pytest.raises(ShipmentWorkflowError):
             await service.add_card_to_box(box_id=bid,card_id=cid,actor_id=uid)

@@ -10,3 +10,46 @@
 {% set safe_tone = tone if tone in ["neutral", "success", "warning", "error"] else "neutral" %}
 <div class="ma-feedback" data-tone="{{ safe_tone }}" role="{{ 'alert' if safe_tone == 'error' else 'status' }}">{{ message }}</div>
 {%- endmacro %}
+
+{% macro movement_chart(title, series, chart_id) %}
+{% set scale = namespace(maximum=1) %}
+{% for item in series %}
+    {% for point in item.points %}{% set scale.maximum = [scale.maximum, point.count]|max %}{% endfor %}
+{% endfor %}
+<section class="analytics-chart-panel" id="{{ chart_id }}">
+    <h3>{{ title }}</h3>
+    <ul class="analytics-legend">
+        {% for item in series %}<li>{{ item.label }}: <strong>{{ item.total }}</strong></li>{% endfor %}
+    </ul>
+    <div class="analytics-chart" role="img" aria-label="{{ title }}. {% for item in series %}{{ item.label }}: {% for point in item.points %}{{ point.label }} — {{ point.count }}; {% endfor %}{% endfor %}">
+        {% for point in series[0].points %}
+        {% set index = loop.index0 %}
+        <div class="analytics-day">
+            <div class="analytics-bars" aria-hidden="true">
+                {% for item in series %}
+                {% set count = item.points[index].count %}
+                <div class="analytics-bar" style="--bar-height: {{ (100 * count / scale.maximum)|round }}%">
+                    {% if count %}<span>{{ count }}</span>{% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            <span>{{ point.label }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    <details>
+        <summary>Значения по периодам</summary>
+        <div class="table-wrap" role="region" tabindex="0" aria-label="{{ title }} — значения">
+            <table class="data">
+                <thead><tr><th scope="col">Период</th>{% for item in series %}<th scope="col">{{ item.label }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                {% for point in series[0].points %}
+                {% set index = loop.index0 %}
+                <tr><th scope="row">{{ point.label }}</th>{% for item in series %}<td>{{ item.points[index].count }}</td>{% endfor %}</tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+</section>
+{% endmacro %}

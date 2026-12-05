@@ -1,0 +1,6 @@
+{% if query %}
+{% for result in lookup %}
+<div class="branch-item"><div><strong>{{ result.full_name }}</strong><p class="branch-small muted">№{{ result.card_number }} · {{ result.date_of_birth.strftime('%d.%m.%Y') }}{% if result.phone %} · {{ result.phone }}{% endif %}</p></div>
+<form method="post" action="/packing/add-existing"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><input type="hidden" name="card_id" value="{{ result.id }}"><button class="btn btn-secondary" type="submit">Добавить в коробку</button></form></div>
+{% else %}<p class="muted">Доступные карты не найдены.</p>{% endfor %}
+{% endif %}

@@ -52,12 +52,12 @@ async def test_postgresql_packing_page_renders_redesigned_empty_state():
             token = get_auth().create_session_token(actor)
             response = await client.get("/packing", cookies={"session": token})
             assert response.status_code == 200
-            assert "Упаковка коробки" in response.text
-            assert 'class="card empty-operation"' in response.text
-            assert "Начните с новой коробки" in response.text
+            assert "Коробки" in response.text
+            assert "Создайте коробку или откройте существующую" in response.text
+            assert "Коробок пока нет." in response.text
             assert 'action="/packing/new-box"' in response.text
-            assert 'href="/search"' in response.text
-            assert 'href="/history"' in response.text
+            assert 'href="/transfer"' in response.text
+            assert 'href="/cards/register"' not in response.text
     finally:
         async with database.session_factory() as session:
             await session.execute(

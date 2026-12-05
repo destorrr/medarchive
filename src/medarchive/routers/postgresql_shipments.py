@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Literal
 import uuid
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy.exc import IntegrityError
 from urllib.parse import quote
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from medarchive.adapters.postgresql.models import (
-    Box, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox,
+    Box, Branch, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox,
     ShipmentCard, User,
 )
+from medarchive.routers.date_filters import OptionalFilterDate
 from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.postgresql_manifest import manifest_cards
 
@@ -29,6 +32,10 @@ shipment_reader = require_pg_role("branch", "central_office", "archive")
 
 EVENT_LABELS = {
     "shipment.created": "Отправление создано",
+    "shipment.draft_created": "Черновик создан",
+    "shipment.draft_edited": "Состав черновика изменён",
+    "shipment.cancelled": "Черновик отменён",
+    "shipment.courier_changed": "Курьер изменён",
     "shipment.handed_over": "Передано курьеру",
     "shipment.exception_registered": "Зарегистрировано расхождение",
     "shipment.received": "Отправление принято",
@@ -117,18 +124,26 @@ def _visibility(location: Location):
     )
 
 
+async def _department_name(session: AsyncSession, location: Location) -> str:
+    if location.branch_id is not None:
+        name = await session.scalar(select(Branch.name).where(Branch.id == location.branch_id))
+        if name:
+            return name
+    return location.name
+
+
 async def _manifest(session: AsyncSession, shipment: Shipment):
-    box_rows = (await session.scalars(
-        select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id)
+    box_rows = (await session.execute(
+        select(Box, ShipmentBox.received_at).join(ShipmentBox, ShipmentBox.box_id == Box.id)
         .where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number)
     )).all()
     card_rows = await manifest_cards(session, shipment)
     boxes = [{
-        "box_number": box.box_number,
+        "box_number": box.box_number, "received_at": received_at,
         "cards": [{
             "card_number": card.card_number, "full_name": card.full_name,
         } for box_id, card in card_rows if box_id == box.id],
-    } for box in box_rows]
+    } for box, received_at in box_rows]
     standalone = [{
         "card_number": card.card_number, "full_name": card.full_name,
     } for box_id, card in card_rows if box_id is None]
@@ -139,6 +154,10 @@ async def _manifest(session: AsyncSession, shipment: Shipment):
 async def shipment_list(
     request: Request,
     status: str | None = None,
+    register: Literal["all", "current", "history"] = "all",
+    direction: Literal["all", "incoming", "outgoing"] | None = None,
+    created_from: OptionalFilterDate = None,
+    created_to: OptionalFilterDate = None,
     user: User = Depends(shipment_reader),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -160,20 +179,72 @@ async def shipment_list(
         .join(Courier, Courier.id == Shipment.courier_id)
         .where(_visibility(location))
     )
-    if status in STATUS_LABELS:
+    if direction is None:
+        direction = "outgoing" if user.role in ("archive", "central_office") else "all"
+    central_outgoing = user.role == "central_office"
+    if central_outgoing:
+        direction = "outgoing"
+    if direction == "outgoing":
+        query = query.where(Shipment.from_location_id == location.id)
+    elif direction == "incoming":
+        query = query.where(Shipment.to_location_id == location.id)
+    archive_outgoing = user.role == "archive" and bool(await session.scalar(text(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='shipments' AND column_name='request_id')"
+    )))
+    if archive_outgoing:
+        query = query.where(Shipment.from_location_id == location.id, text("shipments.request_id IS NOT NULL"))
+        direction = "outgoing"
+        if "register" not in request.query_params:
+            register = "current"
+        if register != "current":
+            today = date.today()
+            if "created_from" not in request.query_params:
+                created_from = today - timedelta(days=6)
+            if "created_to" not in request.query_params:
+                created_to = today
+        else:
+            created_from = created_to = None
+    terminal_statuses = ("received", "cancelled")
+    if register == "current":
+        query = query.where(Shipment.status.notin_(terminal_statuses))
+    elif register == "history":
+        query = query.where(Shipment.status.in_(terminal_statuses))
+    if central_outgoing:
+        query = query.where(destination.kind == "archive")
+    if central_outgoing and status == "in_transit":
+        query = query.where(Shipment.status.in_(("in_transit", "partially_received")))
+    elif status in STATUS_LABELS:
         query = query.where(Shipment.status == status)
+    if created_from:
+        query = query.where(Shipment.created_at >= datetime.combine(created_from, time.min, timezone.utc))
+    if created_to:
+        query = query.where(Shipment.created_at <= datetime.combine(created_to, time.max, timezone.utc))
     rows = (await session.execute(
         query.order_by(Shipment.created_at.desc(), Shipment.shipment_number.desc())
         .limit(200)
     )).all()
+    request_ids = {}
+    request_numbers = {}
+    if archive_outgoing and rows:
+        request_rows = (await session.execute(text(
+            "SELECT s.id,s.request_id,r.request_number FROM shipments s JOIN archive_requests r ON r.id=s.request_id WHERE s.id=ANY(CAST(:ids AS uuid[]))"
+        ), {"ids": [row[0].id for row in rows]})).all()
+        request_ids = {row[0]: row[1] for row in request_rows}
+        request_numbers = {row[0]: row[2] for row in request_rows}
     items = []
     courier_names = await _courier_names_at_assignment(session, [row[0].id for row in rows])
     for shipment, origin, target, courier, box_count, card_count in rows:
         if box_count and not card_count:
             card_count = len(await manifest_cards(session, shipment))
+        box_numbers = []
+        if central_outgoing:
+            box_numbers = list((await session.scalars(select(Box.box_number).join(ShipmentBox, ShipmentBox.box_id == Box.id).where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number))).all())
         items.append({
+            "box_numbers": box_numbers,
             "id": shipment.id, "number": shipment.shipment_number,
-            "source": origin.name, "destination": target.name,
+            "request_id": request_ids.get(shipment.id),
+            "request_number": request_numbers.get(shipment.id),
+            "source": await _department_name(session, origin), "destination": await _department_name(session, target),
             "courier": (courier.full_name if shipment.status == "draft" else courier_names.get(shipment.id, courier.full_name)), "status": shipment.status,
             "status_label": STATUS_LABELS[shipment.status],
             "created_at": shipment.created_at, "handed_over_at": shipment.handed_over_at,
@@ -182,7 +253,11 @@ async def shipment_list(
         })
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_shipments.html",
-        context=_context(request, user, location, shipments=items, selected_status=status),
+        context=_context(
+            request, user, location, shipments=items, selected_status=status,
+            created_from=created_from, created_to=created_to, register=register, direction=direction,
+            show_period=user.role == "branch" or register == "history" or central_outgoing, archive_outgoing=archive_outgoing, central_outgoing=central_outgoing,
+        ),
     )
 
 
@@ -210,6 +285,7 @@ async def shipment_detail(
     if result is None:
         raise HTTPException(status_code=404, detail="Отправление не найдено")
     shipment, origin, target, courier = result
+    central_outgoing = user.role == "central_office" and origin.id == location.id and target.kind == "archive"
     boxes, standalone, box_count, card_count = await _manifest(session, shipment)
     timeline_rows = (await session.execute(
         select(DomainEvent, User)
@@ -234,7 +310,7 @@ async def shipment_detail(
     courier_names = await _courier_names_at_assignment(session, [shipment.id])
     detail = {
         "id": shipment.id, "number": shipment.shipment_number,
-        "source": origin.name, "destination": target.name,
+        "source": await _department_name(session, origin), "destination": await _department_name(session, target),
         "courier": courier_names.get(shipment.id, courier.full_name),
         "status": shipment.status, "status_label": STATUS_LABELS[shipment.status],
         "created_at": shipment.created_at, "handed_over_at": shipment.handed_over_at,
@@ -248,6 +324,8 @@ async def shipment_detail(
             request, user, location, shipment=detail, boxes=boxes,
             standalone_cards=standalone, timeline=timeline, error=error, success=message,
             correction_reasons=RECEIPT_CORRECTION_REASONS, command_key=uuid.uuid4,
+            central_outgoing=central_outgoing,
+            can_manage_draft=central_outgoing and shipment.status == "draft" and shipment.issued_by == user.id,
         ),
     )
 

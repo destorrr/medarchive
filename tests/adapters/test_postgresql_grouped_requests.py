@@ -120,6 +120,9 @@ async def test_grouped_remove_restore_and_complete_without_shipment(pg_session):
     await workflow.restore_item(**args, item_id=items[0], source_box_id=box_id)
     await workflow.remove_item(**args, item_id=items[0], target_box_id=box_id)
     await workflow.remove_item(**args, item_id=items[1], target_box_id=box_id, comment="Тест")
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "processing"
+    await workflow.complete_empty(**args)
     await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
     assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
                                    {"id": parent}) == "completed"
@@ -308,6 +311,9 @@ async def test_grouped_not_found_without_reason(pg_session):
     assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
                                    {"id": parent}) == "processing"
     await workflow.mark_not_found(**args, item_id=items[1], comment="  Тест  ")
+    assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
+                                   {"id": parent}) == "processing"
+    await workflow.complete_empty(**args)
     await connection.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
     assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:id"),
                                    {"id": parent}) == "completed"

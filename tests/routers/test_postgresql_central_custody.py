@@ -153,9 +153,9 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             assert initial_page.status_code == 200
             assert card.card_number in initial_page.text
             assert "Custody Test Patient" in initial_page.text
-            assert "Отметить передачу" in initial_page.text
-            assert "Контроль внешнего хранения" in initial_page.text
-            assert "custody-action-form" in initial_page.text
+            assert "Оформить внешнее хранение" in initial_page.text
+            assert "Реестр карт на балансе ЦО" in initial_page.text
+            assert "co-card-select" in initial_page.text
 
             marked = await client.post(
                 "/central/custody/mark",
@@ -210,7 +210,8 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             assert card.card_number in external_page.text
             assert "Test External Organization" in external_page.text
             assert "Подтвердить возврат" in external_page.text
-            assert "Отметить передачу" not in external_page.text
+            assert "На внешнем хранении" in external_page.text
+            assert f'data-return-card="{card_id}"' in external_page.text
 
             # External custody remains on the CO balance but must be excluded
             # from packing and internal dispatch until the physical return.
@@ -219,7 +220,7 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             transfer_page = await client.get("/central/transfer")
             assert packing_page.status_code == 200
             assert transfer_page.status_code == 200
-            assert "Упаковка и коробки" in packing_page.text
+            assert "Отправка коробок из ЦО в архив" in packing_page.text
             assert "packing-box-item" in packing_page.text
             assert card.card_number not in packing_page.text
             assert card.card_number not in transfer_page.text
@@ -302,14 +303,23 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
                 assert denied_return.status_code == 403
 
             client.cookies.set("session", token)
+            rejected = await client.post("/central/custody/return", data={"card_id": str(card_id), "comment": "   "})
+            assert rejected.status_code == 200 and "Комментарий о возврате обязателен." in rejected.text
             returned = await client.post(
                 "/central/custody/return",
                 data={
                     "card_id": str(card_id),
                     "comment": "Возвращена по акту № 18",
+                    "selected_card": str(card_id),
                 },
             )
             assert returned.status_code == 303
+            assert f"selected_card={card_id}" in returned.headers["location"]
+            detail = await client.get("/central/custody", params={"selected_card": str(card_id)})
+            assert detail.status_code == 200 and "История внешнего хранения" in detail.text
+            assert detail.text.count("Test External Organization") == 1
+            import re
+            assert re.search(r"передана \d{2}\.\d{2}\.\d{4} \d{2}:\d{2} · возвращена \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}", detail.text)
 
         await session.refresh(card)
         assert card.current_location_id == central_id
@@ -344,8 +354,8 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             returned_page = await client.get("/central/custody")
             assert returned_page.status_code == 200
             assert card.card_number in returned_page.text
-            assert "Отметить передачу" in returned_page.text
-            assert "Подтвердить возврат" not in returned_page.text
+            assert "Оформить внешнее хранение" in returned_page.text
+            assert f'data-return-card="{card_id}"' not in returned_page.text
             assert "Test External Organization" not in returned_page.text
 
         # After the physical return, the card becomes eligible for normal
@@ -353,7 +363,7 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             client.cookies.set("session", token)
-            available_packing = await client.get("/central/packing")
+            available_packing = await client.get("/central/packing", params={"box_id": str(empty_box_id)})
             assert available_packing.status_code == 200
             assert card.card_number in available_packing.text
             packed = await client.post(
@@ -398,7 +408,13 @@ async def test_central_external_custody_round_trip_preserves_balance_and_history
             client.cookies.set("session", archive_token)
             incoming = await client.get("/receive")
             assert incoming.status_code == 200
-            assert card.card_number in incoming.text
+            assert f'href="/receive?selected_shipment={shipment.id}"' in incoming.text
+            detail = await client.get("/receive", params={"selected_shipment": str(shipment.id)})
+            assert detail.status_code == 200
+            assert "Коробки в отправлении" in detail.text
+            assert f'name="box_id" value="{empty_box_id}"' in detail.text
+            assert "Открыть состав отправления" not in detail.text
+            assert card.card_number not in detail.text
             receipt = await client.post(
                 "/receive/confirm",
                 data={"shipment_id": str(shipment.id), "confirmed": "true"},

@@ -1,9 +1,66 @@
 {% extends "base.html" %}
 {% block title %}Хранение — МедАрхив{% endblock %}
 {% block content %}
-<header class="page-header"><div><h1>Хранение</h1><p>Фактическое размещение коробок в архиве</p></div></header>
+{% macro ru_count(n,one,few,many) -%}{{ n }} {{ many if n % 100 in range(11,15) else one if n % 10 == 1 else few if n % 10 in range(2,5) else many }}{%- endmacro %}
+{% if archive_worklist %}
+<div class="archive-v14">
+<h1>Хранение</h1><p class="muted">На полках хранятся коробки, не отдельные карты.</p>
+<nav class="archive-v14-tabs" aria-label="Хранение коробок">{% for key,label in [('unplaced','Без размещения'),('placed','На полках'),('all','Все коробки')] %}<a class="btn btn-{{ 'primary' if filters.placement == key else 'secondary' }}" href="/storage?placement={{ key }}">{{ label }}</a>{% endfor %}</nav>
+{% for r in worklist_rows %}<article class="archive-v14-item"><div><strong>{{ r.box_number }}</strong><p class="muted">{{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'Нет размещения' }} · Карт: {{ r.card_count }}</p></div><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">{{ 'Открыть' if r.placement_id or r.card_count == 0 else 'Разместить' }}</a></article>{% else %}<p class="muted">Коробок в этом разделе нет.</p>{% endfor %}
+</div>
+{% elif archive_occupancy and not detail %}
+<div class="archive-v14 archive-occupancy">
+<h1>Загрузка архива</h1><p class="muted">Обзор размещения коробок и карт. Вместимость секций и полок не задана, поэтому процент заполнения не рассчитывается.</p>
+<div class="role-home-tiles archive-v14-home">{% for count,label in [(report_sections|length,'Секций'),(shelves|length,'Полок'),(occupancy_rows|length,'Коробок на полках'),(occupancy_cards,'Карт на полках')] %}<div class="workspace-tile"><strong>{{ count }}</strong><span>{{ label }}</span></div>{% endfor %}</div>
+<nav class="archive-v14-tabs" aria-label="Вид загрузки">{% for key,label in [('map','Схема архива'),('table','Таблица')] %}<a class="btn btn-{{ 'primary' if view == key else 'secondary' }}" href="{{ link(view=key) }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+{% if view == 'map' %}
+<p class="muted">Нажмите «Открыть» у секции, затем «Показать коробки» у полки.</p>
+<div class="report-grid">
+{% for section_name,section_shelves in report_sections.items() %}
+<section class="report-section">
+{% set ns = namespace(cards=0) %}{% for boxes in section_shelves.values() %}{% set ns.cards = ns.cards + (boxes|sum(attribute='card_count')) %}{% endfor %}
+<div class="archive-v14-item"><div><strong>{{ section_name }}</strong><p class="muted">{{ ru_count(section_shelves|length,'полка','полки','полок') }} · {{ ru_count(section_shelves.values()|map('length')|sum,'коробка','коробки','коробок') }} · {{ ru_count(ns.cards,'карта','карты','карт') }}</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="archiveReportToggle(this,'section')">Открыть</button></div>
+<div class="report-section-body" hidden>
+{% for shelf_name,boxes in section_shelves.items() %}<div class="report-shelf"><div class="archive-v14-item"><div><strong>{{ shelf_name }}</strong><p class="muted">{{ ru_count(boxes|length,'коробка','коробки','коробок') }} · {{ ru_count(boxes|sum(attribute='card_count'),'карта','карты','карт') }}</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="archiveReportToggle(this,'shelf')">Показать коробки</button></div>
+<div class="report-boxes" hidden>{% for b in boxes %}<div class="report-box"><strong>{{ b.box_number }}</strong><p class="muted">{{ ru_count(b.card_count,'карта','карты','карт') }}</p><a class="btn btn-secondary" href="/storage?box_id={{ b.id }}">Открыть коробку</a></div>{% else %}<p class="muted">Коробок на полке нет.</p>{% endfor %}</div></div>{% endfor %}
+</div></section>{% else %}<p class="muted">Секции не настроены.</p>{% endfor %}
+</div>
+<script>
+function archiveReportToggle(button,kind) {
+    const container=button.parentElement.parentElement;
+    const target=button.parentElement.nextElementSibling;
+    const opening=target.hidden;
+    const group=kind==='section'?container.parentElement:container.parentElement;
+    for(const sibling of group.children) {
+        if(sibling===container) continue;
+        const b=sibling.querySelector(':scope > .archive-v14-item > button');
+        if(b) { b.setAttribute('aria-expanded','false'); b.textContent=kind==='section'?'Открыть':'Показать коробки'; b.parentElement.nextElementSibling.hidden=true; }
+    }
+    target.hidden=!opening; button.setAttribute('aria-expanded',String(opening)); button.textContent=opening?'Свернуть':kind==='section'?'Открыть':'Показать коробки';
+    if(kind==='section') for(const b of container.querySelectorAll('.report-shelf > .archive-v14-item > button')) { b.setAttribute('aria-expanded','false'); b.textContent='Показать коробки'; b.parentElement.nextElementSibling.hidden=true; }
+}
+</script>
+{% else %}
+<form method="get" action="/storage/occupancy" class="archive-v14-row report-filters"><input type="hidden" name="view" value="table">
+<label>Секция <select name="section" onchange="this.form.elements.shelf.value='';this.form.submit()"><option value="">Все секции</option>{% for name in report_sections %}<option value="{{ name }}" {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+<label>Полка <select name="shelf" onchange="this.form.submit()"><option value="">Все полки</option>{% for sh in shelves if not filters.section or sh.section_name==filters.section %}<option value="{{ sh.shelf_name }}" {% if filters.shelf==sh.shelf_name %}selected{% endif %}>{{ sh.section_name }} / {{ sh.shelf_name }}</option>{% endfor %}</select></label>
+<label>Размещение <select name="placement" onchange="this.form.submit()">{% for key,label in [('all','Все'),('placed','На полках'),('unplaced','Без размещения')] %}<option value="{{ key }}" {% if filters.placement==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Поиск <input id="archive-report-search" name="number" placeholder="Коробка, карта или ФИО" value="{{ filters.number }}" autocomplete="off"></label><noscript><button class="btn btn-secondary">Найти</button></noscript></form>
+<div id="archive-report-results" aria-live="polite">
+<p class="muted">Найдено коробок: {{ total }}</p><div class="table-wrap"><table class="report-table"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Действие</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or 'Не размещена' }}</td><td>{{ r.box_number }}</td><td>{{ r.card_count }}</td><td><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="5">По заданным фильтрам коробок нет</td></tr>{% endfor %}</tbody></table></div>
+{% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %}{% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
+</div>
+{% endif %}
+</div>
+{% elif not detail %}
+<header class="page-header"><div><h1>{{ 'Загрузка архива' if path == '/storage/occupancy' else 'Хранение' }}</h1><p>Фактическое размещение коробок в архиве</p></div></header>
 <section class="card">
-<form method="get" action="/storage">
+<nav class="workspace-actions" aria-label="Вид реестра">
+{% for key, label in [('map', 'Визуально'), ('table', 'Табличный реестр')] %}
+<a class="btn btn-{{ 'primary' if view == key else 'secondary' }}" href="{{ link(view=key,box_id=detail.box.id) if detail else link(view=key) }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>
+<form method="get" action="{{ path }}" class="workspace-actions analytics-filters">
 <input type="hidden" name="view" value="{{ view }}">
 <label>Секция <select name="section"><option value="">Все</option>{% for name in shelves|map(attribute='section_name')|unique %}<option {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 <label>Полка <select name="shelf"><option value="">Все</option>{% for name in shelves|map(attribute='shelf_name')|unique %}<option {% if filters.shelf==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
@@ -12,15 +69,22 @@
 <label>Сортировка <select name="sort"><option value="number">По номеру</option><option value="count" {% if filters.sort=='count' %}selected{% endif %}>По количеству карт</option></select></label>
 <button class="btn btn-primary">Применить</button>
 </form>
+{% if path == '/storage/occupancy' %}
+<div class="role-home-tiles" aria-label="Показатели загрузки">
+    {% for label, count in [('Коробок на полках', placed), ('Коробок без размещения', total-placed), ('Медицинских карт', total_cards)] %}
+    <div class="workspace-tile"><strong>{{ count }}</strong><span>{{ label }}</span></div>
+    {% endfor %}
+</div>
+{% else %}
 <p>Коробок: {{ total }} · На полках: {{ placed }} · Без размещения: {{ total-placed }} · Карт: {{ total_cards }}</p>
-<p>Вместимость не определена.</p>
-<a class="btn btn-secondary" href="{{ link(view='map',box_id=detail.box.id) if detail else link(view='map') }}">Визуальная схема</a>
-<a class="btn btn-secondary" href="{{ link(view='table',box_id=detail.box.id) if detail else link(view='table') }}">Табличный реестр</a>
+{% endif %}
+
 </section>
 {% if view=='map' %}
+{% if path == '/storage/occupancy' %}<h2>Загрузка по секциям и полкам</h2>{% endif %}
 <section class="dashboard-stats">
 {% for key,group in groups.items() %}
-<a class="stat-card" href="{{ link(view='table',section=key[0] if key[0]!='Без размещения' else '',shelf=key[1] if key[1]!='—' else '',placement='unplaced' if key[1]=='—' else 'placed') }}"><strong>{{ key[0] }}</strong><div>{{ key[1] }}</div><div>{{ group.boxes }} коробок · {{ group.cards }} карт</div></a>
+<a class="workspace-tile" href="{{ link(view='table',section=key[0] if key[0]!='Без размещения' else '',shelf=key[1] if key[1]!='—' else '',placement='unplaced' if key[1]=='—' else 'placed') }}"><strong>{{ key[0] }}</strong><div>{{ key[1] }}</div><div>{{ group.boxes }} коробок · {{ group.cards }} карт</div></a>
 {% else %}<p>Коробки не найдены.</p>{% endfor %}
 </section>
 {% else %}
@@ -30,8 +94,93 @@
 {% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %} Страница {{ page }} {% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
 </section>
 {% endif %}
-{% if detail %}<section class="card"><h2>Коробка {{ detail.box.box_number }}</h2><p>{{ detail.box.section_name or 'Без размещения' }} / {{ detail.box.shelf_name or '—' }}</p>
-<h3>Текущий состав</h3>{% for c in detail.cards %}<p>{{ c.card_number }} · {{ c.full_name }}</p>{% else %}<p>Пустая коробка.</p>{% endfor %}
-<p><a href="/history/box/{{ detail.box.id }}">История операций коробки</a></p><h3>История циклов</h3>{% for c in detail.cycles %}<p>Цикл {{ c.cycle_number }} · {{ c.started_at }} — {{ c.ended_at or 'Открыт' }} · Записей состава: {{ c.member_count }}</p>{% else %}<p>Циклов нет.</p>{% endfor %}
-<a href="{{ link(page=page) }}">Закрыть карточку</a></section>{% endif %}
+{% else %}
+<div class="archive-v14">
+{% if request.query_params.get("error") %}<div class="flash flash-error" role="alert">{{ request.query_params.get("error") }}</div>{% endif %}
+{% if request.query_params.get("message") %}<div class="flash flash-success" role="status">{{ request.query_params.get("message") }}</div>{% endif %}
+<div class="archive-v14-back"><a class="btn btn-secondary" href="/storage">← К хранению</a></div>
+<h1 style="margin-top:16px">Коробка {{ detail.box.box_number }}</h1>
+<p>Карт: {{ detail.cards|length }} · {% if detail.box.shelf_name %}Размещение: {{ detail.box.section_name }} / {{ detail.box.shelf_name }}{% else %}Без размещения{% endif %}</p>
+{% if workspace == 'archive' %}
+<div class="archive-v14-row">
+{% if detail.box.can_write_off %}<form method="post" action="/placement/write-off-box" data-v14-title="Списание коробки {{ detail.box.box_number }}" data-v14-confirm="Списать пустую коробку? История хранения сохранится."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Списать коробку</button></form>{% endif %}
+<button type="button" class="btn btn-primary" onclick="document.getElementById('place-dialog').showModal()">{{ 'Переместить' if detail.box.shelf_name else 'Разместить' }}</button>
+{% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" data-v14-title="Снять с полки {{ detail.box.box_number }}" data-v14-confirm="Снять коробку с полки? История размещения сохраняется."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
+</div>
+{% if can_correct_placement and detail.box.shelf_name %}
+<button type="button" class="btn btn-secondary" onclick="document.getElementById('correct-placement-dialog').showModal()">Исправить фактическое размещение</button>
+<dialog id="correct-placement-dialog"><h2>Исправление фактического размещения</h2>
+<form method="post" action="/placement/correct-box">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
+<label>Фактическая полка <select name="shelf_id" required><option value="">Выберите полку</option>{% for shelf in shelves if shelf.section_name != detail.box.section_name or shelf.shelf_name != detail.box.shelf_name %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select></label>
+<label>Причина исправления <select name="reason_code" required><option value="">Выберите причину</option><option value="wrong_shelf">Ошибочно указана полка</option><option value="unrecorded_move">Фактическое перемещение не отражено</option></select></label>
+<div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Исправить</button></div></form></dialog>
+{% endif %}
+<dialog id="place-dialog"><h2>{{ 'Перемещение' if detail.box.shelf_name else 'Размещение' }} {{ detail.box.box_number }}</h2>
+<form method="post" action="{{ '/placement/move-box' if detail.box.shelf_name else '/placement/box' }}">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
+<label>Активная полка <select name="shelf_id" required><option value="">Выберите полку</option>{% for shelf in shelves if shelf.section_name != detail.box.section_name or shelf.shelf_name != detail.box.shelf_name %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select></label>
+<p class="muted">Обычное перемещение не требует причины. История прежнего места сохраняется.</p>
+<div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog>
+{% endif %}
+<section class="archive-v14-sub"><div class="archive-v14-item"><div><h3 style="margin:0">Состав коробки</h3><p class="muted">{{ ru_count(detail.cards|length,'карта','карты','карт') }}</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="const t=document.getElementById('box-card-list');t.hidden=!t.hidden;this.textContent=t.hidden?'Показать карты':'Скрыть список';this.setAttribute('aria-expanded',String(!t.hidden))">Показать карты</button></div>
+<div id="box-card-list" class="table-wrap" hidden><table class="report-table"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
+{% for c in detail.cards %}<tr><td>{{ c.card_number }}</td><td>{{ c.full_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% if workspace == 'archive' %}<div class="archive-v14-sub"><h3>Перегруппировка карт</h3><p class="muted">Выберите конкретные карты и коробку назначения. Для новой коробки размещение выполняется отдельно.</p><button type="button" class="btn btn-secondary" {% if not detail.cards or not (detail.cards|rejectattr('reserved')|list) %}disabled{% endif %} onclick="document.getElementById('repack-dialog').showModal()">Переложить карты</button>
+<dialog id="repack-dialog"><h2>Перегруппировка из {{ detail.box.box_number }}</h2>
+<form method="post" action="/placement/repack" onsubmit="if (!this.querySelector('input[name=card_ids]:checked')) { alert('Выберите хотя бы одну карту'); return false; }">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="source_box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
+<p>Выберите карты для перемещения:</p>
+{% for c in detail.cards if not c.reserved %}<label class="archive-v14-item repack-card"><input type="checkbox" name="card_ids" value="{{ c.id }}"><span><strong>{{ c.card_number }}</strong><br>{{ c.full_name }} · {{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</span></label>{% endfor %}
+<label>Коробка назначения <select name="target_box_id">{% for r in repack_targets if r.id != detail.box.id %}<option value="{{ r.id }}">{{ r.box_number }} — {{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'без размещения' }}</option>{% endfor %}<option value="">Новая коробка</option></select></label>
+<p class="muted">Полки не изменятся. Карты, связанные с незавершёнными заявками, выбирать нельзя.</p>
+<div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog></div>{% endif %}
+<h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Активен' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><ul class="object-timeline">{% for m in detail.membership if m.cycle_id == c.id %}<li>{{ m.added_at }} · {{ m.card_number }} — включена в цикл · {{ m.added_by or "—" }}</li>{% if m.removed_at %}<li>{{ m.removed_at }} · {{ m.card_number }} — извлечена из цикла · {{ m.removed_by or "—" }}</li>{% endif %}{% else %}<li>Записей состава нет.</li>{% endfor %}</ul></details>{% else %}<p>Циклов хранения нет.</p>{% endfor %}
+<h3>Хронология</h3><div class="archive-v14-timeline">{% for event in detail.history %}<div class="archive-v14-event"><small>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.action }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div>
+</div>{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if archive_occupancy and view == 'table' and not detail %}
+<script>
+(() => {
+    const input = document.getElementById('archive-report-search');
+    const results = document.getElementById('archive-report-results');
+    if (!input || !results) return;
+    let timer, controller, sequence = 0;
+    async function update() {
+        const current = ++sequence;
+        if (controller) controller.abort();
+        controller = new AbortController();
+        const url = new URL(input.form.action, window.location.href);
+        url.search = new URLSearchParams(new FormData(input.form)).toString();
+        try {
+            const response = await fetch(url, {signal: controller.signal, credentials: 'same-origin'});
+            if (!response.ok) throw new Error('Search failed');
+            const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+            const next = doc.getElementById('archive-report-results');
+            if (current !== sequence || !next) return;
+            results.replaceChildren(...next.childNodes);
+            window.history.replaceState(null, '', url);
+        } catch (error) {
+            if (error.name !== 'AbortError' && current === sequence) {
+                results.textContent = 'Не удалось обновить результаты. Повторите поиск.';
+            }
+        }
+    }
+    input.addEventListener('input', () => {
+        ++sequence;
+        if (controller) controller.abort();
+        clearTimeout(timer);
+        timer = setTimeout(update, 250);
+    });
+    input.form.addEventListener('submit', event => {
+        event.preventDefault();
+        clearTimeout(timer);
+        update();
+    });
+})();
+</script>
+{% endif %}
 {% endblock %}

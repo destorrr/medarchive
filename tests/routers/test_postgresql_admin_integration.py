@@ -73,30 +73,48 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
             # Verify the redesigned administrator landing page and user workspace.
             landing = await client.get("/admin")
             assert landing.status_code == 200, landing.text
-            assert "Системные настройки" in landing.text
-            assert "Пользователи и роли" in landing.text
-            assert "Инциденты отправлений" in landing.text
+            assert "Управление МедАрхивом" in landing.text
+            assert "Пользователи" in landing.text
+            for url in ("/admin/users", "/admin/branches", "/admin/couriers", "/admin/sections", "/search", "/admin/audit"):
+                assert f'class="workspace-tile" href="{url}"' in landing.text
+            assert landing.text.count('class="workspace-tile"') == 6
+            assert 'class="workspace-tile" href="/admin/incidents"' not in landing.text
+            assert 'href="/analytics"' in landing.text
+            incidents = await client.get("/admin/incidents")
+            assert incidents.status_code == 200, incidents.text
             users_page = await client.get("/admin/users")
             assert users_page.status_code == 200, users_page.text
-            assert "Новая учётная запись" in users_page.text
+            assert "Добавить сотрудника" in users_page.text
             assert "Список пользователей" in users_page.text
-            assert 'name="username"' in users_page.text
+            assert 'id="admin-user-query"' in users_page.text
+            creation = await client.get("/admin/users?create=true")
+            assert creation.status_code == 200 and "Новый сотрудник" in creation.text
+            assert 'name="username"' in creation.text
 
             # Verify the redesigned branch workspace and its empty state.
             branches_page = await client.get("/admin/branches")
             assert branches_page.status_code == 200, branches_page.text
-            assert "Добавить филиал" in branches_page.text
-            assert "Список филиалов" in branches_page.text
-            assert 'id="branch-code"' in branches_page.text
-            assert "Филиалы ещё не добавлены" in branches_page.text
+            assert "Добавить подразделение" in branches_page.text
+            assert "Подотчётные подразделения" in branches_page.text
+            assert 'id="admin-unit-query"' in branches_page.text
+            assert 'id="admin-unit-status"' in branches_page.text
+            assert 'id="branch-code"' not in branches_page.text
+            creation = await client.get("/admin/branches?create=true")
+            assert creation.status_code == 200
+            assert 'id="branch-code"' in creation.text
+            assert 'id="branch-name"' in creation.text
+            assert 'id="branch-type"' in creation.text
 
             # Verify courier workspace empty state, creation, and status changes.
             couriers_page = await client.get("/admin/couriers")
             assert couriers_page.status_code == 200, couriers_page.text
-            assert "Добавить курьера" in couriers_page.text
+            assert "Добавить" in couriers_page.text
             assert "Список курьеров" in couriers_page.text
-            assert 'id="courier-full-name"' in couriers_page.text
-            assert "Курьеры ещё не добавлены" in couriers_page.text
+            assert 'id="admin-courier-query"' in couriers_page.text
+            assert 'id="courier-full-name"' not in couriers_page.text
+            creation = await client.get("/admin/couriers?create=true")
+            assert creation.status_code == 200
+            assert 'id="courier-full-name"' in creation.text
             courier_name = f"Тестовый Курьер {uuid.uuid4().hex[:8]}"
             response = await client.post(
                 "/admin/couriers",
@@ -114,7 +132,11 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
             couriers_page = await client.get("/admin/couriers")
             assert couriers_page.status_code == 200, couriers_page.text
             assert courier_name in couriers_page.text
-            assert "Отключить" in couriers_page.text
+            assert f'href="/admin/couriers?selected={courier_id}"' in couriers_page.text
+            courier_page = await client.get("/admin/couriers", params={"selected": str(courier_id)})
+            assert courier_page.status_code == 200
+            assert f'action="/admin/couriers/{courier_id}/status"' in courier_page.text
+            assert "Деактивировать" in courier_page.text
             response = await client.post(
                 f"/admin/couriers/{courier_id}/status",
                 data={"is_active": "false"},
@@ -124,7 +146,7 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
                 courier = await session.get(Courier, courier_id)
                 assert courier is not None and courier.is_active is False
             couriers_page = await client.get("/admin/couriers")
-            assert "Отключён" in couriers_page.text
+            assert "Неактивен" in couriers_page.text
             response = await client.post(
                 f"/admin/couriers/{courier_id}/status",
                 data={"is_active": "true"},
@@ -192,8 +214,15 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
 
             users_page = await client.get("/admin/users")
             assert users_page.status_code == 200, users_page.text
-            assert f'form="user-{user_id}"' in users_page.text
-            assert 'name="is_active"' in users_page.text
+            assert f'href="/admin/users/{user_id}"' in users_page.text
+            employee_page = await client.get(f"/admin/users/{user_id}")
+            assert employee_page.status_code == 200
+            assert f'action="/admin/users/{user_id}/edit"' in employee_page.text
+            assert 'name="is_active"' in employee_page.text
+            assert 'Сохранить изменения' in employee_page.text
+            assert 'Деактивировать' in employee_page.text
+            history = await client.get(f"/admin/users/{user_id}?tab=history")
+            assert history.status_code == 200 and 'Инициатор' in history.text and 'Результат' in history.text
 
             # A branch employee can use the dashboard but cannot call admin APIs.
             from medarchive.dependencies import get_auth
@@ -249,7 +278,11 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
                 f"/admin/branches/{branch_id}/status",
                 data={"is_active": "false"},
             )
-            assert response.status_code == 409
+            assert response.status_code == 303
+            rejected_page = await client.get(response.headers["location"])
+            assert rejected_page.status_code == 200
+            assert "Сначала отключите пользователей" in rejected_page.text
+            assert 'role="alert"' in rejected_page.text
 
             # Once the employee is blocked, the branch can be deactivated.
             response = await client.post(
@@ -3271,12 +3304,12 @@ async def test_admin_audit_page_filters_and_renders_append_only_events_on_postgr
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             listing = await client.get("/admin/audit")
             assert listing.status_code == 200, listing.text
-            assert "Журнал административных действий" in listing.text
-            assert 'class="audit-filter-form"' in listing.text
-            assert 'class="admin-audit-table"' in listing.text
-            assert 'class="audit-payload-details"' in listing.text
-            assert "Сбросить" in listing.text
-            assert "Найдено:" in listing.text
+            assert "Аудит безопасности" in listing.text
+            assert "admin-v6-table admin-audit-table" in listing.text
+            assert "<th>Дата и время</th><th>Событие</th><th>Инициатор</th><th>Объект</th><th>Результат</th>" in listing.text
+            assert "audit-filter-form" not in listing.text
+            assert "audit-payload-details" not in listing.text
+            assert "shipment.patient_context" not in listing.text
             assert "admin.audit_test_created" in listing.text
             assert "visible-audit-marker" not in listing.text
             assert "admin.audit_test_other" in listing.text
@@ -3297,6 +3330,8 @@ async def test_admin_audit_page_filters_and_renders_append_only_events_on_postgr
             assert filtered.status_code == 200, filtered.text
             assert "visible-audit-marker" not in filtered.text
             assert "other-audit-marker" not in filtered.text
+            assert "admin.audit_test_created" in filtered.text
+            assert "admin.audit_test_other" not in filtered.text
 
             invalid_date = await client.get(
                 "/admin/audit", params={"date_from": "not-a-date"}
@@ -3464,8 +3499,10 @@ async def test_admin_ui_archive_shelf_create_edit_and_status_on_postgresql():
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             page = await client.get("/admin/sections")
             assert page.status_code == 200, page.text
-            assert "Секции и полки архива" in page.text
-            assert "Добавить полку" in page.text
+            assert "Структура архива" in page.text
+            assert "Создать полку" in page.text
+            page = await client.get("/admin/sections?create=true")
+            assert page.status_code == 200
             assert 'id="shelf-section-name"' in page.text
             assert 'id="shelf-name"' in page.text
 
@@ -3528,7 +3565,7 @@ async def test_admin_ui_archive_shelf_create_edit_and_status_on_postgresql():
                 shelf = await session.get(ArchiveShelf, shelf_id)
                 assert shelf is not None and shelf.is_active is False
             page = await client.get("/admin/sections")
-            assert "Отключена" in page.text
+            assert "Неактивна" in page.text
 
             response = await client.post(
                 f"/admin/sections/{shelf_id}/status",
@@ -3659,3 +3696,12 @@ async def test_i03_password_reset_and_required_change():
         await transaction.rollback()
         await connection.close()
         await database.close()
+
+
+def test_v6_audit_presentation_preserves_historical_names_and_known_outcomes():
+    from medarchive.routers.postgresql_admin_pages import _audit_object_label, _audit_result
+    assert _audit_object_label("branch", {"after": {"name": "Историческое имя"}, "password_hash": "secret"}, "Новое имя") == "Филиал: Историческое имя"
+    assert _audit_object_label("user", {}, "Текущий сотрудник") == "Сотрудник: Текущий сотрудник (текущее наименование)"
+    assert _audit_result({}, "admin.branch_updated") == "Успешно"
+    assert _audit_result({}, "admin.unknown") == "—"
+    assert _audit_result({"result": "denied"}, "admin.branch_updated") == "Отказ"

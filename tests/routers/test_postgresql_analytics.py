@@ -39,7 +39,13 @@ async def test_analytics_role_grant_and_filters(pg_session):
             for actor in (branch_user, archive_user, co_user):
                 client.cookies.set("session", get_auth().create_session_token(actor))
                 assert (await client.get("/analytics")).status_code == 403
-                assert (await client.get("/dashboard")).status_code == 200
+                home = await client.get("/dashboard")
+                assert home.status_code == (303 if actor.role == "branch" else 200)
+                if actor.role == "branch":
+                    assert home.headers["location"] == "/packing"
+                else:
+                    assert 'href="/analytics"' not in home.text
+                assert (await client.get("/analytics/storage")).status_code == 403
                 storage = await client.get("/storage")
                 assert storage.status_code == (200 if actor.role == "archive" else 403)
                 if actor.role == "archive":
@@ -52,6 +58,7 @@ async def test_analytics_role_grant_and_filters(pg_session):
             page = await client.get("/analytics")
             assert page.status_code == 200
             assert (await client.get("/storage?view=table")).status_code == 200
+            assert (await client.get("/analytics/storage?view=table")).status_code == 200
             assert "Передано архивом" in page.text
             assert (await client.get("/analytics?days=8")).status_code == 422
             await PostgreSQLAdminService(session).set_permission(
@@ -62,9 +69,20 @@ async def test_analytics_role_grant_and_filters(pg_session):
             assert (await client.get("/analytics")).status_code == 401
             await pg_session.refresh(co_user)
             client.cookies.set("session", get_auth().create_session_token(co_user))
+            home = await client.get("/dashboard")
+            assert home.status_code == 200
+            assert '<a href="/analytics">Аналитика</a>' in home.text.split("</header>", 1)[0]
+            assert 'href="/analytics"' not in home.text.split("<main", 1)[1]
             page = await client.get("/analytics?days=30&route=branch_archive")
             assert page.status_code == 200
             assert "Принято архивом" in page.text
+            assert 'href="/analytics/storage"' in page.text
+            storage = await client.get("/analytics/storage?view=table")
+            assert storage.status_code == 200
+            assert "Хранение медицинских карт" in storage.text
+            assert "Карт внутри" in storage.text
+            assert (await client.get("/analytics/storage?view=map")).status_code == 200
+            assert (await client.get("/storage")).status_code == 403
             assert "Передано архивом, карт" not in page.text
             await PostgreSQLAdminService(session).set_permission(
                 co_user.id, code="dashboard_view", enabled=False, actor_id=admin.id)
@@ -73,6 +91,17 @@ async def test_analytics_role_grant_and_filters(pg_session):
             await pg_session.refresh(co_user)
             client.cookies.set("session", get_auth().create_session_token(co_user))
             assert (await client.get("/analytics")).status_code == 403
+            assert 'href="/analytics"' not in (await client.get("/dashboard")).text
+            await PostgreSQLAdminService(session).set_permission(
+                archive_user.id, code="dashboard_view", enabled=True, actor_id=admin.id)
+            await session.commit()
+            await pg_session.refresh(archive_user)
+            client.cookies.set("session", get_auth().create_session_token(archive_user))
+            home = await client.get("/dashboard")
+            assert home.status_code == 200
+            assert '<a href="/analytics">Аналитика</a>' in home.text.split("</header>", 1)[0]
+            assert 'href="/analytics"' not in home.text.split("<main", 1)[1]
+            assert (await client.get("/analytics")).status_code == 200
     series = await movement_series(pg_session, 30, "all")
     assert len(series) == 3 and all(len(item["points"]) == 5 for item in series)
     assert all(item["total"] == sum(p["count"] for p in item["points"]) for item in series)

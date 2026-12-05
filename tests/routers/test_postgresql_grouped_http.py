@@ -61,16 +61,24 @@ async def test_p09_grouped_http_lifecycle(pg_session):
                 return await session.scalar(text(f"SELECT status FROM {table} WHERE id=:id"), {"id": ident})
 
             client.cookies.set("session", co_token)
-            page = await client.get("/requests/grouped", params={"query": name})
-            assert page.status_code == 200 and all(n in page.text for n in numbers)
-            await post("/requests/grouped/create", card_ids=ids)
+            await post("/requests/grouped/create")
             parent = await session.scalar(text("SELECT id FROM archive_requests WHERE requested_by=:id"), {"id": uid})
             assert parent is not None and await status("archive_requests", parent) == "draft"
+            number = await session.scalar(text("SELECT request_number FROM archive_requests WHERE id=:id"), {"id": parent})
+            assert isinstance(number, int) and number > 0
+            display_number = f"P09-{number}"
+            page = await client.get("/requests/grouped", params={"selected_request": str(parent), "query": name})
+            assert page.status_code == 200 and all(n in page.text for n in numbers)
+            await post("/requests/grouped/edit", request_id=str(parent), card_ids=ids)
+            detail = await client.get("/requests/grouped", params={"selected_request": str(parent)})
+            assert detail.status_code == 200
+            assert f"Заявка {display_number}" in detail.text and all(n in detail.text for n in numbers)
             await post("/requests/grouped/submit", request_id=str(parent))
             assert await status("archive_requests", parent) == "submitted"
             client.cookies.set("session", archive_token)
-            page = await client.get("/requests/archive/grouped")
+            page = await client.get("/requests/archive/grouped", params={"selected_request": str(parent)})
             assert page.status_code == 200 and all(n in page.text for n in numbers)
+            assert f"Заявка № {display_number}" in page.text
             await post("/requests/archive/grouped/start", request_id=str(parent))
             assert await status("archive_requests", parent) == "processing"
             await post("/requests/archive/grouped/draft", request_id=str(parent), courier_id=str(cid))
@@ -83,14 +91,29 @@ async def test_p09_grouped_http_lifecycle(pg_session):
             ), {"id": shipment})).all())
             assert len(items) == 3
             client.cookies.set("session", co_token)
-            page = await client.get("/central/receive/grouped")
+            for url in ("/requests/grouped?period_from=&period_to=&mode=all", "/central/receive/grouped?period_from=&period_to=&mode=all", "/shipments?created_from=&created_to=&status=draft"):
+                assert (await client.get(url)).status_code == 200
+            for path, left, right in (("/requests/grouped", "period_from", "period_to"), ("/central/receive/grouped", "period_from", "period_to"), ("/shipments", "created_from", "created_to")):
+                assert (await client.get(path, params={left: "2020-01-01", right: ""})).status_code == 200
+                assert (await client.get(path, params={left: "", right: "2099-12-31"})).status_code == 200
+                assert (await client.get(path, params={left: "invalid"})).status_code == 422
+            registry = await client.get("/central/receive/grouped")
+            assert registry.status_code == 200 and f"selected_shipment={shipment}" in registry.text
+            assert f"<td>{display_number}</td>" in registry.text
+            page = await client.get("/central/receive/grouped", params={"selected_shipment": str(shipment)})
             assert page.status_code == 200 and all(n in page.text for n in numbers)
+            assert "Ответственность: Курьер — " in page.text
+            assert "Ответственность: Архив" not in page.text
             await post("/central/receive/grouped/confirm", shipment_id=str(shipment), item_ids=[str(items[0])])
+            partial_page = await client.get("/central/receive/grouped", params={"selected_shipment": str(shipment)})
+            assert partial_page.status_code == 200
+            assert "Ответственность: ЦО" in partial_page.text and "Ответственность: Курьер — " in partial_page.text
             assert await status("shipments", shipment) == "partially_received"
             assert await status("archive_requests", parent) == "processing"
             await post("/central/receive/grouped/confirm", shipment_id=str(shipment), item_ids=[str(i) for i in items[1:]])
             assert await status("shipments", shipment) == "received"
             assert await status("archive_requests", parent) == "completed"
+            assert await session.scalar(text("SELECT request_number FROM archive_requests WHERE id=:id"), {"id": parent}) == number
             assert not await session.scalar(text(
                 "SELECT EXISTS(SELECT 1 FROM archive_request_items WHERE request_id=:id AND reservation_active)"
             ), {"id": parent})

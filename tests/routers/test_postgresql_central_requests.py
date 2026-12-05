@@ -112,8 +112,10 @@ async def test_postgresql_central_office_creates_archive_card_request():
             assert "central-request-search-form" in search.text
             assert "central-request-results-form" in search.text
             assert "Создать заявки на выбранные карты" in search.text
-            assert 'href="/search"' in search.text
-            assert 'href="/history"' in search.text
+            assert 'href="/central/custody"' in search.text
+            cards_workspace = await client.get("/search")
+            assert cards_workspace.status_code == 200
+            assert 'href="/history"' in cards_workspace.text
 
             client.cookies.set("session", token)
             created = await client.post(
@@ -155,7 +157,7 @@ async def test_postgresql_central_office_creates_archive_card_request():
             assert central_receive.status_code == 200
             assert "Приёмка отправлений в ЦО" in central_receive.text
             assert central_packing.status_code == 200
-            assert "Упаковка и коробки" in central_packing.text
+            assert "Отправка коробок из ЦО в архив" in central_packing.text
             assert central_transfer.status_code == 200
             assert "Отправка из центрального офиса" in central_transfer.text
             # The archive-issued card is still in the request workflow; no dispatchable
@@ -164,10 +166,11 @@ async def test_postgresql_central_office_creates_archive_card_request():
             assert "Нет состава, готового к отправке" in central_transfer.text
             assert 'action="/central/transfer/confirm"' not in central_transfer.text
             assert central_custody.status_code == 200
-            assert "Внешнее хранение карт" in central_custody.text
+            assert "Реестр карт на балансе ЦО" in central_custody.text
             for page in (central_receive, central_packing, central_transfer, central_custody):
-                assert 'href="/search"' in page.text
-                assert 'href="/history"' in page.text
+                assert 'href="/central/custody"' in page.text
+            assert "Статус хранения" in central_custody.text
+            assert "Нет карт по выбранному фильтру." in central_custody.text
 
             # Archive staff may fulfil requests, but cannot create them on behalf of CO.
             client.cookies.set("session", get_auth().create_session_token(archive_actor))

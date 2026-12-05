@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime, time, timezone
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,6 +49,13 @@ async def _transfer_context(
     destinations = []
     couriers = []
     drafts = []
+    sent = []
+    register = request.query_params.get("register", "all")
+    if register not in ("all", "current", "history"):
+        register = "all"
+    selected_status = request.query_params.get("status", "")
+    created_from = request.query_params.get('created_from', '')
+    created_to = request.query_params.get('created_to', '')
     if source is not None:
         active_shipment_box = (
             select(ShipmentBox.box_id)
@@ -106,8 +114,40 @@ async def _transfer_context(
             boxes = list((await session.scalars(select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id).where(
                 ShipmentBox.shipment_id == shipment.id
             ).order_by(Box.box_number))).all())
-            drafts.append({"id": shipment.id, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes})
+            drafts.append({"id": shipment.id, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes, "created_at": shipment.created_at})
 
+    if source is not None:
+        from medarchive.routers.postgresql_shipments import _courier_names_at_assignment, _department_name, STATUS_LABELS
+        from medarchive.services.postgresql_manifest import manifest_cards
+        stmt = select(Shipment, Courier).join(Courier, Courier.id == Shipment.courier_id).where(
+            Shipment.from_location_id == source.id, Shipment.status != "draft"
+        )
+        if register == "current":
+            stmt = stmt.where(Shipment.status.notin_(("received", "cancelled")))
+        elif register == "history":
+            stmt = stmt.where(Shipment.status.in_(("received", "cancelled")))
+        if selected_status in STATUS_LABELS and selected_status != "draft":
+            stmt = stmt.where(Shipment.status == selected_status)
+        for raw, lower in ((created_from, True), (created_to, False)):
+            if raw:
+                try:
+                    boundary = datetime.combine(date.fromisoformat(raw), time.min if lower else time.max, timezone.utc)
+                    stmt = stmt.where(Shipment.created_at >= boundary if lower else Shipment.created_at <= boundary)
+                except ValueError:
+                    pass
+        sent_rows = (await session.execute(stmt.order_by(Shipment.created_at.desc(), Shipment.shipment_number.desc()))).all()
+        names = await _courier_names_at_assignment(session, [shipment.id for shipment, _ in sent_rows])
+        for shipment, courier in sent_rows:
+            target = await session.get(Location, shipment.to_location_id)
+            numbers = (await session.scalars(select(Box.box_number).join(
+                ShipmentBox, ShipmentBox.box_id == Box.id
+            ).where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number))).all()
+            sent.append(dict(id=shipment.id, number=shipment.shipment_number,
+                             created_at=shipment.created_at, courier=names.get(shipment.id, courier.full_name),
+                             boxes=numbers, box_count=len(numbers), card_count=len(await manifest_cards(session, shipment)),
+                             status=shipment.status, status_label=STATUS_LABELS[shipment.status],
+                             source=await _department_name(session, source),
+                             destination=await _department_name(session, target)))
     initials = "".join(part[0] for part in (user.full_name or "").split()[:2]).upper()
     if not initials:
         initials = user.username[:1].upper()
@@ -130,8 +170,17 @@ async def _transfer_context(
             {"url": "/packing", "label": "Упаковка коробки"},
             {"url": "/transfer", "label": "Передача курьеру"},
         ],
+        "batch_enabled": bool(await session.scalar(text(
+            "SELECT to_regprocedure('public.medarchive_shipment_draft_command"
+            "(uuid,text,uuid,uuid,uuid,uuid,uuid[],uuid,uuid)') IS NOT NULL"
+        ))),
         "ready_boxes": ready_boxes,
         "drafts": drafts,
+        "sent": sent,
+        "register": register,
+        "selected_status": selected_status,
+        "created_from": created_from,
+        "created_to": created_to,
         "destinations": destinations,
         "couriers": couriers,
         "error": error,
@@ -151,6 +200,55 @@ async def transfer_page(
     )
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_transfer.html", context=context
+    )
+
+
+@router.post("/transfer/drafts")
+async def create_draft_batch(
+    request: Request,
+    box_id: list[uuid.UUID] = Form(...),
+    box_courier: list[str] = Form(...),
+    to_location_id: uuid.UUID = Form(...),
+    command_id: uuid.UUID = Form(...),
+    user: User = Depends(branch_only),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    selected = dict(zip(box_id, box_courier))
+    try:
+        if len(box_id) != len(box_courier):
+            raise ValueError("Проверьте распределение коробок.")
+        try:
+            assignments = [(box, uuid.UUID(courier)) for box, courier in
+                           zip(box_id, box_courier, strict=True) if courier]
+        except ValueError as exc:
+            raise ValueError("Проверьте назначенных курьеров.") from exc
+        source = await session.scalar(select(Location.id).where(
+            Location.kind == "branch", Location.branch_id == user.branch_id,
+            Location.is_active.is_(True),
+        ))
+        target = await session.get(Location, to_location_id)
+        if source is None or target is None or target.kind != "archive":
+            raise ValueError("Для отправления требуется активный филиал и архив.")
+        drafts = await PostgreSQLShipmentWorkflow(session).create_box_drafts(
+            from_location_id=source, to_location_id=to_location_id,
+            actor_id=user.id, assignments=assignments, command_id=command_id,
+        )
+        numbers = ", ".join(str(draft.shipment_number) for draft in drafts)
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        await session.refresh(user)
+        reason = str(exc) if isinstance(exc, ValueError) else "Распределение конфликтует с текущим состоянием коробок."
+        context = await _transfer_context(
+            request, user, session, error=f"Черновики не сохранены. {reason}",
+        )
+        context.update(assignments=selected, selected_destination=to_location_id)
+        return request.app.state.templates.TemplateResponse(
+            request=request, name="postgresql_transfer.html", context=context,
+            status_code=422 if isinstance(exc, ValueError) else 409,
+        )
+    return RedirectResponse(
+        "/transfer?message=" + quote(f"Сохранены черновики № {numbers}.", safe=""), status_code=303,
     )
 
 

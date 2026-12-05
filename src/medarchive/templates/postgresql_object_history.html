@@ -6,12 +6,14 @@
 <section class="card"><p>Откройте историю конкретной карты, коробки или отправления.</p><a class="btn btn-secondary" href="/search">Найти карту</a> <a class="btn btn-secondary" href="/shipments">Отправления</a>{% if role_label in ['Архив','Администратор'] %} <a class="btn btn-secondary" href="/storage">Хранение</a>{% endif %}</section>
 {% else %}
 <section class="card"><p>Всего событий: {{ total }}</p>
+<div class="object-timeline">
 {% for item in items %}
-<article class="card"><strong>{{ item.action }}</strong><p>{{ item.timestamp.strftime('%d.%m.%Y %H:%M:%S') }} · {{ item.actor }}</p>
+<article><strong>{{ item.action }}</strong><p>{{ item.timestamp.strftime('%d.%m.%Y %H:%M:%S') }} · {{ item.actor }}</p>
 {% if item.reason %}<p>Причина: {{ item.reason }}</p>{% endif %}
 {% if item.before and item.after %}<p>До: {{ item.before.full_name }} · {{ item.before.date_of_birth }}</p><p>После: {{ item.after.full_name }} · {{ item.after.date_of_birth }}</p>{% endif %}
 </article>
 {% else %}<p>Нет доступных событий.</p>{% endfor %}
+</div>
 {% if page>1 %}<a href="{{ base_path }}?page={{ page-1 }}">Новее</a>{% endif %} {% if has_next %}<a href="{{ base_path }}?page={{ page+1 }}">Старее</a>{% endif %}
 <p><a href="/history">К выбору объекта</a></p></section>
 {% endif %}

@@ -1,20 +1,58 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-header operation-page-header">
-    <div><p class="eyebrow">Ответственное хранение</p><h1>Внешнее хранение карт</h1><p class="page-description">Фиксируйте передачу карт в суд, страховую или другую организацию и фиксируйте их физический возврат.</p></div>
-</header>
-{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+{% macro status(card) %}{% if card.in_transit %}В пути в архив{% if card.box_number %} · {{ card.box_number }}{% endif %}{% elif card.custody_status != 'available' %}На внешнем хранении: {{ card.external_organization }}{% elif card.in_draft %}В ЦО · готовится отправление{% elif card.box_number %}В ЦО · {{ card.box_number }}{% else %}В ЦО{% endif %}{% endmacro %}
+{% macro return_button(card, label) %}
+<button type="button" class="btn btn-secondary" data-return-card="{{ card.id }}">{{ label }}</button>
+{% endmacro %}
+<section class="co-v11-request co-v11-cards">
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
-<section class="operation-summary"><div class="operation-summary-main"><p class="eyebrow">Баланс центрального офиса</p><h2>Контроль внешнего хранения</h2><p class="page-description">Внешняя передача не меняет учётную локацию карты: она остаётся на балансе ЦО.</p></div><div class="operation-metric"><span class="operation-metric-value">{{ cards|length }}</span><span class="operation-metric-label">Карт на балансе ЦО</span></div></section>
-<section class="card operation-panel custody-panel">
-    <div class="panel-heading"><div><p class="eyebrow">Состояние и действия</p><h2>Карты центрального офиса</h2><p class="page-description">Действия зависят от текущего статуса ответственного хранения.</p></div></div>
-    {% if cards %}<div class="table-wrap"><table class="data operation-data-table custody-table"><thead><tr><th>Карта</th><th>Состояние</th><th>Внешняя организация</th><th>Действие</th></tr></thead><tbody>
-    {% for card in cards %}<tr><td><strong class="operation-card-number">{{ card.card_number }}</strong><span class="receipt-secondary">{{ card.full_name }}</span></td>
-    <td>{% if card.custody_status == "available" %}<span class="badge badge-success">В ЦО</span>{% elif card.custody_status == "at_court" %}<span class="badge badge-warning">В суде</span>{% elif card.custody_status == "at_insurance" %}<span class="badge badge-info">В страховой</span>{% else %}<span class="badge badge-neutral">В другой организации</span>{% endif %}</td>
-    <td>{% if card.external_organization %}<strong>{{ card.external_organization }}</strong><span class="receipt-secondary">{{ card.external_since }}</span>{% else %}<span class="text-muted">Не передана</span>{% endif %}</td>
-    <td>{% if card.custody_status == "available" %}<form method="post" action="/central/custody/mark" class="custody-action-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="card_id" value="{{ card.id }}"><label class="sr-only" for="custody-status-{{ card.id }}">Куда передаётся карта {{ card.card_number }}</label><select id="custody-status-{{ card.id }}" name="custody_status" required><option value="at_court">Суд</option><option value="at_insurance">Страховая</option><option value="at_external_organization">Другая организация</option></select><label class="sr-only" for="custody-org-{{ card.id }}">Название организации</label><input id="custody-org-{{ card.id }}" name="organization" placeholder="Название организации" required><label class="sr-only" for="custody-comment-{{ card.id }}">Комментарий к передаче</label><input id="custody-comment-{{ card.id }}" name="comment" placeholder="Комментарий (необязательно)"><button class="btn btn-secondary" type="submit">Отметить передачу</button></form>{% else %}<form method="post" action="/central/custody/return" class="custody-action-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="card_id" value="{{ card.id }}"><label class="sr-only" for="custody-return-{{ card.id }}">Комментарий к возврату карты {{ card.card_number }}</label><input id="custody-return-{{ card.id }}" name="comment" placeholder="Комментарий о возврате (необязательно)"><button class="btn btn-primary" type="submit">Подтвердить возврат</button></form>{% endif %}</td></tr>{% endfor %}
-    </tbody></table></div>{% else %}<div class="empty-state compact-empty"><strong>Нет карт на балансе ЦО</strong><span>Карты появятся после поступления из архива или филиалов.</span></div>{% endif %}
+{% if not selected_card %}
+<h1>Реестр карт на балансе ЦО</h1>
+<p class="co-muted">Карты ЦО, включая переданные в архив. Выберите доступные карты для оформления внешнего хранения.</p>
+<form class="co-filters" method="get" action="/central/custody"><label>Статус хранения<select name="mode" onchange="this.form.submit()">{% for value,label in [('all','Все'),('local','В ЦО'),('external','На внешнем хранении'),('transit','В пути в архив')] %}<option value="{{ value }}"{% if mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label></form>
+<div class="co-actions"><button type="button" class="btn btn-secondary" id="co-registry-search-toggle" aria-expanded="false" aria-controls="co-registry-search">Найти карту по ФИО</button></div><div class="co-searchpane" id="co-registry-search" hidden><label for="co-registry-query"><b>Поиск по ФИО или его части</b></label><input id="co-registry-query" placeholder="Введите фамилию" autocomplete="off"><p id="co-registry-hint" class="co-muted" role="status">Введите не менее двух символов ФИО.</p></div><div class="table-wrap" role="region" tabindex="0" aria-label="Реестр карт"><table><thead><tr><th>Выбор</th><th>Номер</th><th>ФИО</th><th>Дата рождения</th><th>Принята на баланс</th><th>Местонахождение</th><th>Действие</th></tr></thead><tbody>
+{% for card in cards %}<tr class="co-registry-card" data-name="{{ card.full_name }}">
+<td><input type="checkbox" class="co-card-select" value="{{ card.id }}" aria-label="Выбрать {{ card.card_number }}"{% if card.custody_status != 'available' or card.in_transit or card.box_number %} disabled{% endif %}></td>
+<td><a class="co-plain-link" href="/central/custody?selected_card={{ card.id }}">{{ card.card_number }}</a></td><td>{{ card.full_name }}</td><td>{{ card.date_of_birth.strftime('%d.%m.%Y') }}</td><td>{{ card.accepted_at.strftime('%d.%m.%Y %H:%M') if card.accepted_at else '—' }}</td><td><span class="co-tag">{{ status(card) }}</span></td><td>{% if card.custody_status != 'available' %}{{ return_button(card,'Вернуть') }}{% else %}—{% endif %}</td>
+</tr>{% else %}<tr><td colspan="7">Нет карт по выбранному фильтру.</td></tr>{% endfor %}
+</tbody></table></div>
+<div class="co-actions"><button type="button" class="btn btn-primary" id="co-external-open" disabled>Оформить внешнее хранение (0)</button></div>
+{% else %}{% set card = cards[0] %}
+<h1>Карта {{ card.card_number }}</h1><a class="btn btn-secondary" href="/central/custody">← К реестру</a>
+<p><b>Пациент:</b> {{ card.full_name }}</p><p><b>Дата рождения:</b> {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
+<p><b>Принята на баланс ЦО:</b> {{ card.accepted_at.strftime('%d.%m.%Y %H:%M') if card.accepted_at else '—' }}</p>
+<p><b>Местонахождение:</b> <span class="co-tag">{{ status(card) }}</span></p><p><b>Ответственный:</b> {% if responsibility and responsibility.subject_kind == 'courier' %}Курьер — {{ responsibility.subject_name }}{% else %}ЦО{% endif %}</p>
+{% if history %}<h3>История внешнего хранения</h3>{% for event in history %}
+<div class="co-item">{% if event.event_type == 'card.external_custody_returned' %}{% set previous = event.payload.get('previous_external_custody',{}) %}{{ previous.get('organization','—') }} · передана {{ event.external_since_display or '—' }} · возвращена {{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}<p>{{ event.payload.get('return_comment') or '—' }}</p>{% else %}{{ event.payload.get('organization','—') }} · передана {{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}<p>{{ event.payload.get('comment') or '—' }}</p>{% endif %}</div>{% endfor %}{% endif %}
+{% if card.custody_status != 'available' %}<p><b>Куда передана:</b> {{ card.external_organization }}</p><p><b>Подробности:</b> {{ card.external_comment or '—' }}</p>{{ return_button(card,'Снять с внешнего хранения') }}
+{% elif not card.in_transit and not card.box_number %}<button type="button" class="btn btn-primary" id="co-external-open" data-single-card="{{ card.id }}">Оформить внешнее хранение этой карты</button>
+{% else %}<p class="co-muted">Карта находится в коробке или отправлении; внешнее хранение недоступно.</p>{% endif %}
+{% endif %}
+<form data-co-confirm="Оформить внешнее хранение выбранных карт?" id="co-external-form" class="co-external-form" method="post" action="/central/custody/mark" hidden>
+<input type="hidden" name="command_id" value="{{ command_key() }}">{% if selected_card %}<input type="hidden" name="selected_card" value="{{ selected_card }}">{% endif %}<div id="co-external-ids"></div>
+<h3>Оформление внешнего хранения</h3><p class="co-muted">Выбрано карт: <span id="co-external-count">0</span>. Укажите получателя и подробности передачи.</p>
+<label>Куда переданы карты *<select name="custody_status" id="co-external-target" required><option value="">Выберите из справочника</option><option value="at_court">Суд</option><option value="at_insurance">Страховая компания</option><option value="at_external_organization">Другая организация</option></select></label>
+<input type="hidden" name="organization" id="co-external-org">
+<label>Комментарий с подробностями *<textarea name="comment" required placeholder="Укажите организацию, основание, реквизиты и обстоятельства передачи"></textarea></label>
+<div class="co-actions"><button class="btn btn-primary">Подтвердить внешнее хранение</button><button type="button" class="btn btn-secondary" id="co-external-cancel">Отмена</button></div></form>
+<dialog id="co-return-dialog"><form method="post" action="/central/custody/return"><input type="hidden" name="command_id" value="{{ command_key() }}">{% if selected_card %}<input type="hidden" name="selected_card" value="{{ selected_card }}">{% endif %}<input type="hidden" name="card_id" id="co-return-id"><h3>Возврат с внешнего хранения</h3><label>Комментарий о возврате *<textarea name="comment" required></textarea></label><div class="co-actions"><button class="btn btn-primary">Подтвердить возврат</button><button type="button" class="btn btn-secondary" id="co-return-cancel">Отмена</button></div></form></dialog>
 </section>
 {% endblock %}
+{% block scripts %}<script>
+const openExternal=document.getElementById('co-external-open'), externalForm=document.getElementById('co-external-form'), checks=[...document.querySelectorAll('.co-card-select')];
+const selected=()=>openExternal?.dataset.singleCard?[openExternal.dataset.singleCard]:checks.filter(c=>c.checked&&!c.disabled).map(c=>c.value);
+function updateExternal(){if(!openExternal||openExternal.dataset.singleCard)return;openExternal.disabled=!selected().length;openExternal.textContent='Оформить внешнее хранение ('+selected().length+')';externalForm.hidden=true;}
+checks.forEach(c=>c.addEventListener('change',updateExternal));
+const searchToggle=document.getElementById('co-registry-search-toggle');
+if(searchToggle){
+ const pane=document.getElementById('co-registry-search'),query=document.getElementById('co-registry-query'),hint=document.getElementById('co-registry-hint'),rows=[...document.querySelectorAll('.co-registry-card')];
+ const norm=v=>v.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
+ const filter=()=>{const q=norm(query.value);let n=0;rows.forEach(row=>{row.hidden=q.length>=2&&!norm(row.dataset.name).includes(q);if(row.hidden)row.querySelector('input').checked=false;else n++;});hint.textContent=q.length<2?'Введите не менее двух символов ФИО.':n?'':'Подходящих карт нет.';updateExternal();};
+ searchToggle.onclick=()=>{pane.hidden=!pane.hidden;searchToggle.setAttribute('aria-expanded',String(!pane.hidden));query.value='';filter();if(!pane.hidden)query.focus();};
+ query.addEventListener('input',filter);
+}
+if(openExternal)openExternal.onclick=()=>{const ids=selected();if(!ids.length)return;document.getElementById('co-external-count').textContent=ids.length;const holder=document.getElementById('co-external-ids');holder.replaceChildren();ids.forEach(id=>{const el=document.createElement('input');el.type='hidden';el.name='card_ids';el.value=id;holder.appendChild(el);});externalForm.hidden=false;document.getElementById('co-external-target').focus();};
+document.getElementById('co-external-cancel').onclick=()=>{externalForm.hidden=true;};
+externalForm.addEventListener('submit',event=>{if(!externalForm.elements.comment.value.trim()){event.preventDefault();return;}const target=document.getElementById('co-external-target');document.getElementById('co-external-org').value=target.options[target.selectedIndex].text;});
+const returnDialog=document.getElementById('co-return-dialog');document.querySelectorAll('[data-return-card]').forEach(button=>button.onclick=()=>{returnDialog.querySelector('form').reset();document.getElementById('co-return-id').value=button.dataset.returnCard;returnDialog.showModal();});document.getElementById('co-return-cancel').onclick=()=>returnDialog.close();returnDialog.querySelector('form').addEventListener('submit',event=>{if(!event.target.elements.comment.value.trim())event.preventDefault();});
+</script>{% endblock %}

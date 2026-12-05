@@ -1,42 +1,41 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="page-header dashboard-header"><div><h1>Аналитика движения</h1><p>Текущие рабочие очереди организации. Коробки, карты и заявки учитываются отдельно.</p></div></header>
-<h2>Требуют действия</h2>
-<section class="dashboard-stats">{% for key,label,count in tiles %}<a class="stat-card" href="/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ key }}#queue"><div class="stat-label">{{ label }}</div><div class="stat-value">{{ count }}</div></a>{% endfor %}</section>
+<h2>Требуют внимания сейчас</h2>
+<section class="analytics-tiles">{% for key,label,count in tiles %}<a class="workspace-tile{% if queue == key %} is-selected{% endif %}" href="{% if key == 'unplaced' and can_open_storage %}/analytics/storage?view=table&amp;placement=unplaced{% else %}/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ key }}#queue{% endif %}"><strong>{{ label }}</strong><span class="analytics-metric">{{ count }}</span><small>{{ 'заявок' if key == 'requests' else 'карт' if key == 'awaiting_co' else 'коробок' }}</small></a>{% endfor %}</section>
 {% if queue %}
-<section class="card" id="queue"><h2>{{ queue_label }}</h2><p>Всего: {{ queue_total }}</p>
-<div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Номер / идентификатор</th><th>Состояние / объект</th><th>Откуда</th><th>Куда</th></tr></thead><tbody>
+<section class="card" id="queue">
+<div class="workspace-row"><h2>{{ queue_label }}</h2><a class="btn btn-secondary" href="/analytics?days={{ days }}&amp;route={{ route }}">Закрыть</a></div>
+<p>Всего: {{ queue_total }}</p>
+<div class="dashboard-table-wrap" role="region" aria-label="Данные очереди" tabindex="0"><table class="dashboard-table"><thead><tr><th>Номер / идентификатор</th><th>Состояние / объект</th><th>Откуда</th><th>Куда</th></tr></thead><tbody>
 {% for r in queue_rows %}<tr><td>{{ r.reference }}</td><td>{{ {'submitted':'Новая','processing':'В работе'}.get(r.detail,r.detail) }}</td><td>{{ r.source }}</td><td>{{ r.destination or '—' }}</td></tr>{% else %}<tr><td colspan="4">Очередь пуста.</td></tr>{% endfor %}
 </tbody></table></div>
 {% if page>1 %}<a href="/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ queue }}&amp;page={{ page-1 }}#queue">Назад</a>{% endif %}
 {% if queue_has_next %}<a href="/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ queue }}&amp;page={{ page+1 }}#queue">Далее</a>{% endif %}
-<a href="/analytics?days={{ days }}&amp;route={{ route }}">Закрыть</a>
 </section>
 {% endif %}
 <section class="card operation-panel">
 <h2>Движение за период</h2>
-<form method="get" action="/analytics">
-<label>Период <select name="days"><option value="7" {% if days == 7 %}selected{% endif %}>7 дней</option><option value="30" {% if days == 30 %}selected{% endif %}>30 дней</option></select></label>
-<label>Маршрут <select name="route">
+<form method="get" action="/analytics" class="workspace-actions analytics-filters">
+{% if queue %}<input type="hidden" name="queue" value="{{ queue }}">{% endif %}
+<label>Период <select name="days" onchange="this.form.submit()"><option value="7" {% if days == 7 %}selected{% endif %}>Последние 7 дней</option><option value="30" {% if days == 30 %}selected{% endif %}>Последние 30 дней</option></select></label>
+<label>Маршрут <select name="route" onchange="this.form.submit()">
 {% for key,label in [('all','Все маршруты'),('branch_archive','Филиал → архив'),('co_archive','ЦО ↔ архив')] %}
 <option value="{{ key }}" {% if route == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
 </select></label>
-<button class="btn btn-secondary">Применить</button>
+<noscript><button class="btn btn-secondary">Применить</button></noscript>
 </form>
 <p>Календарные дни UTC, текущий день включён. Текущие очереди выше не зависят от фильтров.</p>
-{% for item in series %}
-<section class="card">
-<h3>{{ item.label }}: {{ item.total }}</h3>
-<div style="display:grid;grid-template-columns:repeat({{ item.points|length }},minmax(0,1fr));gap:4px;align-items:end" role="img" aria-label="{{ item.label }}: {% for p in item.points %}{{ p.label }} — {{ p.count }}; {% endfor %}">
-{% for p in item.points %}
-<div style="min-width:0;text-align:center">
-<div>{{ p.count }}</div><div style="height:96px;display:flex;align-items:flex-end"><div style="width:100%;height:{{ p.height }}%;background:#487a9d;border-radius:3px 3px 0 0"></div></div>
-<small style="overflow-wrap:anywhere">{{ p.label }}</small>
+<div class="analytics-totals">
+    {% for item in series %}
+    <a class="workspace-tile" href="{{ '#boxes-chart' if loop.first else '#cards-chart' }}"><strong>{{ item.label }}</strong><span class="analytics-metric">{{ item.total }}</span></a>
+    {% endfor %}
 </div>
-{% endfor %}
-</div>
-</section>
-{% endfor %}
+{% from 'components/presentation.html' import movement_chart %}
+{{ movement_chart('Поступление коробок', series[:1], 'boxes-chart') }}
+{% if series|length > 1 %}
+{{ movement_chart('Передача и получение карт', series[1:], 'cards-chart') }}
+{% endif %}
 {% if route == 'branch_archive' %}<p>Выдача архивом и приёмка карт ЦО не относятся к выбранному маршруту.</p>{% endif %}
 </section>
 {% endblock %}
