@@ -919,3 +919,6 @@ Admin V6 acceptance pass 9: baseline a997b05 Foundation #2157/#2158 and Dedicate
 
 
 Admin V6 acceptance pass 10: baseline 41b0127 Foundation #2159/#2160 and Dedicated #451 success. Extended authenticated Chromium acceptance with real branch, courier, section and shelf creation, rename, deactivate/reactivate and registry rediscovery; section confirmation handled explicitly. No production changes. CI pending. Employee mutation workflows, object detail coverage and final visual reconciliation remain open; supplementary recovery disclosure is still a documented deviation.
+
+
+Admin V6 acceptance pass 11: baseline 3454bb8 Foundation #2161/#2162 and Dedicated #452 success, including directory mutation browser scenarios. Added disposable employee creation, profile rename, grant/revoke card_correct and dashboard_view, reset-dialog required password and cancellation, status-dialog cancellation, deactivate/reactivate, history rendering and final deactivation. Actual password reset is not exercised by this addition; object details and visual reconciliation remain open. No production changes. New CI pending.

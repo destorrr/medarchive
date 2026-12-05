@@ -976,6 +976,64 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     assert page.locator("main h1").is_visible()
                     assert nav.get_by_role("link").all_inner_texts() == expected
             if role == "admin":
+                # Use a disposable employee, not a fixture used by other role scenarios.
+                page.goto(base_url + "/admin/users")
+                page.get_by_role("link", name="Добавить сотрудника").click()
+                login = f"v6-employee-{suffix}"
+                name = f"V6 employee {suffix}"
+                page.locator("#new-username").fill(login)
+                page.locator("#new-full-name").fill(name)
+                page.locator("#new-password").fill(PASSWORD)
+                page.locator("#new-role").select_option("archive")
+                with page.expect_navigation(wait_until="domcontentloaded"):
+                    page.get_by_role("button", name="Создать", exact=True).click()
+                page.locator("#admin-user-query").fill(login)
+                page.locator(".admin-v6-table").get_by_role("link", name="Открыть", exact=True).click()
+                employee_url = page.url.split("?")[0]
+                assert page.locator("#profile-name").input_value() == name
+                assert page.locator("#profile-role").input_value() == "archive"
+                page.locator("#profile-name").fill(name + " renamed")
+                with page.expect_navigation(wait_until="domcontentloaded"):
+                    page.get_by_role("button", name="Сохранить изменения").click()
+                assert page.url == employee_url
+                assert page.locator("#profile-name").input_value() == name + " renamed"
+                page.get_by_role("link", name="Полномочия", exact=True).click()
+                for permission in ("card_correct", "dashboard_view"):
+                    form = page.locator(f'form[action$="/permissions/{permission}"]')
+                    for action, opposite in (("Назначить", "Отозвать"), ("Отозвать", "Назначить")):
+                        with page.expect_navigation(wait_until="domcontentloaded"):
+                            form.get_by_role("button", name=action, exact=True).click()
+                        assert page.url == employee_url + "?tab=permissions"
+                        assert form.get_by_role("button", name=opposite, exact=True).is_visible()
+                page.get_by_role("link", name="Безопасность", exact=True).click()
+                page.get_by_role("button", name="Сбросить пароль", exact=True).click()
+                reset_dialog = page.locator("#admin-reset-dialog")
+                assert reset_dialog.is_visible()
+                assert reset_dialog.locator('input[name="admin_password"]').evaluate("(el) => el.required")
+                reset_dialog.get_by_role("button", name="Отмена", exact=True).click()
+                assert not reset_dialog.is_visible()
+                page.get_by_role("link", name="Профиль", exact=True).click()
+                page.get_by_role("button", name="Деактивировать", exact=True).click()
+                status_dialog = page.locator("#admin-status-dialog")
+                status_dialog.get_by_role("button", name="Отмена", exact=True).click()
+                assert not status_dialog.is_visible()
+                assert page.get_by_role("button", name="Деактивировать", exact=True).is_visible()
+                for action, opposite in (("Деактивировать", "Активировать"), ("Активировать", "Деактивировать")):
+                    page.get_by_role("button", name=action, exact=True).click()
+                    with page.expect_navigation(wait_until="domcontentloaded"):
+                        status_dialog.get_by_role("button", name="Подтвердить", exact=True).click()
+                    assert page.url == employee_url
+                    assert page.get_by_role("button", name=opposite, exact=True).is_visible()
+                page.get_by_role("link", name="История изменений", exact=True).click()
+                assert page.locator(".admin-v6-user-detail tbody tr").count() >= 4
+                assert name + " renamed" in page.locator(".admin-v6-user-detail").inner_text()
+                # Leave the disposable account inactive; immutable audit remains.
+                page.get_by_role("link", name="Профиль", exact=True).click()
+                page.get_by_role("button", name="Деактивировать", exact=True).click()
+                with page.expect_navigation(wait_until="domcontentloaded"):
+                    status_dialog.get_by_role("button", name="Подтвердить", exact=True).click()
+                assert page.get_by_role("button", name="Активировать", exact=True).is_visible()
+
                 # Exercise real directory mutations in the same authenticated browser.
                 def submit_directory():
                     with page.expect_navigation(wait_until="domcontentloaded"):
