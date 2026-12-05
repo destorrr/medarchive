@@ -943,3 +943,6 @@ Admin V6 acceptance pass 14: baseline 788b8be Foundation #2173/#2174 and Dedicat
 
 
 Admin V6 acceptance pass 15: e45e1e8 Foundation #2175/#2176 and Dedicated #459 success. Downloaded artifact 15916287262 and inspected 19 paired screenshots (38 images). Correct section registry heading/tab order, retain tabs on shelf detail, align save/status controls in one row using independent forms, translate observed raw object event codes in admin details. Remaining deviations: supplementary recovery disclosure, separate box cycle table, additional archive permissions and fixed singleton department display instead of a selector. No changes to approved prototype, permission rules or database. No final acceptance yet; CI pending. Actual synthetic data and reference demo data differ.
+
+
+Admin V6 acceptance pass 16: baseline 7907084 Foundation #2177/#2178 and Dedicated #460 success. Employee registry, creation and profile now use actual singleton location names and status from PostgreSQL; fixed role-compatible system unit is presented as a disabled single-option selector, without introducing a branch ID or changing assignment rules. Browser regression verifies the selector. Remaining explicit deviations: recovery access, detailed box cycle history, existing archive permissions. No prototype or schema changes. CI pending.

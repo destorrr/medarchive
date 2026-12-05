@@ -1036,6 +1036,10 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 employee_url = page.url.split("?")[0]
                 assert page.locator("#profile-name").input_value() == name
                 assert page.locator("#profile-role").input_value() == "archive"
+                assert page.locator("#profile-system-unit").is_visible()
+                assert page.locator("#profile-system-unit").is_disabled()
+                assert page.locator("#profile-system-unit option").count() == 1
+                assert page.locator("#profile-system-unit option").inner_text() != "Подразделение отсутствует"
                 page.locator("#profile-name").fill(name + " renamed")
                 with page.expect_navigation(wait_until="domcontentloaded"):
                     page.get_by_role("button", name="Сохранить изменения").click()

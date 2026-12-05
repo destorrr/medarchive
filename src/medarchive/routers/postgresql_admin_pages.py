@@ -207,6 +207,11 @@ async def system_unit_change(
     return _redirect(f"/admin/branches?unit={kind}")
 
 
+async def _system_units(session):
+    units = (await session.scalars(select(Location).where(Location.kind.in_(("archive", "central_office"))))).all()
+    return {unit.kind: {"name": unit.name, "active": unit.is_active} for unit in units}
+
+
 @router.get("/admin/users")
 async def users_page(
     request: Request,
@@ -222,7 +227,7 @@ async def users_page(
         name="admin/postgresql_users.html",
         context=_context(
             request, user, users=users, branches=branches, creating=create,
-            role_options=ROLE_OPTIONS, permissions=await service.list_user_permissions(),
+            role_options=ROLE_OPTIONS, system_units=await _system_units(session), permissions=await service.list_user_permissions(),
         ),
     )
 
@@ -251,7 +256,7 @@ async def user_detail_page(
         request=request,
         name="admin/postgresql_user_detail.html",
         context=_context(request, user, u=employee, tab=tab, events=events,
-                         branches=await service.list_branches(), role_options=ROLE_OPTIONS,
+                         branches=await service.list_branches(), role_options=ROLE_OPTIONS, system_units=await _system_units(session),
                          permissions=await service.list_user_permissions(), audit_event_labels=AUDIT_EVENT_LABELS,
                          audit_object_label=_audit_object_label, audit_result=_audit_result),
     )
