@@ -849,7 +849,18 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert composition.get_by_role("cell", name=number, exact=True).is_visible(), composition.inner_text()
             open_object("boxes", box_number, box_number)
             admin_page.locator("summary").filter(has_text="История циклов хранения").click()
-            assert admin_page.get_by_role("region", name="История циклов хранения").get_by_role("cell", name=number, exact=True).is_visible()
+            cycle_list = admin_page.get_by_role("region", name="История циклов хранения")
+            assert number not in cycle_list.inner_text()
+            cycle_list.get_by_role("link", name="Открыть", exact=True).click()
+            assert admin_page.get_by_role("region", name="Исторический состав").get_by_role("cell", name=number, exact=True).is_visible()
+            cycle_url = admin_page.url
+            import uuid as cycle_uuid
+            wrong_box_url = cycle_url.replace(cycle_url.split("/")[-3], str(cycle_uuid.uuid4()))
+            assert admin_page.goto(wrong_box_url).status == 404
+            with postgres_chromium.new_context() as unauthorized:
+                unauthorized_page = unauthorized.new_page()
+                _login(unauthorized_page, base_url, f"browser-archive-{suffix}")
+                assert unauthorized_page.goto(cycle_url).status == 403
             open_object("requests", request_number, request_number)
             assert admin_page.get_by_role("region", name="Состав").get_by_role("cell", name=number, exact=True).is_visible()
     finally:

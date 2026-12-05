@@ -619,12 +619,12 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             )
         if registry == "boxes":
             ctx["cycles"] = (await session.execute(text("""
-                SELECT cy.cycle_number, cy.started_at, cy.ended_at, c.card_number, m.added_at, m.removed_at
+                SELECT cy.id, cy.started_at, cy.ended_at, count(DISTINCT m.card_id)
                 FROM public.box_cycles cy
                 LEFT JOIN public.box_card_memberships m ON m.box_cycle_id=cy.id
-                LEFT JOIN public.cards c ON c.id=m.card_id
-                WHERE cy.box_id=:selected
-                ORDER BY cy.cycle_number DESC, m.added_at, m.id
+                WHERE cy.box_id=:selected AND cy.ended_at IS NOT NULL
+                GROUP BY cy.id, cy.started_at, cy.ended_at
+                ORDER BY cy.started_at DESC, cy.id
             """), params)).all()
         kind = {"cards":"card","boxes":"box","shipments":"shipment","requests":"archive_request"}[registry]
         events = (await session.execute(select(DomainEvent.occurred_at, DomainEvent.event_type)
@@ -643,6 +643,45 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
         }
         ctx["events"] = [(stamp, admin_event_labels.get(event, EVENT_LABELS.get(event, event))) for stamp,event in events]
     return ctx
+
+
+@router.get("/admin/objects/boxes/{box_id}/cycles/{cycle_id}")
+async def admin_box_cycle_detail(
+    request: Request,
+    box_id: uuid.UUID,
+    cycle_id: uuid.UUID,
+    user: User = Depends(require_pg_role("admin")),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    cycle = await session.scalar(select(BoxCycle).where(
+        BoxCycle.id == cycle_id, BoxCycle.box_id == box_id,
+        BoxCycle.ended_at.is_not(None),
+    ))
+    if cycle is None:
+        raise HTTPException(404)
+    box = await session.get(Box, box_id)
+    if box is None:
+        raise HTTPException(404)
+    memberships = (await session.execute(
+        select(Card.card_number, Card.full_name, BoxCardMembership.added_at,
+               BoxCardMembership.removed_at)
+        .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
+        .where(BoxCardMembership.box_cycle_id == cycle_id)
+        .order_by(BoxCardMembership.added_at, BoxCardMembership.id)
+    )).all()
+    # Only events explicitly tied to this immutable cycle; no inferred time-window joins.
+    events = (await session.execute(
+        select(DomainEvent.occurred_at, DomainEvent.event_type)
+        .where(DomainEvent.payload["box_cycle_id"].astext == str(cycle_id))
+        .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
+    )).all()
+    ctx = _dashboard_context(request, user, None)
+    ctx.update(box=box, cycle=cycle, memberships=memberships,
+               events=[(stamp, EVENT_LABELS.get(event, event)) for stamp, event in events])
+    return request.app.state.templates.TemplateResponse(
+        request=request, name="admin/postgresql_box_cycle.html", context=ctx,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/search")

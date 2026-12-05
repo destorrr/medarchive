@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Исторический цикл коробки — МедАрхив{% endblock %}
+{% block content %}
+<a class="btn btn-secondary" href="/search?registry=boxes&amp;selected={{ box.id }}">← К карточке коробки</a>
+<h1>Исторический цикл коробки</h1>
+<p>Коробка {{ box.box_number }} · Цикл {{ cycle.cycle_number }}</p>
+<p>Начало: {{ cycle.started_at.strftime('%d.%m.%Y %H:%M') }} · Завершение: {{ cycle.ended_at.strftime('%d.%m.%Y %H:%M') }}</p>
+<h2>Исторический состав</h2>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Исторический состав"><table class="data admin-v6-table"><thead><tr><th>Номер карты</th><th>ФИО</th><th>Добавлена</th><th>Извлечена</th></tr></thead><tbody>
+{% for number,name,added,removed in memberships %}<tr><td>{{ number }}</td><td>{{ name }}</td><td>{{ added.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ removed.strftime('%d.%m.%Y %H:%M') if removed else '—' }}</td></tr>{% else %}<tr><td colspan="4">Нет записей</td></tr>{% endfor %}
+</tbody></table></div>
+<h2>История цикла</h2>
+<div class="table-wrap"><table class="data admin-v6-table"><thead><tr><th>Дата</th><th>Событие</th></tr></thead><tbody>{% for stamp,event in events %}<tr><td>{{ stamp.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ event }}</td></tr>{% else %}<tr><td colspan="2">Нет событий с явной привязкой к циклу</td></tr>{% endfor %}</tbody></table></div>
+{% endblock %}

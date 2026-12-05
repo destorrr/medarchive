@@ -122,7 +122,7 @@ async def test_branch_box_shipment_is_handed_over_and_received_atomically(pg_ses
     assert ("Коробка", box.box_number) in shipment_detail["composition"]
     assert ("Медицинская карта в коробке " + box.box_number, card.card_number) in shipment_detail["composition"]
     box_detail = await _admin_objects(pg_session, "boxes", selected=box.id)
-    assert any(row[3] == card.card_number for row in box_detail["cycles"])
+    assert box_detail["cycles"] == []  # Open cycles are not previous cycles.
     assert shipment_detail["events"]
 
 

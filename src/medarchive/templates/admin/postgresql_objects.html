@@ -8,11 +8,14 @@
 {% if registry != 'cards' %}
 <h2>Состав</h2><div class="table-wrap" role="region" tabindex="0" aria-label="Состав"><table class="data admin-v6-table"><thead><tr><th>Объект</th><th>Номер</th></tr></thead><tbody>{% for kind,number in composition %}<tr><td>{{ kind }}</td><td>{{ number }}</td></tr>{% else %}<tr><td colspan="2">Нет записей</td></tr>{% endfor %}</tbody></table></div>
 {% endif %}
-<h2>История объекта</h2><div class="table-wrap" role="region" tabindex="0" aria-label="История объекта"><table class="data admin-v6-table"><thead><tr><th>Дата</th><th>Событие</th></tr></thead><tbody>{% for stamp,event in events %}<tr><td>{{ stamp.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ event }}</td></tr>{% else %}<tr><td colspan="2">Нет событий</td></tr>{% endfor %}</tbody></table></div>{% if registry == 'boxes' and cycles %}
+<h2>История объекта</h2><div class="table-wrap" role="region" tabindex="0" aria-label="История объекта"><table class="data admin-v6-table"><thead><tr><th>Дата</th><th>Событие</th></tr></thead><tbody>{% for stamp,event in events %}<tr><td>{{ stamp.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ event }}</td></tr>{% else %}<tr><td colspan="2">Нет событий</td></tr>{% endfor %}</tbody></table></div>{% if registry == 'boxes' %}
 <details><summary>История циклов хранения</summary>
-<div class="table-wrap" role="region" tabindex="0" aria-label="История циклов хранения"><table class="data admin-v6-table"><thead><tr><th>Цикл</th><th>Начало</th><th>Завершение</th><th>Карта</th><th>Добавлена</th><th>Извлечена</th></tr></thead><tbody>
-{% for number,started,ended,card,added,removed in cycles %}<tr><td>{{ number }}</td><td>{{ started.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ ended.strftime('%d.%m.%Y %H:%M') if ended else 'Открыт' }}</td><td>{{ card or '—' }}</td><td>{{ added.strftime('%d.%m.%Y %H:%M') if added else '—' }}</td><td>{{ removed.strftime('%d.%m.%Y %H:%M') if removed else '—' }}</td></tr>{% endfor %}
-</tbody></table></div></details>
+{% if cycles %}
+<div class="table-wrap" role="region" tabindex="0" aria-label="История циклов хранения"><table class="data admin-v6-table"><thead><tr><th>Начало</th><th>Завершение</th><th>Карт</th><th>Состояние</th><th>Действие</th></tr></thead><tbody>
+{% for cycle_id,started,ended,count in cycles %}<tr><td>{{ started.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ ended.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ count }}</td><td>Завершён</td><td><a class="btn btn-secondary" href="/admin/objects/boxes/{{ selected }}/cycles/{{ cycle_id }}">Открыть</a></td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}<p>Предыдущих логистических циклов нет</p>{% endif %}
+</details>
 {% endif %}
 <p class="admin-v6-hint">Только просмотр.</p>
 {% else %}
