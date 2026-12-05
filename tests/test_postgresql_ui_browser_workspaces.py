@@ -1138,6 +1138,15 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     status_dialog.get_by_role("button", name="Подтвердить", exact=True).click()
                 assert page.get_by_role("button", name="Активировать", exact=True).is_visible()
 
+                # Active employees prevent deactivation of either system unit.
+                for kind in ("archive", "central_office"):
+                    page.goto(base_url + "/admin/branches?unit=" + kind)
+                    with page.expect_navigation(wait_until="domcontentloaded"):
+                        page.get_by_role("button", name="Деактивировать", exact=True).click()
+                    assert "/admin/branches?unit=" + kind in page.url
+                    assert "Сначала отключите пользователей этого подразделения" in page.locator(".flash-error").inner_text()
+                    assert page.get_by_role("button", name="Деактивировать", exact=True).is_visible()
+
                 # Exercise real directory mutations in the same authenticated browser.
                 def submit_directory():
                     with page.expect_navigation(wait_until="domcontentloaded"):

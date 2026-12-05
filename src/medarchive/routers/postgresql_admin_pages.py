@@ -203,7 +203,12 @@ async def system_unit_change(
         raise HTTPException(404, detail=str(exc)) from exc
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
-        raise HTTPException(409, detail=str(exc)) from exc
+        unit = await session.get(Location, unit_id)
+        if unit is None or unit.kind not in ("archive", "central_office"):
+            raise HTTPException(404) from exc
+        message = str(exc) if isinstance(exc, ValueError) else "Не удалось изменить подразделение"
+        message = message.replace("этого филиала", "этого подразделения")
+        return _redirect("/admin/branches?" + urlencode({"unit": unit.kind, "error": message}))
     return _redirect(f"/admin/branches?unit={kind}")
 
 
