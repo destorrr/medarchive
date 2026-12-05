@@ -43,6 +43,8 @@ async def test_analytics_role_grant_and_filters(pg_session):
                 assert home.status_code == (303 if actor.role == "branch" else 200)
                 if actor.role == "branch":
                     assert home.headers["location"] == "/packing"
+                else:
+                    assert 'href="/analytics"' not in home.text
                 assert (await client.get("/analytics/storage")).status_code == 403
                 storage = await client.get("/storage")
                 assert storage.status_code == (200 if actor.role == "archive" else 403)
@@ -67,6 +69,10 @@ async def test_analytics_role_grant_and_filters(pg_session):
             assert (await client.get("/analytics")).status_code == 401
             await pg_session.refresh(co_user)
             client.cookies.set("session", get_auth().create_session_token(co_user))
+            home = await client.get("/dashboard")
+            assert home.status_code == 200
+            assert '<a href="/analytics">Аналитика</a>' in home.text.split("</header>", 1)[0]
+            assert 'href="/analytics"' not in home.text.split("<main", 1)[1]
             page = await client.get("/analytics?days=30&route=branch_archive")
             assert page.status_code == 200
             assert "Принято архивом" in page.text
@@ -85,6 +91,17 @@ async def test_analytics_role_grant_and_filters(pg_session):
             await pg_session.refresh(co_user)
             client.cookies.set("session", get_auth().create_session_token(co_user))
             assert (await client.get("/analytics")).status_code == 403
+            assert 'href="/analytics"' not in (await client.get("/dashboard")).text
+            await PostgreSQLAdminService(session).set_permission(
+                archive_user.id, code="dashboard_view", enabled=True, actor_id=admin.id)
+            await session.commit()
+            await pg_session.refresh(archive_user)
+            client.cookies.set("session", get_auth().create_session_token(archive_user))
+            home = await client.get("/dashboard")
+            assert home.status_code == 200
+            assert '<a href="/analytics">Аналитика</a>' in home.text.split("</header>", 1)[0]
+            assert 'href="/analytics"' not in home.text.split("<main", 1)[1]
+            assert (await client.get("/analytics")).status_code == 200
     series = await movement_series(pg_session, 30, "all")
     assert len(series) == 3 and all(len(item["points"]) == 5 for item in series)
     assert all(item["total"] == sum(p["count"] for p in item["points"]) for item in series)

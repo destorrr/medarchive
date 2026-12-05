@@ -24,7 +24,7 @@
     <div><b>МедАрхив</b> · {{ 'Управленческая аналитика' if workspace == 'analytics' else 'Администрирование' if workspace == 'admin' else role_label }}</div>
     <div class="workspace-account">
         <span>{{ user_full_name }}{% if user_branch and user_branch != role_label %} · {{ user_branch }}{% endif %}</span>
-        {% if workspace == "analytics" %}<a href="/dashboard">Рабочее место</a>{% elif workspace == "admin" %}<a href="/analytics">Аналитика</a>{% endif %}
+        {% if workspace == "analytics" %}<a href="/dashboard">Рабочее место</a>{% elif workspace == "admin" or (workspace in ["archive", "central"] and analytics_allowed|default(false)) %}<a href="/analytics">Аналитика</a>{% endif %}
         <form method="post" action="/logout"><button type="submit">Выйти из системы</button></form>
     </div>
 </header>
