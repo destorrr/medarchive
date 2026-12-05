@@ -40,3 +40,18 @@
 @media (max-width:800px) {
   [data-workspace="admin"] .app-shell,[data-workspace="admin"] .admin-v6-home {grid-template-columns:1fr}
 }
+
+/* Match the reference's regular-weight controls and 16px registry text. */
+[data-workspace="admin"] .admin-v6-table {font-size:16px;line-height:normal}
+[data-workspace="admin"] .main .btn:not(.btn-sm) {font-size:16px;font-weight:400;padding:9px 13px;line-height:normal}
+[data-workspace="admin"] .main .btn.active {font-weight:700}
+[data-workspace="admin"] .main .admin-v6-form label {font-weight:400;margin-bottom:0;color:#233c4b}
+[data-workspace="admin"] .admin-v6-detail-heading {margin-top:0}
+[data-workspace="admin"] .admin-v6-table td {overflow-wrap:anywhere}
+[data-workspace="admin"] .admin-v6-table td:last-child {white-space:nowrap}
+[data-workspace="admin"] .main .admin-v6-table th {white-space:normal}
+@media (max-width:800px) {
+  [data-workspace="admin"] .sidebar nav {display:flex;flex-wrap:wrap;gap:5px}
+  [data-workspace="admin"] .main .table-wrap {max-width:100%;overflow-x:auto}
+  [data-workspace="admin"] .workspace-header {flex-direction:column;align-items:flex-start;gap:10px}
+}

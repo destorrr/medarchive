@@ -918,6 +918,9 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     page.get_by_text("Поиск…", exact=True).wait_for(state="hidden")
                     page.screenshot(path=artifact_dir / "admin-v6-objects-application.png", full_page=True)
                 if role == "admin":
+                    for width in (320, 390, 768, 800, 801, 1024, 1440):
+                        page.set_viewport_size({"width": width, "height": 900})
+                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (label, width)
                     page.screenshot(path=artifact_dir / f"admin-v6-{expected.index(label)+1}-application.png", full_page=True)
                 if role == "central":
                     page.screenshot(path=artifact_dir / f"central-v11-{expected.index(label)+1}-application.png", full_page=True)
@@ -947,7 +950,8 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                             assert page.get_by_role("heading", name="Хранение", exact=True).is_visible()
                     page.screenshot(path=artifact_dir / f"archive-v14-{expected.index(label)+1}-application.png", full_page=True)
                 if role == "admin" and label == "Пользователи":
-                    page.locator(".admin-v6-table").get_by_role("link", name="Открыть", exact=True).first.click()
+                    page.locator("#admin-user-query").fill(f"browser-archive-{suffix}")
+                    page.locator(".admin-v6-table").get_by_role("link", name="Открыть", exact=True).click()
                     tabs = page.get_by_role("navigation", name="Вкладки карточки сотрудника")
                     assert tabs.get_by_role("link").all_inner_texts() == [
                         "Профиль", "Полномочия", "Безопасность", "История изменений"
@@ -955,6 +959,13 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     for tab in ("Полномочия", "Безопасность", "История изменений", "Профиль"):
                         tabs.get_by_role("link", name=tab, exact=True).click()
                         assert page.get_by_role("heading", name="Карточка сотрудника").is_visible()
+                        if tab == "Полномочия":
+                            assert page.get_by_text("card_correct:", exact=False).is_visible()
+                        if tab == "Безопасность":
+                            assert page.get_by_role("button", name="Сбросить пароль", exact=True).is_visible()
+                        for width in (320, 390, 768, 800, 801, 1024, 1440):
+                            page.set_viewport_size({"width": width, "height": 900})
+                            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (tab, width)
                         page.screenshot(path=artifact_dir / f"admin-v6-user-{tab}-application.png", full_page=True)
                     page.screenshot(path=artifact_dir / "admin-user-application.png", full_page=True)
                 if action := nested.get((role, label)):
