@@ -664,7 +664,8 @@ async def admin_box_cycle_detail(
         raise HTTPException(404)
     memberships = (await session.execute(
         select(Card.card_number, Card.full_name, BoxCardMembership.added_at,
-               BoxCardMembership.removed_at)
+               BoxCardMembership.removed_at, BoxCardMembership.added_by,
+               BoxCardMembership.removed_by)
         .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
         .where(BoxCardMembership.box_cycle_id == cycle_id)
         .order_by(BoxCardMembership.added_at, BoxCardMembership.id)
@@ -672,24 +673,30 @@ async def admin_box_cycle_detail(
     # Membership and cycle timestamps are persisted facts, not inferred event matches.
     # Older packing commands use cycle_id for lifecycle events and omit cycle IDs
     # from card events. Project the authoritative membership ledger instead.
-    history = [(cycle.started_at, "Начат цикл коробки"),
-               (cycle.ended_at, "Цикл коробки завершён")]
-    for number, name, added, removed in memberships:
-        history.append((added, "Карта добавлена в коробку: " + number))
+    history = [(cycle.started_at, "Начат цикл коробки", cycle.started_by),
+               (cycle.ended_at, "Цикл коробки завершён", cycle.ended_by)]
+    for number, name, added, removed, added_by, removed_by in memberships:
+        history.append((added, "Карта добавлена в коробку: " + number, added_by))
         if removed is not None:
-            history.append((removed, "Карта извлечена из коробки: " + number))
+            history.append((removed, "Карта извлечена из коробки: " + number, removed_by))
     events = (await session.execute(
-        select(DomainEvent.occurred_at, DomainEvent.event_type)
+        select(DomainEvent.occurred_at, DomainEvent.event_type, DomainEvent.actor_user_id)
         .where(DomainEvent.aggregate_type == "box", DomainEvent.aggregate_id == box_id,
                DomainEvent.event_type.notin_(("box.cycle_started", "box.cycle_closed")),
                ((DomainEvent.payload["cycle_id"].astext == str(cycle_id)) |
                 (DomainEvent.payload["box_cycle_id"].astext == str(cycle_id))))
         .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
     )).all()
-    history.extend((stamp, EVENT_LABELS.get(event, event)) for stamp, event in events)
+    history.extend((stamp, EVENT_LABELS.get(event, event), actor_id) for stamp, event, actor_id in events)
+    actor_ids = {actor_id for _, _, actor_id in history if actor_id is not None}
+    actor_names = dict((await session.execute(
+        select(User.id, User.full_name).where(User.id.in_(actor_ids))
+    )).all()) if actor_ids else {}
     history.sort(key=lambda item: item[0], reverse=True)
     ctx = _dashboard_context(request, user, None)
-    ctx.update(box=box, cycle=cycle, memberships=memberships, events=history)
+    ctx.update(box=box, cycle=cycle, memberships=[row[:4] for row in memberships],
+               events=[(stamp, event, actor_names.get(actor_id) or "Не указан")
+                       for stamp, event, actor_id in history])
     return request.app.state.templates.TemplateResponse(
         request=request, name="admin/postgresql_box_cycle.html", context=ctx,
         headers={"Cache-Control": "no-store"},

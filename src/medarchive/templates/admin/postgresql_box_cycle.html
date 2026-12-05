@@ -9,6 +9,6 @@
 <div class="table-wrap" role="region" tabindex="0" aria-label="Исторический состав"><table class="data admin-v6-table"><thead><tr><th>Номер карты</th><th>ФИО</th><th>Добавлена</th><th>Извлечена</th></tr></thead><tbody>
 {% for number,name,added,removed in memberships %}<tr><td>{{ number }}</td><td>{{ name }}</td><td>{{ added.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ removed.strftime('%d.%m.%Y %H:%M') if removed else '—' }}</td></tr>{% else %}<tr><td colspan="4">Нет записей</td></tr>{% endfor %}
 </tbody></table></div>
-<h2>История цикла</h2>
-<div class="table-wrap"><table class="data admin-v6-table"><thead><tr><th>Дата</th><th>Событие</th></tr></thead><tbody>{% for stamp,event in events %}<tr><td>{{ stamp.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ event }}</td></tr>{% else %}<tr><td colspan="2">Нет событий</td></tr>{% endfor %}</tbody></table></div>
+<h2>История цикла</h2><p class="admin-v6-hint">ФИО исполнителей указаны по текущим данным учётных записей.</p>
+<div class="table-wrap"><table class="data admin-v6-table"><thead><tr><th>Дата</th><th>Событие</th><th>Исполнитель</th></tr></thead><tbody>{% for stamp,event,actor in events %}<tr><td>{{ stamp.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ event }}</td><td>{{ actor }}</td></tr>{% else %}<tr><td colspan="3">Нет событий</td></tr>{% endfor %}</tbody></table></div>
 {% endblock %}

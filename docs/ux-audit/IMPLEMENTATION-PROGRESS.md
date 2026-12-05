@@ -955,3 +955,6 @@ Admin V6 acceptance pass 18: f6d277a Foundation #2181/#2182 and Dedicated #462 s
 
 
 Admin V6 acceptance pass 19: ca103f6 Foundation #2183/#2184 and Dedicated #463 success. Inspected packing migrations 0032 and 0037: lifecycle events use cycle_id, while card add/remove events have box_id but no cycle ID. Historical cycle timeline now projects persisted cycle and membership timestamps directly, includes other explicitly cycle-linked box events, avoids duplicate lifecycle rows and avoids unsafe timestamp-window inference. Browser regression requires start/end and add/remove history. No database or approved prototype changes. Actor projection and other event types without explicit linkage remain open; ordinary shipment manifest scope and residual UI deviations remain open. CI pending.
+
+
+Admin V6 acceptance pass 20: 81fdc9b Foundation #2185/#2186 and Dedicated #464 success. Historical cycle timeline now projects actual actor IDs from cycle/membership records and explicitly linked domain events, resolving names in a bounded query. Current account names are explicitly labelled, missing actors are not invented. Browser assertions cover populated actor cells for four lifecycle operations. No migration or prototype change. Historical actor-name snapshots, ordinary shipment manifest scope and residual UI deviations remain open. CI pending.
