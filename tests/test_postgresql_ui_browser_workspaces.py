@@ -853,6 +853,10 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert number not in cycle_list.inner_text()
             cycle_list.get_by_role("link", name="Открыть", exact=True).click()
             assert admin_page.get_by_role("region", name="Исторический состав").get_by_role("cell", name=number, exact=True).is_visible()
+            assert admin_page.get_by_role("cell", name="Начат цикл коробки", exact=True).is_visible()
+            assert admin_page.get_by_role("cell", name="Цикл коробки завершён", exact=True).is_visible()
+            assert admin_page.get_by_role("cell", name="Карта добавлена в коробку: " + number, exact=True).is_visible()
+            assert admin_page.get_by_role("cell", name="Карта извлечена из коробки: " + number, exact=True).is_visible()
             cycle_url = admin_page.url
             import uuid as cycle_uuid
             wrong_box_url = cycle_url.replace(cycle_url.split("/")[-3], str(cycle_uuid.uuid4()))

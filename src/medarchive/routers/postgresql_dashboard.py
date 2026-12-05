@@ -669,15 +669,27 @@ async def admin_box_cycle_detail(
         .where(BoxCardMembership.box_cycle_id == cycle_id)
         .order_by(BoxCardMembership.added_at, BoxCardMembership.id)
     )).all()
-    # Only events explicitly tied to this immutable cycle; no inferred time-window joins.
+    # Membership and cycle timestamps are persisted facts, not inferred event matches.
+    # Older packing commands use cycle_id for lifecycle events and omit cycle IDs
+    # from card events. Project the authoritative membership ledger instead.
+    history = [(cycle.started_at, "Начат цикл коробки"),
+               (cycle.ended_at, "Цикл коробки завершён")]
+    for number, name, added, removed in memberships:
+        history.append((added, "Карта добавлена в коробку: " + number))
+        if removed is not None:
+            history.append((removed, "Карта извлечена из коробки: " + number))
     events = (await session.execute(
         select(DomainEvent.occurred_at, DomainEvent.event_type)
-        .where(DomainEvent.payload["box_cycle_id"].astext == str(cycle_id))
+        .where(DomainEvent.aggregate_type == "box", DomainEvent.aggregate_id == box_id,
+               DomainEvent.event_type.notin_(("box.cycle_started", "box.cycle_closed")),
+               ((DomainEvent.payload["cycle_id"].astext == str(cycle_id)) |
+                (DomainEvent.payload["box_cycle_id"].astext == str(cycle_id))))
         .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
     )).all()
+    history.extend((stamp, EVENT_LABELS.get(event, event)) for stamp, event in events)
+    history.sort(key=lambda item: item[0], reverse=True)
     ctx = _dashboard_context(request, user, None)
-    ctx.update(box=box, cycle=cycle, memberships=memberships,
-               events=[(stamp, EVENT_LABELS.get(event, event)) for stamp, event in events])
+    ctx.update(box=box, cycle=cycle, memberships=memberships, events=history)
     return request.app.state.templates.TemplateResponse(
         request=request, name="admin/postgresql_box_cycle.html", context=ctx,
         headers={"Cache-Control": "no-store"},
