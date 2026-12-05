@@ -24,11 +24,10 @@
 <div class="form-group" id="profile-branch-field"><label for="profile-branch">Подотчётное подразделение</label><select id="profile-branch" name="branch_id"><option value="">Выберите филиал</option>{% for b in branches %}{% if b.is_active or b.id == u.branch_id %}<option value="{{ b.id }}" {% if b.id == u.branch_id %}selected{% endif %}>{{ b.name }}{% if not b.is_active %} (отключён){% endif %}</option>{% endif %}{% endfor %}</select></div>
 <p id="profile-role-hint" class="admin-v6-hint"></p>
 <div class="form-group" id="profile-password-field"><label for="profile-password">Ваш пароль (для назначения или активации администратора)</label><input id="profile-password" type="password" name="admin_password" autocomplete="current-password"></div>
-<button type="submit" class="btn btn-primary">Сохранить изменения</button>
+<div class="admin-v6-profile-actions"><button type="submit" class="btn btn-primary">Сохранить изменения</button><button type="button" class="btn btn-secondary" onclick="document.getElementById('admin-status-dialog').showModal()">{{ 'Деактивировать' if u.is_active else 'Активировать' }}</button></div>
 </form>
-<form class="admin-v6-row" method="post" action="/admin/users/{{ u.id }}/status">
+<form class="admin-v6-status-form" method="post" action="/admin/users/{{ u.id }}/status">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="is_active" value="{{ 'false' if u.is_active else 'true' }}">
-<button type="button" class="btn btn-secondary" onclick="document.getElementById('admin-status-dialog').showModal()">{{ 'Деактивировать' if u.is_active else 'Активировать' }}</button>
 <dialog id="admin-status-dialog" class="admin-v6-dialog"><h2>{{ 'Деактивация' if u.is_active else 'Активация' }} сотрудника</h2><p>{{ u.full_name }}</p>{% if not u.is_active and u.role == 'admin' %}<label>Ваш действующий пароль <input type="password" name="admin_password" autocomplete="current-password" required></label>{% endif %}<div class="admin-v6-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button type="submit" class="btn btn-primary">Подтвердить</button></div></dialog>
 </form>
 <script>
@@ -84,7 +83,6 @@
 <p class="admin-v6-hint">card_number_correct автоматически доступно активному администратору.</p>
 <p class="admin-v6-hint">{% if not u.is_active %}Доступ к управленческим дашбордам недоступен: учётная запись неактивна.{% elif u.role == 'admin' %}Доступ к управленческим дашбордам включён всегда.{% elif u.role == 'branch' %}Доступ к управленческим дашбордам недоступен для роли.{% else %}Полномочие dashboard_view назначается сотрудникам ЦО и архива.{% endif %}</p>
 {% else %}
-<h2>История изменений</h2>
 <div class="table-wrap"><table class="data admin-v6-table"><thead><tr><th>Дата и время</th><th>Событие</th><th>Инициатор</th><th>Объект</th><th>Результат</th></tr></thead><tbody>
 {% for event, actor_name in events %}<tr><td>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ audit_event_labels.get(event.event_type, event.event_type) }}</td><td>{{ actor_name or 'Система' }}</td><td>{{ audit_object_label('user', event.payload, u.full_name) }}</td><td>{{ audit_result(event.payload, event.event_type) }}</td></tr>{% else %}<tr><td colspan="5">Изменений пока нет.</td></tr>{% endfor %}
 </tbody></table></div>

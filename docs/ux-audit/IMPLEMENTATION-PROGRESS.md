@@ -934,3 +934,6 @@ Admin V6 acceptance pass 12 CI repair 2: baseline 26dbf2f Dedicated #455 passed;
 
 
 Admin V6 acceptance pass 12 CI repair 3: de72483 Dedicated #456 passed; Foundation #2169/#2170 both fail on missing card in ordinary shipment detail. Root cause: target ordinary shipment manifests are intentionally box-only; direct shipment_cards query misses packed cards. Reuse existing manifest_cards service (draft membership, historical handover events, legacy/card-only manifests) instead of duplicating manifest logic. Preserve cross-role assertion after extraction and add composition diagnostics. No schema or business-rule changes. CI pending.
+
+
+Admin V6 acceptance pass 13: baseline 6ce3d0d Foundation #2171/#2172 and Dedicated #457 success, including historical box shipment composition and credential reset. Downloaded artifact 15916030283 and reviewed all 11 paired navigation/employee captures at 1440x900. Align profile save/status buttons in one wrapping row without nesting forms; remove redundant employee history heading. Browser assertion added. Still open: reference captures of object details and populated storage, role-matched employee captures, explicit disposition of supplementary recovery navigation and cycle history. Real data, authenticated header, and pagination differ from demo. CI pending; do not close V6 yet.

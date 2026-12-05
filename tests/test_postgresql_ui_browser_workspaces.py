@@ -1028,6 +1028,7 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     page.get_by_role("button", name="Сохранить изменения").click()
                 assert page.url == employee_url
                 assert page.locator("#profile-name").input_value() == name + " renamed"
+                assert page.locator(".admin-v6-profile-actions").get_by_role("button").all_inner_texts() == ["Сохранить изменения", "Деактивировать"]
                 page.get_by_role("link", name="Полномочия", exact=True).click()
                 for permission in ("card_correct", "dashboard_view"):
                     form = page.locator(f'form[action$="/permissions/{permission}"]')
