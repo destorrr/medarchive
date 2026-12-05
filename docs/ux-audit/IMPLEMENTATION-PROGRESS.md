@@ -967,3 +967,6 @@ Admin V6 acceptance pass 20: 81fdc9b Foundation #2185/#2186 and Dedicated #464 s
 ## Analytics V5 — implementation start
 
 Read approved UX-08-05-ANALYTICS-APPROVED-V5 and current analytics template. First bounded package: two-column queue tiles, units, automatic period/route filters, unplaced tile links to existing storage registry for authorized roles. CO retains existing aggregate queue access until storage authorization is reconciled with V5. No schema or business-rule changes. Next: storage view and analytics navigation against V5, then CI and concise acceptance. CI pending.
+
+
+Analytics V5 CI repair: de095cd Dedicated #466 success; Foundation #2189/#2190 both fail test_analytics_role_grant_and_filters (38 passed, 1 failed) because template user is undefined. Pass explicit can_open_storage flag from existing authenticated role; preserve existing authorization and CO queue fallback. No schema or prototype changes. New CI pending.

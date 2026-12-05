@@ -1060,6 +1060,7 @@ async def analytics_page(
             raise HTTPException(422, detail=str(exc)) from exc
     ctx = _dashboard_context(request, user, None)
     ctx.update(days=days, route=route, series=series,
+               can_open_storage=user.role in ("admin", "archive"),
                tiles=[(key,label,q[key]) for key,label in labels.items()],
                queue=queue, queue_label=labels.get(queue), queue_total=total,
                queue_rows=rows, page=page, queue_has_next=page*50<total)

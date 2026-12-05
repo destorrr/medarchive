@@ -2,7 +2,7 @@
 {% block content %}
 <header class="page-header dashboard-header"><div><h1>Аналитика движения</h1><p>Текущие рабочие очереди организации. Коробки, карты и заявки учитываются отдельно.</p></div></header>
 <h2>Требуют внимания сейчас</h2>
-<section class="analytics-tiles">{% for key,label,count in tiles %}<a class="workspace-tile{% if queue == key %} is-selected{% endif %}" href="{% if key == 'unplaced' and user.role in ['admin','archive'] %}/analytics/storage?view=table&amp;placement=unplaced{% else %}/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ key }}#queue{% endif %}"><strong>{{ label }}</strong><span class="analytics-metric">{{ count }}</span><small>{{ 'заявок' if key == 'requests' else 'карт' if key == 'awaiting_co' else 'коробок' }}</small></a>{% endfor %}</section>
+<section class="analytics-tiles">{% for key,label,count in tiles %}<a class="workspace-tile{% if queue == key %} is-selected{% endif %}" href="{% if key == 'unplaced' and can_open_storage %}/analytics/storage?view=table&amp;placement=unplaced{% else %}/analytics?days={{ days }}&amp;route={{ route }}&amp;queue={{ key }}#queue{% endif %}"><strong>{{ label }}</strong><span class="analytics-metric">{{ count }}</span><small>{{ 'заявок' if key == 'requests' else 'карт' if key == 'awaiting_co' else 'коробок' }}</small></a>{% endfor %}</section>
 {% if queue %}
 <section class="card" id="queue">
 <div class="workspace-row"><h2>{{ queue_label }}</h2><a class="btn btn-secondary" href="/analytics?days={{ days }}&amp;route={{ route }}">Закрыть</a></div>
