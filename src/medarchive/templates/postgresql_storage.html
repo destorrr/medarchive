@@ -97,6 +97,7 @@ function archiveReportToggle(button,kind) {
 {% else %}
 <div class="archive-v14">
 {% if request.query_params.get("error") %}<div class="flash flash-error" role="alert">{{ request.query_params.get("error") }}</div>{% endif %}
+{% if request.query_params.get("message") %}<div class="flash flash-success" role="status">{{ request.query_params.get("message") }}</div>{% endif %}
 <div class="archive-v14-back"><a class="btn btn-secondary" href="/storage">← К хранению</a></div>
 <h1 style="margin-top:16px">Коробка {{ detail.box.box_number }}</h1>
 <p>Карт: {{ detail.cards|length }} · {% if detail.box.shelf_name %}Размещение: {{ detail.box.section_name }} / {{ detail.box.shelf_name }}{% else %}Без размещения{% endif %}</p>
@@ -106,6 +107,15 @@ function archiveReportToggle(button,kind) {
 <button type="button" class="btn btn-primary" onclick="document.getElementById('place-dialog').showModal()">{{ 'Переместить' if detail.box.shelf_name else 'Разместить' }}</button>
 {% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" data-v14-title="Снять с полки {{ detail.box.box_number }}" data-v14-confirm="Снять коробку с полки? История размещения сохраняется."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
 </div>
+{% if can_correct_placement and detail.box.shelf_name %}
+<button type="button" class="btn btn-secondary" onclick="document.getElementById('correct-placement-dialog').showModal()">Исправить фактическое размещение</button>
+<dialog id="correct-placement-dialog"><h2>Исправление фактического размещения</h2>
+<form method="post" action="/placement/correct-box">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
+<label>Фактическая полка <select name="shelf_id" required><option value="">Выберите полку</option>{% for shelf in shelves if shelf.section_name != detail.box.section_name or shelf.shelf_name != detail.box.shelf_name %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select></label>
+<label>Причина исправления <select name="reason_code" required><option value="">Выберите причину</option><option value="wrong_shelf">Ошибочно указана полка</option><option value="unrecorded_move">Фактическое перемещение не отражено</option></select></label>
+<div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Исправить</button></div></form></dialog>
+{% endif %}
 <dialog id="place-dialog"><h2>{{ 'Перемещение' if detail.box.shelf_name else 'Размещение' }} {{ detail.box.box_number }}</h2>
 <form method="post" action="{{ '/placement/move-box' if detail.box.shelf_name else '/placement/box' }}">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">

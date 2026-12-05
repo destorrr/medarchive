@@ -1184,7 +1184,12 @@ async def storage_page(
             report_sections.setdefault(active_shelf["section_name"], {})[active_shelf["shelf_name"]] = []
         for row in occupancy_rows:
             report_sections.setdefault(row["section_name"], {}).setdefault(row["shelf_name"], []).append(row)
-    ctx.update(archive_occupancy=archive_occupancy, report_sections=report_sections,
+    can_correct_placement = bool(detail and user.role == "archive" and await session.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM public.user_permissions
+            WHERE user_id=:actor AND permission_code='placement_correct')
+    """), {"actor": user.id}))
+    ctx.update(can_correct_placement=can_correct_placement,
+               archive_occupancy=archive_occupancy, report_sections=report_sections,
                occupancy_rows=occupancy_rows, occupancy_cards=sum(r["card_count"] for r in occupancy_rows),
                command_key=uuid.uuid4, repack_targets=await storage_rows(session) if detail and user.role == 'archive' else [], view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
                rows=rows[(page-1)*50:page*50], total=len(rows),

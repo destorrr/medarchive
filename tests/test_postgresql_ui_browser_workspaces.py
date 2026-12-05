@@ -972,6 +972,10 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 nav.get_by_role("link", name=label, exact=True).click()
                 assert page.locator("main h1").is_visible()
                 assert nav.get_by_role("link").all_inner_texts() == expected
+                if (role, label) in (("branch", "Коробки"), ("central", "Карты ЦО"), ("archive", "Хранение")):
+                    assert page.get_by_role("link", name="Поиск карт", exact=True).is_visible()
+                if (role, label) in (("central", "Карты ЦО"), ("archive", "Заявки ЦО")):
+                    assert page.get_by_role("link", name="Запросы на списание", exact=True).is_visible()
                 if role == "admin" and label == "Поиск объектов":
                     for registry in ("Коробки", "Отправления", "Заявки", "Карты"):
                         page.get_by_role("link", name=registry, exact=True).click()

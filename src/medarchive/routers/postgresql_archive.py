@@ -663,6 +663,7 @@ async def correct_box_placement(
     box_id: uuid.UUID = Form(...),
     shelf_id: uuid.UUID = Form(...),
     reason_code: str = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -677,8 +678,12 @@ async def correct_box_placement(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc) if isinstance(exc, ValueError) else "Исправление заблокировано.", safe=""), status_code=303)
         return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
                                     else "Исправление заблокировано.", user=user, session=session)
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={box_id}&message=" + quote("Размещение исправлено.", safe=""), status_code=303)
     return RedirectResponse("/placement?message=" + quote("Размещение исправлено.", safe=""), status_code=303)
 
 
