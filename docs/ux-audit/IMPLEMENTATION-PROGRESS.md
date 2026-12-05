@@ -910,3 +910,6 @@ Admin V6 acceptance pass 7: baseline f119ca0 Foundation #2151/#2152 and Dedicate
 
 
 Admin V6 acceptance pass 8: baseline 27d2669 Foundation #2153/#2154 and Dedicated #448 success. Reviewed 11 paired screenshots from artifact 15913385477 at 1440x900. Registry typography is smaller than reference; detail controls are heavier; employee capture accidentally selected an inactive historical fixture. Corrected scoped typography and responsive shell; select current active archive employee and check permission/reset controls; assert no horizontal document overflow at seven widths on seven navigation screens and four employee tabs. Reference employee is an active admin, application is active archive employee, so content remains role-dependent. Extra search navigation and visual/functional acceptance remain open. CI pending.
+
+
+Admin V6 acceptance pass 8 CI repair: cf2447c PR Foundation #2156 and Dedicated #449 passed; push Foundation #2155 failed in QR duplicate registration browser scenario. The scan helper waited for a load state that could already be satisfied by the previous document. Arm navigation expectation before Enter, including same-URL reloads. Preserve duplicate registration and packing assertions. New CI pending.

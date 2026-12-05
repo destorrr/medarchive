@@ -551,8 +551,9 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             field = page.locator("#qr_payload")
             assert field.evaluate("(el) => document.activeElement === el")
             page.keyboard.insert_text(value)
-            page.keyboard.press("Enter")
-            page.wait_for_load_state("domcontentloaded")
+            # Arm the navigation listener before submitting, including same-URL reloads.
+            with page.expect_navigation(wait_until="domcontentloaded"):
+                page.keyboard.press("Enter")
         scan(payload)
         page.locator(".flash-success").wait_for()
         assert "Карта зарегистрирована" in page.locator(".flash-success").inner_text()
