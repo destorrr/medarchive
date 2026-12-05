@@ -2,6 +2,7 @@
 {% block title %}Структура архива — Администрирование{% endblock %}
 {% block content %}
 {% if creating or selected_item %}
+{% if tab == "shelves" %}<div class="admin-v6-row admin-v6-tabs"><a class="btn btn-secondary {{ 'active' if tab == 'shelves' else '' }}" href="/admin/sections?tab=shelves">Полки</a>{% if section_schema %}<a class="btn btn-secondary {{ 'active' if tab == 'sections' else '' }}" href="/admin/sections?tab=sections">Секции</a>{% endif %}</div>{% endif %}
 <a class="btn btn-secondary" href="/admin/sections?tab={{ tab }}">← К списку</a>
 {% if tab == 'sections' %}
 <h1 class="admin-v6-detail-heading">{{ 'Карточка секции архива' if selected_item else 'Создание секции архива' }}</h1>
@@ -10,12 +11,11 @@
 {% if selected_item %}<input type="hidden" name="section_id" value="{{ selected_item.id }}">{% endif %}
 <div class="form-group"><label for="archive-section-name">Наименование секции</label><input id="archive-section-name" name="name" maxlength="120" required value="{{ selected_item.name if selected_item else '' }}"></div>
 {% if selected_item %}<p>Полок в секции: {{ section_counts[selected_item.name] }}</p>{% endif %}
-<button type="submit" class="btn btn-primary">Сохранить</button>
+<div class="admin-v6-profile-actions"><button type="submit" class="btn btn-primary">Сохранить</button>{% if selected_item %}<button type="submit" form="section-status" class="btn btn-secondary" onclick="return confirm('Изменить статус секции?')">{{ 'Деактивировать' if selected_item.is_active else 'Активировать' }}</button>{% endif %}</div>
 </form>
 {% if selected_item %}
-<form class="workspace-actions" method="post" action="/admin/archive-section">
+<form id="section-status" method="post" action="/admin/archive-section">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="action" value="active"><input type="hidden" name="section_id" value="{{ selected_item.id }}"><input type="hidden" name="is_active" value="{{ 'false' if selected_item.is_active else 'true' }}">
-<button type="submit" class="btn btn-secondary" onclick="return confirm('Изменить статус секции?')">{{ 'Деактивировать' if selected_item.is_active else 'Активировать' }}</button>
 </form>
 {% endif %}
 <p class="admin-v6-hint">Деактивация сохраняет запись и историю. Физическое удаление не предусмотрено.</p>
@@ -30,18 +30,18 @@
 {% else %}<input id="shelf-section-name" name="section_name" maxlength="120" required value="{{ selected_item.section_name if selected_item else '' }}">{% endif %}
 </div>
 <div class="form-group"><label for="shelf-name">Наименование полки</label><input id="shelf-name" name="shelf_name" maxlength="120" required value="{{ selected_item.shelf_name if selected_item else '' }}"></div>
-<button type="submit" class="btn btn-primary">Сохранить</button>
+<div class="admin-v6-profile-actions"><button type="submit" class="btn btn-primary">Сохранить</button>{% if selected_item %}<button type="submit" form="shelf-status" class="btn btn-secondary">{{ 'Деактивировать' if selected_item.is_active else 'Активировать' }}</button>{% endif %}</div>
 </form>
 {% if selected_item %}
-<form class="workspace-actions" method="post" action="/admin/sections/{{ selected_item.id }}/status">
+<form id="shelf-status" method="post" action="/admin/sections/{{ selected_item.id }}/status">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="is_active" value="{{ 'false' if selected_item.is_active else 'true' }}">
-<button type="submit" class="btn btn-secondary">{{ 'Деактивировать' if selected_item.is_active else 'Активировать' }}</button>
 </form>
 {% endif %}
 {% endif %}
 {% else %}
+{% if tab == 'sections' %}<h1>Структура архива</h1>{% endif %}
 <div class="admin-v6-row admin-v6-tabs"><a class="btn btn-secondary {{ 'active' if tab == 'shelves' else '' }}" href="/admin/sections?tab=shelves">Полки</a>{% if section_schema %}<a class="btn btn-secondary {{ 'active' if tab == 'sections' else '' }}" href="/admin/sections?tab=sections">Секции</a>{% endif %}</div>
-<h1>Структура архива</h1>
+{% if tab == 'shelves' %}<h1>Структура архива</h1>{% endif %}
 <div class="admin-v6-row"><input id="admin-storage-query" placeholder="Поиск" aria-label="Поиск" autocomplete="off"><select id="admin-storage-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></div>
 <a class="btn btn-primary" href="/admin/sections?tab={{ tab }}&amp;create=true">{{ 'Создать секцию' if tab == 'sections' else 'Создать полку' }}</a>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Структура архива">

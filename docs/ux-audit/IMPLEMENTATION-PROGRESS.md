@@ -940,3 +940,6 @@ Admin V6 acceptance pass 13: baseline 6ce3d0d Foundation #2171/#2172 and Dedicat
 
 
 Admin V6 acceptance pass 14: baseline 788b8be Foundation #2173/#2174 and Dedicated #458 success. Expanded visual evidence to reference archive-role employee (petrov), both populated storage registries and their details, and all four reference object detail screens matching existing application captures. Application storage screenshots use real synthetic records created in the authenticated browser. No prototype or production changes. CI pending; comparison of new pairs and disposition of remaining reference deviations still open.
+
+
+Admin V6 acceptance pass 15: e45e1e8 Foundation #2175/#2176 and Dedicated #459 success. Downloaded artifact 15916287262 and inspected 19 paired screenshots (38 images). Correct section registry heading/tab order, retain tabs on shelf detail, align save/status controls in one row using independent forms, translate observed raw object event codes in admin details. Remaining deviations: supplementary recovery disclosure, separate box cycle table, additional archive permissions and fixed singleton department display instead of a selector. No changes to approved prototype, permission rules or database. No final acceptance yet; CI pending. Actual synthetic data and reference demo data differ.

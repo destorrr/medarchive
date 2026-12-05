@@ -630,7 +630,18 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
         events = (await session.execute(select(DomainEvent.occurred_at, DomainEvent.event_type)
             .where(DomainEvent.aggregate_type == kind, DomainEvent.aggregate_id == selected)
             .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc()))).all()
-        ctx["events"] = [(stamp, EVENT_LABELS.get(event, event)) for stamp,event in events]
+        admin_event_labels = {
+            "card.registered_from_medical_system_qr": "Карта зарегистрирована по QR-коду МИС",
+            "shipment.box_received": "Коробка принята",
+            "shipment.discrepancy_resolved": "Расхождение устранено",
+            "archive_request.completed": "Заявка исполнена",
+            "archive_request.item_received": "Карта получена ЦО",
+            "archive_request.processing_started": "Начата обработка заявки",
+            "archive_request.item_extracted": "Карта извлечена по заявке",
+            "archive_request.submitted": "Заявка отправлена в архив",
+            "archive_request.item_added": "Карта добавлена в заявку",
+        }
+        ctx["events"] = [(stamp, admin_event_labels.get(event, EVENT_LABELS.get(event, event))) for stamp,event in events]
     return ctx
 
 
