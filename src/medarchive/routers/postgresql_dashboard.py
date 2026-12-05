@@ -627,10 +627,14 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
                 ORDER BY cy.started_at DESC, cy.id
             """), params)).all()
         kind = {"cards":"card","boxes":"box","shipments":"shipment","requests":"archive_request"}[registry]
-        events = (await session.execute(select(DomainEvent.occurred_at, DomainEvent.event_type)
+        events = (await session.execute(select(DomainEvent.occurred_at, DomainEvent.event_type, DomainEvent.payload, User.full_name)
+            .outerjoin(User, User.id == DomainEvent.actor_user_id)
             .where(DomainEvent.aggregate_type == kind, DomainEvent.aggregate_id == selected)
             .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc()))).all()
         admin_event_labels = {
+            "archive_request.cancelled": "Заявка отменена",
+            "shipment.cancelled": "Отправление отменено",
+            "card.registered_manually": "Карта зарегистрирована вручную",
             "card.registered_from_medical_system_qr": "Карта зарегистрирована по QR-коду МИС",
             "shipment.box_received": "Коробка принята",
             "shipment.discrepancy_resolved": "Расхождение устранено",
@@ -641,7 +645,9 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             "archive_request.submitted": "Заявка отправлена в архив",
             "archive_request.item_added": "Карта добавлена в заявку",
         }
-        ctx["events"] = [(stamp, admin_event_labels.get(event, EVENT_LABELS.get(event, event))) for stamp,event in events]
+        ctx["events"] = [(stamp, admin_event_labels.get(event, EVENT_LABELS.get(event, event)),
+                          (payload or {}).get("actor_name") or actor or "Не указан")
+                         for stamp,event,payload,actor in events]
     return ctx
 
 

@@ -22,8 +22,8 @@ role.addEventListener('change',update);update();})();
 </script>
 {% else %}
 <h1>Пользователи</h1>
-<div class="admin-v6-row"><input id="admin-user-query" placeholder="Поиск" aria-label="Поиск по ФИО или логину" autocomplete="off"><select id="admin-user-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></div>
-<a class="btn btn-primary" href="/admin/users?create=true">Добавить сотрудника</a>
+<div class="admin-v6-row"><input id="admin-user-query" placeholder="Поиск" aria-label="Поиск по ФИО или логину" autocomplete="off"><select id="admin-user-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select>
+<a class="btn btn-primary" href="/admin/users?create=true">Добавить сотрудника</a></div>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Список пользователей">
 <table class="data admin-v6-table"><thead><tr><th>ФИО</th><th>Логин</th><th>Роль</th><th>Подразделение</th><th>Статус</th><th>Действие</th></tr></thead><tbody>
 {% for u in users %}

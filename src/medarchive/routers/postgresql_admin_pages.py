@@ -98,7 +98,7 @@ async def branches_page(
     return request.app.state.templates.TemplateResponse(
         request=request,
         name="admin/postgresql_branches.html",
-        context=_context(request, user, branches=branches, selected_item=selected_item, creating=create, fixed_units=fixed_units, fixed_item=fixed_item),
+        context=_context(request, user, branches=branches, selected_item=selected_item, creating=create, fixed_units=fixed_units, fixed_item=fixed_item, error=request.query_params.get("error")),
     )
 
 
@@ -173,7 +173,7 @@ async def branches_status(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         await session.rollback()
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return _redirect("/admin/branches?" + urlencode({"selected": str(branch_id), "error": str(exc)}))
     except Exception:
         await session.rollback()
         raise

@@ -7,19 +7,18 @@
 <form class="admin-v6-form" method="post" action="{{ '/admin/couriers/' ~ selected_item.id ~ '/edit' if selected_item else '/admin/couriers' }}">
     <input type="hidden" name="command_id" value="{{ command_key() }}">
     <div class="form-group"><label for="courier-full-name">ФИО</label><input id="courier-full-name" name="full_name" maxlength="255" autocomplete="name" required value="{{ selected_item.full_name if selected_item else '' }}"></div>
-    <button type="submit" class="btn btn-primary">Сохранить</button>
+    <div class="admin-v6-profile-actions"><button type="submit" class="btn btn-primary">Сохранить</button>{% if selected_item %}<button type="submit" form="courier-status" class="btn btn-secondary">{{ 'Деактивировать' if selected_item.is_active else 'Активировать' }}</button>{% endif %}</div>
 </form>
 {% if selected_item %}
-<form class="workspace-actions" method="post" action="/admin/couriers/{{ selected_item.id }}/status">
+<form id="courier-status" method="post" action="/admin/couriers/{{ selected_item.id }}/status">
     <input type="hidden" name="command_id" value="{{ command_key() }}">
     <input type="hidden" name="is_active" value="{{ 'false' if selected_item.is_active else 'true' }}">
-    <button type="submit" class="btn btn-secondary">{{ 'Деактивировать' if selected_item.is_active else 'Активировать' }}</button>
 </form>
 {% endif %}
 {% else %}
 <h1>Курьеры</h1>
-<div class="admin-v6-row"><input id="admin-courier-query" placeholder="Поиск" aria-label="Поиск курьеров" autocomplete="off"><select id="admin-courier-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></div>
-<a class="btn btn-primary" href="/admin/couriers?create=true">Добавить</a>
+<div class="admin-v6-row"><input id="admin-courier-query" placeholder="Поиск" aria-label="Поиск курьеров" autocomplete="off"><select id="admin-courier-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select>
+<a class="btn btn-primary" href="/admin/couriers?create=true">Добавить курьера</a></div>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Список курьеров">
 <table class="data admin-v6-table"><thead><tr><th>ФИО</th><th>Статус</th><th>Действие</th></tr></thead><tbody>
 {% for courier in couriers %}

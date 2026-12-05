@@ -409,7 +409,7 @@ def _assert_admin_filters_and_forms(page, path):
         assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
         page.locator("#admin-courier-query").fill("")
         assert page.locator("#courier-full-name").count() == 0
-        page.get_by_role("link", name="Добавить", exact=True).click()
+        page.get_by_role("link", name="Добавить курьера", exact=True).click()
     if path == "/admin/sections":
         page.locator("#admin-storage-query").fill("no-match-storage-xyz")
         assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
@@ -632,7 +632,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             courier_name = f"Синтетический курьер {suffix}"
             second_courier = f"Второй курьер {suffix}"
             for name in (courier_name, second_courier):
-                admin_page.get_by_role("link", name="Добавить", exact=True).click()
+                admin_page.get_by_role("link", name="Добавить курьера", exact=True).click()
                 admin_page.locator("#courier-full-name").fill(name)
                 admin_page.locator('form[action="/admin/couriers"] button[type=submit]').click()
                 admin_page.wait_for_url("**/admin/couriers?selected=*")
@@ -1169,7 +1169,7 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 assert page.get_by_role("cell", name=branch_name + " renamed", exact=True).is_visible()
 
                 page.goto(base_url + "/admin/couriers")
-                page.get_by_role("link", name="Добавить", exact=True).click()
+                page.get_by_role("link", name="Добавить курьера", exact=True).click()
                 courier_name = f"V6 courier {suffix}"
                 page.locator("#courier-full-name").fill(courier_name)
                 submit_directory()

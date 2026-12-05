@@ -973,3 +973,8 @@ Analytics V5 CI repair: de095cd Dedicated #466 success; Foundation #2189/#2190 b
 
 
 Analytics V5 storage: e2bbfa3 Foundation #2191/#2192 and Dedicated #467 success. Dedicated read-only analytics storage route/template, V5 section/shelf/box tiles, table, filters, reset, metrics and inline card number/name detail. Authorized CO now uses the analytics-only route according to approved V5; ordinary archive storage unchanged. HTTP regression covers authorized CO and separation from operational storage. CI pending. No schema/prototype changes. Pagination retained for real inventory.
+
+
+## Local owner acceptance — targeted UI corrections
+
+Owner reported registry action spacing, overlapping back/title controls, branch deactivation JSON error, courier button wording and action alignment, missing actor and three untranslated object events, analytics sorting spacing. Fixed these only: shared admin spacing, inline branch refusal on same card (transaction rollback preserved), courier actions, actor snapshot/current-name fallback and three event labels, analytics sorting gap. Adjusted existing tests. No prototype, schema or business-rule changes. Analytics development remains paused pending owner admin acceptance. CI pending.

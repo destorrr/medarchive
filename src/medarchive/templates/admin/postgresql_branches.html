@@ -34,8 +34,8 @@
 {% endif %}
 {% else %}
 <h1>Подотчётные подразделения</h1>
-<div class="admin-v6-row"><input id="admin-unit-query" placeholder="Поиск" aria-label="Поиск подразделений" autocomplete="off"><select id="admin-unit-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></div>
-<a class="btn btn-primary" href="/admin/branches?create=true">Добавить подразделение</a>
+<div class="admin-v6-row"><input id="admin-unit-query" placeholder="Поиск" aria-label="Поиск подразделений" autocomplete="off"><select id="admin-unit-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select>
+<a class="btn btn-primary" href="/admin/branches?create=true">Добавить подразделение</a></div>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Список подразделений">
 <table class="data admin-v6-table"><thead><tr><th>Наименование</th><th>Тип</th><th>Статус</th><th>Действие</th></tr></thead><tbody>
 {% for b in branches %}

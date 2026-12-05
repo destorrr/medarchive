@@ -278,7 +278,11 @@ async def test_admin_ui_branch_employee_block_and_restore_on_postgresql():
                 f"/admin/branches/{branch_id}/status",
                 data={"is_active": "false"},
             )
-            assert response.status_code == 409
+            assert response.status_code == 303
+            rejected_page = await client.get(response.headers["location"])
+            assert rejected_page.status_code == 200
+            assert "Сначала отключите пользователей" in rejected_page.text
+            assert 'role="alert"' in rejected_page.text
 
             # Once the employee is blocked, the branch can be deactivated.
             response = await client.post(

@@ -59,3 +59,9 @@
 /* Keep profile actions together as in V6; the confirmation form remains separate. */
 [data-workspace="admin"] .admin-v6-profile-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 [data-workspace="admin"] .admin-v6-user-detail .admin-v6-status-form {margin:0}
+
+/* Local V6 acceptance: reliable spacing for wrapped controls and back links. */
+[data-workspace="admin"] .main .admin-v6-row {row-gap:12px;column-gap:10px;margin:12px 0 16px}
+[data-workspace="admin"] .main .admin-v6-row > .btn {flex-shrink:0}
+[data-workspace="admin"] .main .admin-v6-detail-heading {margin-top:16px}
+[data-workspace="admin"] .main .admin-v6-row + .btn {margin-top:4px}

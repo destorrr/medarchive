@@ -42,8 +42,8 @@
 {% if tab == 'sections' %}<h1>Структура архива</h1>{% endif %}
 <div class="admin-v6-row admin-v6-tabs"><a class="btn btn-secondary {{ 'active' if tab == 'shelves' else '' }}" href="/admin/sections?tab=shelves">Полки</a>{% if section_schema %}<a class="btn btn-secondary {{ 'active' if tab == 'sections' else '' }}" href="/admin/sections?tab=sections">Секции</a>{% endif %}</div>
 {% if tab == 'shelves' %}<h1>Структура архива</h1>{% endif %}
-<div class="admin-v6-row"><input id="admin-storage-query" placeholder="Поиск" aria-label="Поиск" autocomplete="off"><select id="admin-storage-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></div>
-<a class="btn btn-primary" href="/admin/sections?tab={{ tab }}&amp;create=true">{{ 'Создать секцию' if tab == 'sections' else 'Создать полку' }}</a>
+<div class="admin-v6-row"><input id="admin-storage-query" placeholder="Поиск" aria-label="Поиск" autocomplete="off"><select id="admin-storage-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select>
+<a class="btn btn-primary" href="/admin/sections?tab={{ tab }}&amp;create=true">{{ 'Создать секцию' if tab == 'sections' else 'Создать полку' }}</a></div>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Структура архива">
 <table class="data admin-v6-table"><thead>{% if tab == 'sections' %}<tr><th>Наименование секции</th><th>Полок</th><th>Статус</th><th>Действие</th></tr>{% else %}<tr><th>Секция</th><th>Полка</th><th>Коробок</th><th>Статус</th><th>Действие</th></tr>{% endif %}</thead><tbody>
 {% for item in (sections if tab == 'sections' else shelves) %}

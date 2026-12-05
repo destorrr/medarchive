@@ -8,7 +8,7 @@
 {% if registry != 'cards' %}
 <h2>Состав</h2><div class="table-wrap" role="region" tabindex="0" aria-label="Состав"><table class="data admin-v6-table"><thead><tr><th>Объект</th><th>Номер</th></tr></thead><tbody>{% for kind,number in composition %}<tr><td>{{ kind }}</td><td>{{ number }}</td></tr>{% else %}<tr><td colspan="2">Нет записей</td></tr>{% endfor %}</tbody></table></div>
 {% endif %}
-<h2>История объекта</h2><div class="table-wrap" role="region" tabindex="0" aria-label="История объекта"><table class="data admin-v6-table"><thead><tr><th>Дата</th><th>Событие</th></tr></thead><tbody>{% for stamp,event in events %}<tr><td>{{ stamp.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ event }}</td></tr>{% else %}<tr><td colspan="2">Нет событий</td></tr>{% endfor %}</tbody></table></div>{% if registry == 'boxes' %}
+<h2>История объекта</h2><div class="table-wrap" role="region" tabindex="0" aria-label="История объекта"><table class="data admin-v6-table"><thead><tr><th>Дата</th><th>Событие</th><th>Исполнитель</th></tr></thead><tbody>{% for stamp,event,actor in events %}<tr><td>{{ stamp.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ event }}</td><td>{{ actor }}</td></tr>{% else %}<tr><td colspan="3">Нет событий</td></tr>{% endfor %}</tbody></table></div>{% if registry == 'boxes' %}
 <details><summary>История циклов хранения</summary>
 {% if cycles %}
 <div class="table-wrap" role="region" tabindex="0" aria-label="История циклов хранения"><table class="data admin-v6-table"><thead><tr><th>Начало</th><th>Завершение</th><th>Карт</th><th>Состояние</th><th>Действие</th></tr></thead><tbody>
