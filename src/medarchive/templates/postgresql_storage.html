@@ -106,16 +106,22 @@ function archiveReportToggle(button,kind) {
 {% if detail.box.can_write_off %}<form method="post" action="/placement/write-off-box" data-v14-title="Списание коробки {{ detail.box.box_number }}" data-v14-confirm="Списать пустую коробку? История хранения сохранится."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Списать коробку</button></form>{% endif %}
 <button type="button" class="btn btn-primary" onclick="document.getElementById('place-dialog').showModal()">{{ 'Переместить' if detail.box.shelf_name else 'Разместить' }}</button>
 {% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" data-v14-title="Снять с полки {{ detail.box.box_number }}" data-v14-confirm="Снять коробку с полки? История размещения сохраняется."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
-</div>
 {% if can_correct_placement and detail.box.shelf_name %}
-<button type="button" class="btn btn-secondary" onclick="document.getElementById('correct-placement-dialog').showModal()">Исправить фактическое размещение</button>
-<dialog id="correct-placement-dialog"><h2>Исправление фактического размещения</h2>
+<details class="archive-placement-actions" style="position:relative;display:inline-block">
+<summary class="btn btn-secondary" aria-label="Дополнительные действия" title="Дополнительные действия" style="list-style:none">⋯</summary>
+<div style="position:absolute;right:0;top:100%;z-index:5;min-width:220px;padding:8px;background:var(--surface, #fff);border:1px solid var(--border, #d1d5db);border-radius:8px;box-shadow:0 4px 12px #0002">
+<button type="button" class="btn btn-secondary" onclick="this.closest('details').open=false;document.getElementById('correct-placement-dialog').showModal()">Исправить размещение</button>
+<p class="muted" style="margin:6px 0 0">Корректировка ошибочных данных о полке</p>
+</div></details>
+<dialog id="correct-placement-dialog"><h2>Исправление размещения</h2>
+<p class="muted">Укажите полку, на которой коробка уже находится. Физически перемещать коробку не требуется.</p>
 <form method="post" action="/placement/correct-box">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
 <label>Фактическая полка <select name="shelf_id" required><option value="">Выберите полку</option>{% for shelf in shelves if shelf.section_name != detail.box.section_name or shelf.shelf_name != detail.box.shelf_name %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select></label>
 <label>Причина исправления <select name="reason_code" required><option value="">Выберите причину</option><option value="wrong_shelf">Ошибочно указана полка</option><option value="unrecorded_move">Фактическое перемещение не отражено</option></select></label>
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Исправить</button></div></form></dialog>
 {% endif %}
+</div>
 <dialog id="place-dialog"><h2>{{ 'Перемещение' if detail.box.shelf_name else 'Размещение' }} {{ detail.box.box_number }}</h2>
 <form method="post" action="{{ '/placement/move-box' if detail.box.shelf_name else '/placement/box' }}">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
