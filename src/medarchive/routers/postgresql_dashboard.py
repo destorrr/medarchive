@@ -542,6 +542,8 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
     if registry not in ADMIN_OBJECT_HEADS:
         raise HTTPException(404)
     query = " ".join((query or "").split())
+    if registry == "shipments":
+        query = query.removeprefix("№").strip()
     page = 1 if selected else max(1, page)
     # All SQL fragments below are fixed by the registry, never supplied by the caller.
     grouped = bool(await session.scalar(text("SELECT to_regclass('public.archive_request_items') IS NOT NULL")))
@@ -567,7 +569,7 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             FROM public.boxes b LEFT JOIN public.locations l ON l.id=b.current_location_id
             LEFT JOIN public.box_placements bp ON bp.box_id=b.id AND bp.removed_at IS NULL
             LEFT JOIN public.archive_shelves s ON s.id=bp.shelf_id""",
-        "shipments": """SELECT sh.id,sh.shipment_number::text,src.name || ' → ' || dst.name,sh.status,
+        "shipments": """SELECT sh.id,'№ ' || sh.shipment_number::text,src.name || ' → ' || dst.name,sh.status,
             to_char(sh.created_at,'DD.MM.YYYY HH24:MI') FROM public.shipments sh
             JOIN public.locations src ON src.id=sh.from_location_id JOIN public.locations dst ON dst.id=sh.to_location_id""",
         "requests": f"""SELECT r.id,{request_number},'Центральный офис',r.status,to_char(r.created_at,'DD.MM.YYYY HH24:MI')

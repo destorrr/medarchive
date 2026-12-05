@@ -1048,8 +1048,10 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     assert page.get_by_role("heading", name="Временный пароль").is_visible()
                     temporary = page.locator("main code").inner_text()
                     assert len(temporary) >= 16
-                    employee_page.goto(base_url + "/dashboard")
-                    employee_page.wait_for_url("**/login*")
+                    revoked = employee_page.goto(base_url + "/dashboard")
+                    assert revoked is not None and revoked.status == 401
+                    assert "Session revoked" in employee_page.locator("body").inner_text()
+                    employee_page.goto(base_url + "/login")
                     employee_page.locator("#username").fill(login)
                     employee_page.locator("#password").fill(temporary)
                     employee_page.get_by_role("button", name="Войти").click()
@@ -1059,6 +1061,7 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     with employee_page.expect_navigation(wait_until="domcontentloaded"):
                         employee_page.get_by_role("button", name="Сохранить пароль").click()
                     assert "/password/change" not in employee_page.url
+                    assert employee_page.goto(base_url + "/dashboard").status == 200
                 page.goto(employee_url)
                 page.get_by_role("link", name="Профиль", exact=True).click()
                 page.get_by_role("button", name="Деактивировать", exact=True).click()
