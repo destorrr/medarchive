@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request, HTTPException
@@ -23,7 +24,9 @@ from medarchive.adapters.postgresql.models import (
     ShipmentCard,
     User,
 )
+from medarchive.routers.date_filters import OptionalFilterDate
 from medarchive.dependencies import get_pg_session, require_pg_role
+from medarchive.services.postgresql_responsibility import current_responsibilities
 from medarchive.services.postgresql_card_custody import PostgreSQLCardCustodyWorkflow
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 from medarchive.services.postgresql_receive_queries import exception_shipments
@@ -177,6 +180,7 @@ async def central_receive_confirm(
             shipment_id=shipment_id, actor_id=user.id
         )
         number = shipment.shipment_number
+        shipment_id = shipment.id
         await session.commit()
     except ValueError as exc:
         user_id = user.id
@@ -203,14 +207,19 @@ async def central_receive_confirm(
 @router.get("/central/packing")
 async def central_packing_page(
     request: Request,
+    box_id: uuid.UUID | None = None,
     message: str | None = None,
     error: str | None = None,
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     location = await _central_location(session)
-    boxes, cards, box_items = [], [], []
+    boxes, cards, box_items, couriers = [], [], [], []
+    destination = None
     if location is not None:
+        outgoing = select(Shipment.id).where(Shipment.from_location_id == location.id)
+        destination = await session.scalar(select(Location).where(Location.kind == "archive", Location.is_active.is_(True)))
+        couriers = list((await session.scalars(select(Courier).where(Courier.is_active.is_(True)).order_by(Courier.full_name))).all())
         active_manifest_box = (
             select(ShipmentBox.box_id)
             .join(Shipment, Shipment.id == ShipmentBox.shipment_id)
@@ -223,10 +232,9 @@ async def central_packing_page(
         boxes = list((
             await session.scalars(
                 select(Box).where(
-                    Box.current_location_id == location.id,
+                    or_(Box.current_location_id == location.id, Box.current_shipment_id.in_(outgoing)),
                     Box.status == "active",
-                    Box.current_shipment_id.is_(None),
-                    ~active_manifest_box,
+                    *([Box.id == box_id] if box_id else []),
                 ).order_by(Box.created_at.desc())
             )
         ).all())
@@ -264,10 +272,14 @@ async def central_packing_page(
                     ).order_by(Card.card_number)
                 )
             ).all())
-            box_items.append({"box": box, "cards": box_cards})
+            locked = await session.scalar(select(active_manifest_box).select_from(Box).where(Box.id == box.id))
+            state = "transit" if box.current_shipment_id else "draft" if locked else "free"
+            box_items.append({"box": box, "cards": box_cards, "state": state})
+    if box_id and not box_items:
+        raise HTTPException(404)
     return await _render(
         request, user, session, "postgresql_central_packing.html",
-        boxes=boxes, cards=cards, box_items=box_items, error=error, success=message, command_key=uuid.uuid4,
+        boxes=boxes, cards=cards, box_items=box_items, selected_box=box_id, couriers=couriers, destination=destination, error=error, success=message, command_key=uuid.uuid4,
     )
 
 
@@ -287,6 +299,7 @@ async def central_create_box(
             location_id=location.id, actor_id=user.id, card_ids=card_ids, command_id=command_id
         )
         number = box.box_number
+        new_box_id = box.id
         await session.commit()
     except ValueError as exc:
         await session.rollback()
@@ -301,7 +314,7 @@ async def central_create_box(
         )
     message = f"Коробка {number} создана."
     return RedirectResponse(
-        url=f"/central/packing?message={quote(message, safe='')}", status_code=303
+        url=f"/central/packing?box_id={new_box_id}&message={quote(message, safe='')}", status_code=303
     )
 
 
@@ -322,8 +335,8 @@ async def central_add_card(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_packing_page(request, error=str(exc), user=user, session=session)
-    return RedirectResponse("/central/packing?message=Карта+добавлена+в+коробку", status_code=303)
+        return await central_packing_page(request, box_id=box_id, error=str(exc), user=user, session=session)
+    return RedirectResponse(f"/central/packing?box_id={box_id}&message=Карта+добавлена+в+коробку", status_code=303)
 
 
 @router.post("/central/packing/remove-card")
@@ -343,8 +356,8 @@ async def central_remove_card(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_packing_page(request, error=str(exc), user=user, session=session)
-    return RedirectResponse("/central/packing?message=Карта+извлечена+из+коробки", status_code=303)
+        return await central_packing_page(request, box_id=box_id, error=str(exc), user=user, session=session)
+    return RedirectResponse(f"/central/packing?box_id={box_id}&message=Карта+извлечена+из+коробки", status_code=303)
 
 
 @router.post("/central/packing/write-off-box")
@@ -486,21 +499,22 @@ async def central_transfer_confirm(
             await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id,
                                      command_id=uuid.uuid5(root_key, 'handover'))
         number = shipment.shipment_number
+        shipment_id = shipment.id
         await session.commit()
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_transfer_page(request, error=str(exc), user=user, session=session)
+        return await central_packing_page(request, error=str(exc), user=user, session=session)
     except IntegrityError:
         await session.rollback()
         await session.refresh(user)
-        return await central_transfer_page(
+        return await central_packing_page(
             request, error="Отправка заблокирована ограничениями целостности.",
             user=user, session=session,
         )
     message = f"Черновик № {number} сохранён." if is_draft else f"Отправление № {number} передано курьеру."
     return RedirectResponse(
-        url=f"/central/transfer?message={quote(message, safe='')}", status_code=303
+        url=f"/shipments/{shipment_id}?message={quote(message, safe='')}" if is_draft else f"/central/transfer?message={quote(message, safe='')}", status_code=303
     )
 
 
@@ -513,6 +527,7 @@ async def central_draft_action(
     box_id: list[uuid.UUID] = Form(default=[]),
     courier_id: uuid.UUID | None = Form(None),
     command_id: uuid.UUID | None = Form(None),
+    return_to_detail: bool = Form(False),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -535,9 +550,12 @@ async def central_draft_action(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_to_detail:
+            return RedirectResponse(f"/shipments/{shipment_id}?error=" + quote(str(exc) if isinstance(exc, ValueError) else "Конфликт данных.", safe=""), status_code=303)
         return await central_transfer_page(request, error=str(exc) if isinstance(exc, ValueError)
                                            else "Конфликт данных.", user=user, session=session)
-    return RedirectResponse(url=f"/central/transfer?message={quote(message, safe='')}", status_code=303)
+    target = ("/shipments" if action == "cancel" else f"/shipments/{shipment_id}") if return_to_detail else "/central/transfer"
+    return RedirectResponse(url=f"{target}?message={quote(message, safe='')}", status_code=303)
 
 
 @router.get("/central/custody")
@@ -545,61 +563,101 @@ async def central_custody_page(
     request: Request,
     error: str | None = None,
     message: str | None = None,
+    mode: str = "all",
+    selected_card: uuid.UUID | None = None,
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if mode not in ("all", "local", "external", "transit"):
+        raise HTTPException(422)
     location = await _central_location(session)
     cards = []
+    history = []
     if location is not None:
-        active_membership = (
-            select(BoxCardMembership.id)
-            .where(
-                BoxCardMembership.card_id == Card.id,
-                BoxCardMembership.removed_at.is_(None),
-            )
-            .exists()
-        )
-        cards = list((
-            await session.scalars(
-                select(Card).where(
-                    Card.current_location_id == location.id,
-                    Card.current_shipment_id.is_(None),
-                    Card.status == "active",
-                    ~active_membership,
-                ).order_by(Card.card_number)
-            )
-        ).all())
+        rows = (await session.execute(text("""
+            SELECT c.*, b.box_number, b.in_draft,
+                   (c.current_shipment_id IS NOT NULL) AS in_transit,
+                   (SELECT max(coalesce(sc.received_at,s.received_at))
+                    FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
+                    WHERE sc.card_id=c.id AND s.to_location_id=:loc) AS accepted_at
+            FROM cards c
+            LEFT JOIN shipments outgoing ON outgoing.id=c.current_shipment_id
+            LEFT JOIN LATERAL (
+                SELECT b.box_number, EXISTS (SELECT 1 FROM shipment_boxes sb JOIN shipments sh ON sh.id=sb.shipment_id WHERE sb.box_id=b.id AND sh.status='draft') AS in_draft FROM box_card_memberships m
+                JOIN box_cycles bc ON bc.id=m.box_cycle_id
+                JOIN boxes b ON b.id=bc.box_id
+                WHERE m.card_id=c.id AND m.removed_at IS NULL AND bc.ended_at IS NULL
+                LIMIT 1
+            ) b ON true
+            WHERE c.status='active' AND
+                (c.current_location_id=:loc OR outgoing.from_location_id=:loc)
+            ORDER BY c.card_number
+        """), {"loc": location.id})).mappings().all() if await _grouped_enabled(session) else []
+        if not await _grouped_enabled(session):
+            rows = (await session.execute(text("""
+                SELECT c.*, NULL AS box_number, false AS in_draft, false AS in_transit,
+                       NULL AS accepted_at FROM cards c
+                WHERE c.current_location_id=:loc AND c.status='active'
+                ORDER BY c.card_number
+            """), {"loc": location.id})).mappings().all()
+        cards = [c for c in rows if
+                 (selected_card is None or c["id"] == selected_card)
+                 and (selected_card or mode == "all"
+                      or (mode == "transit" and c["in_transit"])
+                      or (mode == "external" and c["custody_status"] != "available")
+                      or (mode == "local" and not c["in_transit"] and c["custody_status"] == "available"))]
+        if selected_card and cards:
+            history = (await session.execute(text("""
+                SELECT occurred_at,event_type,payload,
+                       to_char(NULLIF(payload->'previous_external_custody'->>'external_since','')::timestamptz AT TIME ZONE 'UTC','DD.MM.YYYY HH24:MI') AS external_since_display
+                FROM domain_events
+                WHERE aggregate_type='card' AND aggregate_id=:id
+                  AND event_type='card.external_custody_returned'
+                ORDER BY occurred_at DESC,id DESC
+            """), {"id": selected_card})).mappings().all()
+    if selected_card and not cards:
+        raise HTTPException(404)
+    responsibility = None
+    if selected_card:
+        responsibility = (await current_responsibilities(session, Card, [selected_card])).get(selected_card)
     return await _render(
         request, user, session, "postgresql_central_custody.html",
-        cards=cards, error=error, success=message,
+        cards=cards, error=error, success=message, mode=mode,
+        selected_card=selected_card, history=history, responsibility=responsibility,
     )
 
 
 @router.post("/central/custody/mark")
 async def central_mark_external(
     request: Request,
-    card_id: uuid.UUID = Form(...),
+    card_id: uuid.UUID | None = Form(None),
+    card_ids: list[uuid.UUID] = Form(default=[]),
     custody_status: str = Form(...),
     organization: str = Form(...),
     comment: str = Form(""),
     command_id: uuid.UUID | None = Form(None),
+    selected_card: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
-        await PostgreSQLCardCustodyWorkflow(session).mark_external(
-            card_id=card_id,
-            actor_id=user.id,
-            custody_status=custody_status,
-            organization=organization,
-            comment=comment, command_id=command_id,
-        )
+        ids = sorted(set(card_ids or ([card_id] if card_id else [])), key=str)
+        if not ids:
+            raise ValueError("Выберите карты")
+        if card_ids and not comment.strip():
+            raise ValueError("Укажите подробности передачи")
+        for ident in ids:
+            key = uuid.uuid5(command_id, str(ident)) if command_id and card_ids else command_id
+            await PostgreSQLCardCustodyWorkflow(session).mark_external(
+                card_id=ident, actor_id=user.id, custody_status=custody_status,
+                organization=organization, comment=comment, command_id=key,
+            )
         await session.commit()
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_custody_page(request, error=str(exc), user=user, session=session)
-    return RedirectResponse("/central/custody?message=Внешнее+хранение+отмечено", status_code=303)
+        return await central_custody_page(request, selected_card=selected_card, error=str(exc), user=user, session=session)
+    return RedirectResponse("/central/custody?" + (f"selected_card={selected_card}&" if selected_card else "") + "message=Внешнее+хранение+отмечено", status_code=303)
 
 
 @router.post("/central/custody/return")
@@ -608,10 +666,13 @@ async def central_return_external(
     card_id: uuid.UUID = Form(...),
     comment: str = Form(""),
     command_id: uuid.UUID | None = Form(None),
+    selected_card: uuid.UUID | None = Form(None),
     user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
+        if not comment.strip():
+            raise ValueError("Комментарий о возврате обязателен.")
         await PostgreSQLCardCustodyWorkflow(session).return_to_central_office(
             card_id=card_id, actor_id=user.id, comment=comment, command_id=command_id
         )
@@ -619,8 +680,8 @@ async def central_return_external(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_custody_page(request, error=str(exc), user=user, session=session)
-    return RedirectResponse("/central/custody?message=Карта+возвращена+из+внешнего+хранения", status_code=303)
+        return await central_custody_page(request, selected_card=selected_card, error=str(exc), user=user, session=session)
+    return RedirectResponse("/central/custody?" + (f"selected_card={selected_card}&" if selected_card else "") + "message=Карта+возвращена+из+внешнего+хранения", status_code=303)
 
 @router.post("/central/receive/resolve")
 async def central_receive_resolve(
@@ -658,35 +719,61 @@ async def central_receive_resolve(
 
 @router.get("/central/receive/grouped")
 async def grouped_receive_page(
-    request: Request, message: str | None = None, error: str | None = None,
+    request: Request, selected_shipment: uuid.UUID | None = None, message: str | None = None, error: str | None = None,
+    period_from: OptionalFilterDate = None, period_to: OptionalFilterDate = None, mode: str = "active",
     user: User = Depends(central_only), session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
         raise HTTPException(404)
+    if mode not in ("active", "all", "completed"):
+        raise HTTPException(422)
     shipments = (await session.execute(text("""
-        SELECT s.id,s.shipment_number,s.status,s.handed_over_at,
-               cs.courier_name,s.request_id
+        SELECT s.id,s.shipment_number,s.status,s.handed_over_at,s.created_at,
+               coalesce(cs.courier_name, courier.full_name) AS courier_name,s.request_id,r.request_number
         FROM shipments s JOIN locations l ON l.id=s.to_location_id
         JOIN archive_requests r ON r.id=s.request_id
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
+        LEFT JOIN couriers courier ON courier.id=s.courier_id
         WHERE l.kind='central_office' AND l.is_active
-        AND s.status IN ('in_transit','partially_received') AND r.status='processing'
-        ORDER BY s.handed_over_at,s.shipment_number
-    """))).mappings().all()
+        AND (
+          (CAST(:selected_id AS uuid) IS NULL AND s.status IN ('in_transit','partially_received','received'))
+          OR (s.id=:selected_id AND s.status IN ('in_transit','partially_received','received'))
+        )
+        ORDER BY s.created_at DESC,s.shipment_number
+    """), {"selected_id": selected_shipment})).mappings().all()
+    if selected_shipment and not shipments:
+        raise HTTPException(404)
+    if not selected_shipment:
+        shipments = [s for s in shipments if
+                     (not period_from or s["created_at"].date() >= period_from)
+                     and (not period_to or s["created_at"].date() <= period_to)
+                     and (mode == "all" or (s["status"] == "received") == (mode == "completed"))]
     incoming = []
     for shipment in shipments:
         cards = (await session.execute(text("""
-            SELECT i.id,c.card_number,c.full_name,sc.received_at
+            SELECT i.id,c.card_number,c.full_name,c.date_of_birth,sc.received_at
             FROM shipment_cards sc JOIN archive_request_items i
                 ON i.id=sc.request_item_id AND i.card_id=sc.card_id
             JOIN cards c ON c.id=sc.card_id
             WHERE sc.shipment_id=:shipment AND i.request_id=:parent
             ORDER BY c.full_name,c.card_number
         """), {"shipment": shipment["id"], "parent": shipment["request_id"]})).mappings().all()
-        incoming.append({"shipment": shipment, "cards": cards,
+        history = []
+        if selected_shipment:
+            history = (await session.execute(text("""
+                SELECT e.occurred_at,u.full_name AS actor,e.event_type,
+                       (SELECT c.card_number FROM cards c WHERE c.id::text=e.payload->>'card_id') AS card_number
+                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
+                WHERE (e.aggregate_type='shipment' AND e.aggregate_id=:shipment)
+                   OR (e.aggregate_type='archive_request' AND e.aggregate_id=:parent
+                       AND e.event_type IN ('archive_request.item_received','archive_request.completed'))
+                ORDER BY e.occurred_at DESC,e.id DESC
+            """), {"shipment": shipment["id"], "parent": shipment["request_id"]})).mappings().all()
+        incoming.append({"shipment": shipment, "cards": cards, "history": history,
                          "received_count": sum(c["received_at"] is not None for c in cards)})
     return await _render(request, user, session, "postgresql_grouped_receive.html",
-                         incoming=incoming, error=error, success=message, command_key=uuid.uuid4)
+                         incoming=incoming, error=error, success=message, selected_shipment=selected_shipment,
+                         command_key=uuid.uuid4, period_from=period_from, period_to=period_to, mode=mode)
 
 
 @router.post("/central/receive/grouped/confirm")
@@ -704,6 +791,10 @@ async def grouped_receive_confirm(
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
-        return RedirectResponse("/central/receive?error=" + quote(
+        return RedirectResponse(f"/central/receive/grouped?selected_shipment={shipment_id}&error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Приёмка не выполнена.", safe=""), status_code=303)
-    return RedirectResponse("/central/receive?message=" + quote("Получение карт подтверждено.", safe=""), status_code=303)
+    return RedirectResponse(
+        f"/central/receive/grouped?selected_shipment={shipment_id}&message="
+        + quote("Получение карт подтверждено.", safe=""),
+        status_code=303,
+    )

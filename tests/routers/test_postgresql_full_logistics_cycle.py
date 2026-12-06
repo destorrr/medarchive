@@ -188,6 +188,11 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             })).status_code == 303
 
             client.cookies.set("session", branch_token)
+            observed_response = await client.post("/packing/new-box")
+            assert observed_response.status_code == 303
+            observed_id = uuid.UUID(parse_qs(urlparse(observed_response.headers["location"]).query)["box_id"][0])
+            observed_number = await session.scalar(select(Box.box_number).where(Box.id == observed_id))
+            assert observed_number
             invalid_dispatch = await client.post(
                 "/transfer/confirm",
                 data={
@@ -239,7 +244,13 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             client.cookies.set("session", archive_token)
             archive_incoming = await client.get("/receive")
             assert archive_incoming.status_code == 200
-            assert card_number in archive_incoming.text
+            assert f'href="/receive?selected_shipment={branch_shipment.id}"' in archive_incoming.text
+            detail = await client.get("/receive", params={"selected_shipment": str(branch_shipment.id)})
+            assert detail.status_code == 200
+            assert "Коробки в отправлении" in detail.text
+            assert f'name="box_id" value="{branch_box_id}"' in detail.text
+            assert "Открыть состав отправления" not in detail.text
+            assert card_number not in detail.text
             client.cookies.set("session", archive_token)
             archive_receipt = await client.post(
                 "/receive/box",
@@ -258,28 +269,41 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
             unknown_extra = await client.post("/receive/discrepancy", data={
                 "shipment_id": str(branch_shipment.id), "kind": "extra_box", "box_number": "",
             })
-            assert unknown_extra.status_code == 303
+            assert unknown_extra.status_code == 200
+            assert "Укажите номер коробки вне состава отправления" in unknown_extra.text
             assert (await session.execute(text(
-                "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'extra_box' AND observed_box_id IS NULL"
-            ), {"sid": branch_shipment.id})).scalar_one() == 1
+                "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'extra_box'"
+            ), {"sid": branch_shipment.id})).scalar_one() == 0
+            recorded_extra = await client.post("/receive/discrepancy", data={
+                "shipment_id": str(branch_shipment.id), "kind": "extra_box", "box_number": observed_number,
+            })
+            assert recorded_extra.status_code == 303
+            assert (await session.execute(text(
+                "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'extra_box' AND observed_box_id = :observed"
+            ), {"sid": branch_shipment.id, "observed": observed_id})).scalar_one() == 1
             assert (await session.execute(text(
                 "SELECT count(*) FROM shipment_discrepancies WHERE shipment_id = :sid AND kind = 'missing_box'"
             ), {"sid": branch_shipment.id})).scalar_one() == 1
             assert (await client.get("/receive")).status_code == 200
-            assert (await client.post("/receive/box", data={"shipment_id": str(branch_shipment.id), "box_id": str(extra_box_id)})).status_code == 303
-            await session.refresh(branch_shipment)
-            assert branch_shipment.status == "in_transit"
+            blocked = await client.post("/receive/box", data={"shipment_id": str(branch_shipment.id), "box_id": str(extra_box_id)})
+            assert blocked.status_code == 200
+            assert "Сначала снимите отметку" in blocked.text
+            await session.refresh(archive_shelf)
+            await session.refresh(archive_actor)
             discrepancies = (await session.execute(text("""
                 SELECT id FROM shipment_discrepancies WHERE shipment_id = :sid ORDER BY kind
             """), {"sid": branch_shipment.id})).scalars().all()
             assert len(discrepancies) == 2
-            for index, discrepancy_id in enumerate(discrepancies):
+            for discrepancy_id in discrepancies:
                 resolved = await client.post("/receive/discrepancy/resolve", data={
                     "shipment_id": str(branch_shipment.id), "discrepancy_id": str(discrepancy_id),
                 })
                 assert resolved.status_code == 303
                 await session.refresh(branch_shipment)
-                assert branch_shipment.status == ("in_transit" if index == 0 else "received")
+                assert branch_shipment.status == "in_transit"
+            assert (await client.post("/receive/box", data={"shipment_id": str(branch_shipment.id), "box_id": str(extra_box_id)})).status_code == 303
+            await session.refresh(branch_shipment)
+            assert branch_shipment.status == "received"
             await session.refresh(card)
             branch_box = await session.get(Box, branch_box_id)
             await session.refresh(second_card)
@@ -535,6 +559,8 @@ async def test_card_moves_branch_archive_central_archive_through_http_routes():
                 "shelf_id": str(archive_shelf.id), "operation": "place",
             })
             assert invalid_batch.status_code == 200
+            await session.refresh(archive_shelf)
+            await session.refresh(other_shelf)
             assert await session.scalar(select(BoxPlacement.id).where(
                 BoxPlacement.box_id == branch_box_id, BoxPlacement.removed_at.is_(None)
             )) is None

@@ -84,6 +84,12 @@ async def test_protected_grouped_processing(pg_session):
         await service.restore_item(**args,item_id=items[0],source_box_id=bid)
         await service.mark_not_found(**args,item_id=items[0])
         await service.mark_not_found(**args,item_id=items[1])
+        assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="processing"
+        with pytest.raises(GroupedRequestError):
+            await service.complete_empty(request_id=parent,actor_id=rid)
+        complete_key=uuid4()
+        await service.complete_empty(**args,command_id=complete_key)
+        await service.complete_empty(**args,command_id=complete_key)
         assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="completed"
         assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.archive_request_items WHERE request_id=:id AND reservation_active)"),{"id":parent})
         await pg_session.execute(text("RESET ROLE"))

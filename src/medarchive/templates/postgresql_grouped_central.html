@@ -1,60 +1,71 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-header operation-page-header">
-    <div><h1>Заявки в архив</h1><p class="page-description">Создайте одну заявку на несколько карт, проверьте состав и отправьте её в архив.</p></div>
-</header>
-{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
-<section class="card operation-panel">
-    <h2>Новая заявка</h2>
-    <form method="get" action="/requests/grouped" role="search">
-        <label for="query">ФИО пациента</label>
-        <input id="query" name="query" value="{{ query }}" autocomplete="off">
-        <button class="btn btn-secondary">Найти карты</button>
-    </form>
-    {% if query and not cards %}<p>Доступные карты не найдены.</p>{% endif %}
-    {% if cards %}
-    <form method="post" action="/requests/grouped/create">
-        <input type="hidden" name="command_id" value="{{ command_key() }}">
-        {% for card in cards %}
-        <p><label><input type="checkbox" name="card_ids" value="{{ card.id }}"> {{ card.full_name }} · {{ card.card_number }} · {{ card.date_of_birth }}</label></p>
-        {% endfor %}
-        <button class="btn btn-primary">Создать черновик заявки</button>
-    </form>
-    {% endif %}
-</section>
-{% set states = {'draft':'Черновик','submitted':'Отправлена в архив','processing':'В обработке','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает обработки','extracted':'Подготовлена','not_found':'Не найдена','removed_by_archive':'Исключена архивом','issued_pending_receipt':'В пути'} %}
-{% for entry in requests %}
-<section class="card operation-panel">
-    <h2>Заявка от {{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry.items|length }} карт</h2>
-    <p>{{ states.get(entry.parent.status, entry.parent.status) }}</p>
-    {% if entry.parent.status == 'draft' %}
-    <form method="post" action="/requests/grouped/edit">
-        <input type="hidden" name="command_id" value="{{ command_key() }}">
-        <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
-        {% for item in entry.items %}
-        <p><label><input type="checkbox" name="card_ids" value="{{ item.card_id }}" checked> {{ item.full_name }} · {{ item.card_number }}</label></p>
-        {% endfor %}
-        {% for card in cards %}
-        <p><label><input type="checkbox" name="card_ids" value="{{ card.id }}"> Добавить: {{ card.full_name }} · {{ card.card_number }}</label></p>
-        {% endfor %}
-        <button class="btn btn-secondary">Сохранить состав</button>
-    </form>
-    <form method="post" action="/requests/grouped/submit">
-        <input type="hidden" name="command_id" value="{{ command_key() }}">
-        <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
-        <button class="btn btn-primary">Отправить в архив</button>
-    </form>
-    <form method="post" action="/requests/grouped/cancel">
+{% set states = {'draft':'Черновик','submitted':'Отправлена в архив','processing':'Обрабатывается','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает обработки','extracted':'Подготовлена к отправке','not_found':'Не найдена','removed_by_archive':'Исключена архивом','issued_pending_receipt':'Отправлена в ЦО','received':'Отправлена в ЦО'} %}
+{% macro edit_form(entry, label, add=none, remove=none, primary=false) %}
+<form method="post" action="/requests/grouped/edit">
+<input type="hidden" name="request_id" value="{{ entry.parent.id }}">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
-        <input type="hidden" name="request_id" value="{{ entry.parent.id }}">
-        <button class="btn btn-secondary">Отменить черновик</button>
-    </form>
-    {% else %}
-        {% for item in entry.items %}
-        <p>{{ item.full_name }} · {{ item.card_number }} — {{ states.get(item.status,item.status) }}</p>
-        {% endfor %}
-    {% endif %}
+{% for item in entry['items'] if item.card_id != remove %}<input type="hidden" name="card_ids" value="{{ item.card_id }}">{% endfor %}
+{% if add %}<input type="hidden" name="card_ids" value="{{ add }}">{% endif %}
+<button class="btn btn-{{ 'primary' if primary else 'secondary' }}">{{ label }}</button>
+</form>
+{% endmacro %}
+<section class="co-v11-request">
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+{% if not selected_request %}
+<h1>Заявки на карты из архива</h1>
+<div class="co-row co-between"><p class="co-muted">Заявки создаёт ЦО. Черновик виден только автору.</p>
+{% if own_draft %}<a class="btn btn-primary" href="/requests/grouped?selected_request={{ own_draft.id }}">Продолжить черновик</a>{% else %}
+<form method="post" action="/requests/grouped/create"><input type="hidden" name="command_id" value="{{ command_key() }}"><button class="btn btn-primary">Создать заявку</button></form>{% endif %}</div>
+<form class="co-filters" method="get" action="/requests/grouped">
+<label>Созданы с<input type="date" name="period_from" value="{{ period_from or '' }}" onchange="this.form.submit()"></label>
+<label>По<input type="date" name="period_to" value="{{ period_to or '' }}" onchange="this.form.submit()"></label>
+<label>Показывать<select name="mode" onchange="this.form.submit()">{% for value,label in [('active','Без отменённых'),('all','Все, включая отменённые'),('cancelled','Только отменённые')] %}<option value="{{ value }}"{% if mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<a class="btn btn-secondary" href="/requests/grouped?mode={{ mode }}">Сбросить период</a>
+</form>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Реестр заявок"><table><thead><tr><th>Номер</th><th>Создана (время сервера*)</th><th>Автор</th><th>Карт</th><th>Статус</th><th></th></tr></thead><tbody>
+{% for entry in requests %}<tr><td>P09-{{ entry.parent.request_number }}</td><td>{{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ entry.parent.requester }}</td><td>{{ entry['items']|length }}</td><td><span class="co-tag">{{ states.get(entry.parent.status,entry.parent.status) }}</span></td><td><a class="btn btn-secondary" href="/requests/grouped?selected_request={{ entry.parent.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="6">По выбранным фильтрам заявок нет.</td></tr>{% endfor %}
+</tbody></table></div>
+{% else %}
+{% set entry = requests[0] %}{% set parent = entry.parent %}{% set draft = parent.status == 'draft' %}
+<h1>Заявка P09-{{ parent.request_number }}</h1>
+<div class="co-row"><a class="btn btn-secondary" href="/requests/grouped">← К заявкам</a><span class="co-tag">{{ states.get(parent.status,parent.status) }}</span></div>
+<p><b>Создана:</b> {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · <b>Автор:</b> {{ parent.requester }} · <b>Карт:</b> {{ entry['items']|length }}</p>
+{% if draft %}
+<h3>Добавить карты из архива</h3><p class="co-muted">Доступны карты на балансе архива, включая принятые без размещения.</p>
+<button type="button" class="btn btn-primary" id="co-search-toggle" aria-controls="co-search-pane" aria-expanded="{{ 'true' if query else 'false' }}">Найти карту по ФИО</button>
+<div id="co-search-pane" class="co-searchpane"{% if not query %} hidden{% endif %}>
+<form method="get" action="/requests/grouped" role="search">
+<input type="hidden" name="selected_request" value="{{ parent.id }}">
+<label for="query">Поиск карты по ФИО или его части</label>
+<input id="query" name="query" value="{{ query }}" placeholder="Введите фамилию" autocomplete="off" hx-get="/requests/grouped?selected_request={{ parent.id }}" hx-trigger="input changed delay:250ms" hx-target="#co-matches" hx-select="#co-matches" hx-swap="outerHTML" hx-sync="this:replace">
+</form>
+<div id="co-matches">
+{% for card in cards %}<div class="co-item co-row co-between"><span><b>{{ card.card_number }}</b> · {{ card.full_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}{% if not card.placed %} · Принята без размещения{% endif %}</span>{{ edit_form(entry,'Добавить в заявку',add=card.id,primary=true) }}</div>
+{% else %}<p class="co-muted">{{ 'Подходящих карт нет.' if query|length >= 2 else 'Введите не менее двух символов ФИО.' }}</p>{% endfor %}
+</div></div>
+<p class="co-muted">В поиск входят только карты на балансе архива, в том числе принятые без размещения.</p>
+{% endif %}
+<h3>Карты в заявке</h3>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Состав заявки"><table><thead><tr><th>Карта и пациент</th><th>Результат архива</th><th>Получение ЦО</th><th></th></tr></thead><tbody>
+{% for item in entry['items'] %}<tr><td><b>{{ item.card_number }}</b> · {{ item.full_name }} · {{ item.date_of_birth.strftime('%d.%m.%Y') }}</td><td>{{ '—' if draft else states.get(item.status,'—') }}</td><td>{% if item.received_at %}<span class="co-tag">Получена</span>{% elif item.status == 'issued_pending_receipt' %}Ожидается{% else %}—{% endif %}</td><td>{% if draft %}{{ edit_form(entry,'Убрать',remove=item.card_id) }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="4">Пока нет карт.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if draft %}<div class="co-actions">
+<form method="post" action="/requests/grouped/submit" data-co-confirm="Отправить заявку в архив? Состав нельзя будет изменить."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-primary"{% if not entry['items'] %} disabled{% endif %}>Отправить заявку в архив</button></form>
+<form method="post" action="/requests/grouped/cancel" data-co-confirm="Отменить черновик?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-secondary">Отменить черновик</button></form></div>
+{% else %}
+<h3>Связанное отправление</h3>
+{% if parent.shipment_id %}<p>{{ parent.shipment_number }} · создано {{ parent.shipment_created_at.strftime('%d.%m.%Y %H:%M') }} · {{ 'Передано курьеру' if parent.shipment_status in ['in_transit','partially_received','received'] else 'Готовится' }}</p>
+{% if parent.shipment_status in ['in_transit','partially_received','received'] %}<a class="btn btn-primary" href="/central/receive/grouped?selected_shipment={{ parent.shipment_id }}">Открыть отправление</a>{% endif %}
+{% else %}<p>Пока не сформировано</p>{% endif %}
+<h3>Хронология</h3>
+{% set labels = {'archive_request.created':'Заявка создана','archive_request.item_added':'Карта добавлена в заявку','archive_request.item_removed_by_central_office':'Карта убрана из заявки','archive_request.submitted':'Отправлена в архив','archive_request.processing_started':'Архив начал обработку','archive_request.item_extracted':'Карта подготовлена','archive_request.item_marked_not_found':'Карта не найдена','archive_request.item_removed_by_archive':'Карта исключена архивом','archive_request.item_result_corrected':'Результат исправлен','archive_request.item_received':'Карта получена','archive_request.completed':'Заявка завершена','archive_request.cancelled':'Заявка отменена','shipment.created':'Отправление создано','shipment.draft_created':'Отправление создано','shipment.handed_over':'Отправление передано курьеру','shipment.received':'Отправление получено','shipment.cancelled':'Отправление отменено','shipment.courier_changed':'Курьер изменён'} %}
+<div class="object-timeline">{% for event in entry.history %}<article><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor or 'Система' }}</small><div>{{ labels.get(event.event_type,'Изменение заявки или отправления') }}{% if event.event_type == 'archive_request.item_received' and event.card_number %} {{ event.card_number }}{% endif %}</div></article>{% endfor %}</div>
+{% endif %}{% endif %}
 </section>
-{% else %}<p>Заявок пока нет.</p>{% endfor %}
 {% endblock %}
+{% block scripts %}<script>
+const toggle=document.getElementById('co-search-toggle');
+if(toggle){const pane=document.getElementById('co-search-pane');toggle.addEventListener('click',()=>{pane.hidden=!pane.hidden;document.getElementById("query").value="";document.getElementById("co-matches").innerHTML='<p class="co-muted">Введите не менее двух символов ФИО.</p>';toggle.setAttribute('aria-expanded',String(!pane.hidden));if(!pane.hidden)document.getElementById('query').focus();});}
+</script>{% endblock %}

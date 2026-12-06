@@ -2,7 +2,7 @@ name: PostgreSQL foundation
 
 on:
   push:
-    branches: [master, docs/target-architecture-spec, feature/ux-implementation]
+    branches: [master, docs/target-architecture-spec, feature/ux-implementation, feature/ux-frontend-redesign]
   pull_request:
     branches: [master, feature/ux-implementation]
   workflow_dispatch:
@@ -132,8 +132,18 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
           MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
-          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0059_credential_ledger
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0067_system_units
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
+      - name: Verify request numbering upgrade with retained data
+        run: |
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_numbering_upgrade
+          export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_numbering_upgrade
+          PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" python tests/migrations/check_request_number_upgrade.py
+      - name: Verify discrepancy closure upgrade with retained shipments
+        run: |
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_discrepancy_upgrade
+          export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_discrepancy_upgrade
+          PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" python tests/migrations/check_discrepancy_upgrade.py
       - name: Test writeoff execution on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
@@ -141,7 +151,16 @@ jobs:
       - name: Browser acceptance on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
+          MEDARCHIVE_UI_ARTIFACTS: ${{ runner.temp }}/medarchive-ui-artifacts
         run: pytest -q tests/test_postgresql_ui_browser_workspaces.py
+      - name: Publish browser acceptance screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medarchive-browser-acceptance
+          path: ${{ runner.temp }}/medarchive-ui-artifacts/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Verify encrypted PostgreSQL backup and restore
         env:
           MEDARCHIVE_BACKUP_DIR: ${{ runner.temp }}/medarchive-backups

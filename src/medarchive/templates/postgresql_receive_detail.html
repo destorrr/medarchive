@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="archive-v14">
+<div class="archive-v14-back"><a class="btn btn-secondary" href="/receive">← К входящим</a></div>
+<h1>Отправление № {{ shipment.number }}</h1>
+
+<p class="muted">{{ shipment.source }} → Архив · Создано: {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · Получено {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }} коробок</p>
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+
+<h2>Коробки в отправлении</h2>
+<div class="workspace-registry">
+    {% for box in shipment.boxes %}
+        {% set missing = shipment.discrepancies|selectattr("kind","equalto","missing_box")|rejectattr("resolved")|selectattr("box_number","equalto",box.box_number)|list %}
+    <article class="archive-v14-item{% if missing %} archive-v14-missing{% endif %}">
+        <div><strong>{{ box.box_number }}</strong>{% if missing %}<p class="muted small">Коробка отмечена как не поступившая. При фактическом поступлении отметку можно снять.</p>{% endif %}
+            <span class="badge badge-{{ 'success' if box.received else 'warning' }}">{{ 'Принята' if box.received else 'Не поступила' if missing else 'Ожидается' }}</span>
+        </div>
+        <div class="workspace-actions">
+        {% if box.received %}
+            <a class="btn btn-secondary" href="/storage?box_id={{ box.id }}">К размещению</a>
+        {% elif missing %}
+            <form method="post" action="/receive/discrepancy/resolve" data-v14-confirm="Коробка фактически поступила? Снимите отметку, затем отдельно подтвердите приёмку." data-v14-title="Снять отметку с {{ box.box_number }}">
+            <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="shipment_id" value="{{ shipment.id }}"><input type="hidden" name="discrepancy_id" value="{{ missing[0].id }}"><button class="btn btn-secondary" type="submit">Снять отметку</button></form>
+        {% else %}
+            <form method="post" action="/receive/box" data-v14-confirm="Подтвердите только фактически поступившую коробку. Размещение выполняется отдельно." data-v14-title="Подтвердить приёмку {{ box.box_number }}">
+                <input type="hidden" name="command_id" value="{{ command_key() }}">
+                <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+                <input type="hidden" name="box_id" value="{{ box.id }}">
+                <button class="btn btn-primary" type="submit" aria-label="Принять {{ box.box_number }}">Подтвердить приёмку</button>
+            </form>
+            <form method="post" action="/receive/discrepancy" data-v14-confirm="Отметить коробку как не поступившую?" data-v14-title="Коробка {{ box.box_number }} не поступила">
+                <input type="hidden" name="command_id" value="{{ command_key() }}">
+                <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+                <input type="hidden" name="box_id" value="{{ box.id }}">
+                <input type="hidden" name="kind" value="missing_box">
+                <button class="btn btn-secondary" type="submit" aria-label="Не поступила {{ box.box_number }}">Не поступила</button>
+            </form>
+        {% endif %}
+        </div>
+    </article>
+    {% endfor %}
+</div>
+<section>
+    <h3>Расхождения</h3><p class="muted">Список коробок в отправлении остаётся без изменений.</p>
+    {% for d in shipment.discrepancies %}
+    <p>{{ "Недостающая" if d.kind == "missing_box" else "Лишняя" }} коробка {{ d.box_number if d.box_number is not none else "не идентифицирована" }} · {{ d.recorded_at }} · {{ d.full_name }} · {{ "Обработано" if d.resolved else "Ожидает обработки" }}</p>
+    {% if not d.resolved and d.kind != "missing_box" %}
+    <form method="post" action="/receive/discrepancy/resolve">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+        <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+        <input type="hidden" name="discrepancy_id" value="{{ d.id }}">
+        <button class="btn btn-secondary" type="submit">Подтвердить обработку</button>
+    </form>
+    {% endif %}
+    {% else %}<p class="muted">Расхождений пока нет.</p>{% endfor %}
+    {% if not shipment.received_at %}
+    <button type="button" class="btn btn-secondary" onclick="document.getElementById('extra-box-dialog').showModal()">Добавить лишнюю коробку</button><dialog id="extra-box-dialog"><h2>Добавить лишнюю коробку</h2><p>Укажите номер коробки, которая поступила, но отсутствует в списке отправления.</p>
+    <form method="post" action="/receive/discrepancy">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+        <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+        <input type="hidden" name="kind" value="extra_box">
+        <label for="extra-{{ shipment.id }}">Номер лишней коробки</label>
+        <input id="extra-{{ shipment.id }}" name="box_number" required>
+        <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary" type="submit">Подтвердить</button></div>
+    </form></dialog>
+    {% endif %}
+</section>
+{% if shipment.standalone_cards and not shipment.received_at %}
+<form method="post" action="/receive/confirm" class="receipt-confirm-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+    <label class="receipt-check"><input type="checkbox" name="confirmed" value="true" required> Полный состав проверен, расхождений нет</label>
+    <button class="btn btn-primary" type="submit">Принять целиком</button>
+</form>
+{% endif %}
+
+<h2>Хронология</h2>
+<div class="archive-v14-timeline">
+{% for event in events %}<div class="archive-v14-event"><small>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.label }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}
+</div>
+</div>
+{% endblock %}

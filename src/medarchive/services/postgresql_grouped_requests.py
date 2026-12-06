@@ -276,6 +276,23 @@ class PostgreSQLGroupedRequests:
             raise GroupedRequestError("Позиция недоступна для операции")
         return item
 
+    async def complete_empty(self, *, request_id: UUID, actor_id: UUID, command_id: UUID | None = None):
+        if await self._protected_process(actor_id=actor_id, action="complete_empty", request_id=request_id, command_id=command_id):
+            return
+        async with self.session.begin_nested():
+            await self._actor(actor_id, "archive")
+            params = {"id": request_id}
+            status = await self.session.scalar(text("SELECT status FROM archive_requests WHERE id=:id FOR UPDATE"), params)
+            if status != "processing" or await self.session.scalar(text("""
+                SELECT EXISTS (SELECT 1 FROM shipments WHERE request_id=:id)
+                OR EXISTS (SELECT 1 FROM archive_request_items WHERE request_id=:id
+                    AND status NOT IN ('not_found','removed_by_archive','removed_by_central_office'))
+                OR NOT EXISTS (SELECT 1 FROM archive_request_items WHERE request_id=:id
+                    AND status IN ('not_found','removed_by_archive'))
+            """), params):
+                raise GroupedRequestError("Заявка не может быть завершена без отправления")
+            await self._finish_if_no_extracted(request_id, actor_id)
+
     async def _finish_if_no_extracted(self, request_id, actor_id):
         params = {"id": request_id}
         if not await self.session.scalar(text("""
@@ -321,7 +338,6 @@ class PostgreSQLGroupedRequests:
             await self._event(request_id, actor_id, "archive_request.item_removed_by_archive",
                               {"item_id": str(item_id), "card_id": str(item.card_id),
                                "comment": comment, "box_id": str(target_box_id)})
-            await self._finish_if_no_extracted(request_id, actor_id)
 
     async def restore_item(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
                            source_box_id: UUID, command_id: UUID | None = None):
@@ -681,7 +697,6 @@ class PostgreSQLGroupedRequests:
             if comment.strip():
                 payload["comment"] = comment.strip()
             await self._event(request_id, actor_id, "archive_request.item_marked_not_found", payload)
-            await self._finish_if_no_extracted(request_id, actor_id)
 
     async def cancel(self, *, request_id: UUID, actor_id: UUID, reason: str = "",
                      return_boxes: dict[UUID, UUID] | None = None, command_id: UUID | None = None):

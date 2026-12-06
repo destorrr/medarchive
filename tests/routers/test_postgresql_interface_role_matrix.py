@@ -132,31 +132,16 @@ async def test_postgresql_html_pages_and_navigation_follow_role_matrix():
             },
         }
         all_pages = set().union(*allowed_pages.values())
-        role_label = {
-            "branch": "Филиал", "central_office": "Центральный офис",
-            "archive": "Архив", "admin": "Администратор", "viewer": "Просмотр",
-        }
         expected_nav = {
-            "branch": (
-                "/dashboard", "/search", "/history", "/shipments",
-                "/branch/receive", "/packing", "/transfer",
-            ),
-            "central_office": (
-                "/dashboard", "/search", "/history", "/shipments",
-                "/requests/new", "/central/receive", "/central/packing",
-                "/central/transfer", "/central/custody",
-            ),
-            "archive": (
-                "/dashboard", "/search", "/history", "/shipments",
-                "/receive", "/placement", "/requests",
-            ),
-            "admin": ("/dashboard", "/search", "/history", "/admin"),
+            "branch": ("/packing", "/transfer"),
+            "central_office": ("/dashboard", "/central/custody", "/requests/new", "/central/receive",
+                               "/central/packing", "/shipments"),
+            "archive": ("/dashboard", "/receive", "/storage", "/requests", "/shipments",
+                        "/storage/occupancy"),
+            "admin": ("/admin", "/admin/users", "/admin/branches", "/admin/couriers",
+                      "/admin/sections", "/search", "/admin/audit"),
             "viewer": ("/dashboard", "/search", "/history"),
         }
-        admin_navigation = (
-            "/admin", "/admin/branches", "/admin/users", "/admin/couriers",
-            "/admin/sections", "/admin/incidents", "/admin/audit",
-        )
 
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
@@ -169,10 +154,7 @@ async def test_postgresql_html_pages_and_navigation_follow_role_matrix():
                         role, path, response.status_code, response.text[:300]
                     )
                     if expected == 200 and path != "/search/results":
-                        navigation = (
-                            admin_navigation if role == "admin" and path.startswith("/admin")
-                            else expected_nav[role]
-                        )
+                        navigation = expected_nav[role]
                         for href in navigation:
                             assert f'href="{href}"' in response.text, (
                                 "page navigation", role, path, href
@@ -180,7 +162,6 @@ async def test_postgresql_html_pages_and_navigation_follow_role_matrix():
 
                 dashboard = await client.get("/dashboard")
                 assert dashboard.status_code == 200
-                assert f">{role_label[role]}<" in dashboard.text
                 for href in expected_nav[role]:
                     assert f'href="{href}"' in dashboard.text, (role, href)
 

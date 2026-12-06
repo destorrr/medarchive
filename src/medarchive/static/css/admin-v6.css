@@ -1,0 +1,67 @@
+/* Approved UX-08-04 V6. Scoped to administration, not analytics. */
+[data-workspace="admin"] .admin-v6-nav-title {margin:0 0 16px;font-size:19px;color:#233c4b}
+[data-workspace="admin"] .admin-v6-hint {color:#667d8b;margin:0 0 16px}
+[data-workspace="admin"] .admin-v6-home {gap:12px}
+[data-workspace="admin"] .admin-v6-home .workspace-tile {display:block;padding:20px;border:1px solid #d8e4e9;border-radius:11px;background:#f9fcfd;color:#233c4b}
+[data-workspace="admin"] .admin-v6-home .workspace-tile:hover {background:#edf8fa}
+[data-workspace="admin"] .admin-v6-home .workspace-tile p {margin:1em 0;color:#667d8b}
+
+[data-workspace="admin"] .admin-v6-row {display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:12px 0}
+[data-workspace="admin"] .admin-v6-table {border-collapse:collapse;width:100%;margin-top:12px}
+[data-workspace="admin"] .admin-v6-table th,[data-workspace="admin"] .admin-v6-table td {text-align:left;border-bottom:1px solid #e5edf0;padding:11px 8px}
+[data-workspace="admin"] .admin-v6-table th {font-size:13px;color:#667d8b}
+[data-workspace="admin"] .admin-v6-table .btn {white-space:nowrap}
+[data-workspace="admin"] .admin-v6-tag {display:inline-block;background:#eaf3f6;border-radius:20px;padding:5px 10px;font-size:13px;white-space:nowrap}
+[data-workspace="admin"] .admin-v6-form {max-width:460px}
+[data-workspace="admin"] .admin-v6-form .form-group {display:grid;gap:5px;margin:12px 0}
+[data-workspace="admin"] .admin-v6-form input,[data-workspace="admin"] .admin-v6-form select {width:100%}
+[data-workspace="admin"] .admin-v6-form [hidden],[data-workspace="admin"] .admin-v6-table tr[hidden] {display:none!important}
+[data-workspace="admin"] .admin-v6-detail-heading {margin-top:16px}
+
+[data-workspace="admin"] .admin-v6-tabs .active {background:#e2f3f5;border-color:#62afbb;font-weight:700}
+[data-workspace="admin"] .admin-v6-user-detail form:not(.admin-v6-form) {margin:12px 0}
+[data-workspace="admin"] .admin-v6-dialog {width:min(440px,90vw);border:1px solid #d8e4e9;border-radius:13px;padding:20px;color:#233c4b;background:white}
+[data-workspace="admin"] .admin-v6-dialog::backdrop {background:#153d5255}
+
+/* Match the reference tile's content-driven height rather than shared workspace minimums. */
+[data-workspace="admin"] .admin-v6-home .workspace-tile {min-height:0;width:100%;text-align:left}
+[data-workspace="admin"] .admin-v6-table th {background:white}
+
+/* Approved V6 layout and typography, isolated from other roles. */
+[data-workspace="admin"] .app-shell {max-width:1320px;margin:20px auto;padding:0 16px;gap:18px}
+[data-workspace="admin"] .main h1 {margin-bottom:15px;font-size:25px}
+[data-workspace="admin"] .main h2 {font-size:19px}
+[data-workspace="admin"] .admin-v6-home .workspace-tile {font-size:16px;line-height:normal}
+[data-workspace="admin"] .admin-v6-home .workspace-tile p {line-height:normal}
+@media (min-width:801px) {
+  [data-workspace="admin"] .app-shell {grid-template-columns:240px minmax(0,1fr)}
+  [data-workspace="admin"] .workspace-header {padding:19px 25px}
+}
+@media (max-width:800px) {
+  [data-workspace="admin"] .app-shell,[data-workspace="admin"] .admin-v6-home {grid-template-columns:1fr}
+}
+
+/* Match the reference's regular-weight controls and 16px registry text. */
+[data-workspace="admin"] .admin-v6-table {font-size:16px;line-height:normal}
+[data-workspace="admin"] .main .btn:not(.btn-sm) {font-size:16px;font-weight:400;padding:9px 13px;line-height:normal}
+[data-workspace="admin"] .main .btn.active {font-weight:700}
+[data-workspace="admin"] .main .admin-v6-form label {font-weight:400;margin-bottom:0;color:#233c4b}
+[data-workspace="admin"] .admin-v6-detail-heading {margin-top:0}
+[data-workspace="admin"] .admin-v6-table td {overflow-wrap:anywhere}
+[data-workspace="admin"] .admin-v6-table td:last-child {white-space:nowrap}
+[data-workspace="admin"] .main .admin-v6-table th {white-space:normal}
+@media (max-width:800px) {
+  [data-workspace="admin"] .sidebar nav {display:flex;flex-wrap:wrap;gap:5px}
+  [data-workspace="admin"] .main .table-wrap {max-width:100%;overflow-x:auto}
+  [data-workspace="admin"] .workspace-header {flex-direction:column;align-items:flex-start;gap:10px}
+}
+
+/* Keep profile actions together as in V6; the confirmation form remains separate. */
+[data-workspace="admin"] .admin-v6-profile-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+[data-workspace="admin"] .admin-v6-user-detail .admin-v6-status-form {margin:0}
+
+/* Local V6 acceptance: reliable spacing for wrapped controls and back links. */
+[data-workspace="admin"] .main .admin-v6-row {row-gap:12px;column-gap:10px;margin:12px 0 16px}
+[data-workspace="admin"] .main .admin-v6-row > .btn {flex-shrink:0}
+[data-workspace="admin"] .main .admin-v6-detail-heading {margin-top:16px}
+[data-workspace="admin"] .main .admin-v6-row + .btn {margin-top:4px}

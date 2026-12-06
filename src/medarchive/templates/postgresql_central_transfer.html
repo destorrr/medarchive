@@ -15,22 +15,22 @@
     <div class="panel-heading">
         <div>
             <p class="eyebrow">Новое отправление</p>
-            <h2>Параметры передачи</h2>
+            <h2>Подготовка отправления</h2>
             <p class="page-description">Перед передачей проверьте коробки и маршрут. После передачи состав отправления фиксируется.</p>
         </div>
         <span class="badge badge-ready">{{ ready_boxes|length }} готово</span>
     </div>
     <form method="post" action="/central/transfer/draft" class="operation-form transfer-form">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
-        <div class="form-group">
-            <label for="box_id">Коробки</label>
-            <select id="box_id" name="box_id" class="dd-select" multiple required>
-                {% for box in ready_boxes %}
-                <option value="{{ box.id }}"{% if selected_box_id is defined and selected_box_id|string == box.id|string %} selected{% endif %}>{{ box.box_number }} · {{ box.card_count }} карт</option>
-                {% endfor %}
-            </select>
-            <p class="form-help">В отправление включается полный текущий состав выбранных коробок.</p>
-        </div>
+        <fieldset class="workspace-box-selection">
+            <legend>Коробки к отправке</legend>
+            {% for box in ready_boxes %}
+            <label class="workspace-row">
+                <span><input type="checkbox" name="box_id" value="{{ box.id }}"> {{ box.box_number }}</span>
+                <span class="muted">{{ box.card_count }} карт</span>
+            </label>
+            {% endfor %}
+        </fieldset>
         <div class="form-group">
             <label for="to_location_id">Получатель</label>
             <select id="to_location_id" name="to_location_id" class="dd-select" required>

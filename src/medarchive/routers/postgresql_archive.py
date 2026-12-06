@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request, HTTPException
@@ -28,6 +29,7 @@ from medarchive.adapters.postgresql.models import (
     ShipmentCard,
     User,
 )
+from medarchive.routers.date_filters import OptionalFilterDate
 from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.postgresql_archive_workflow import PostgreSQLArchiveWorkflow
 from medarchive.services.postgresql_grouped_requests import PostgreSQLGroupedRequests
@@ -90,15 +92,36 @@ async def _render_page(
 @router.get("/receive")
 async def receive_page(
     request: Request,
+    selected_shipment: uuid.UUID | None = None,
     message: str | None = None,
     error: str | None = None,
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     archive = await _archive_location(session)
+    mode = request.query_params.get("mode", "active")
+    if mode not in ("active", "done", "all"):
+        mode = "active"
+    today = date.today()
+    created_from = request.query_params.get("created_from", (today - timedelta(days=6)).isoformat())
+    created_to = request.query_params.get("created_to", today.isoformat())
     incoming = []
     incidents = await exception_shipments(session, archive.id) if archive is not None else []
     if archive is not None:
+        shipment_scope = Shipment.status.in_(("in_transit", "partially_received"))
+        if not selected_shipment and mode != "active":
+            shipment_scope = Shipment.status.in_(("received",) if mode == "done" else ("in_transit", "partially_received", "received"))
+            for raw, lower in ((created_from, True), (created_to, False)):
+                if raw:
+                    try:
+                        boundary = datetime.combine(date.fromisoformat(raw), time.min if lower else time.max, timezone.utc)
+                        shipment_scope = shipment_scope & (Shipment.created_at >= boundary if lower else Shipment.created_at <= boundary)
+                    except ValueError:
+                        pass
+        if selected_shipment:
+            shipment_scope = (Shipment.id == selected_shipment) & Shipment.status.in_(
+                ("in_transit", "partially_received", "received")
+            )
         rows = (
             await session.execute(
                 select(Shipment, Location, Courier)
@@ -106,7 +129,7 @@ async def receive_page(
                 .join(Courier, Courier.id == Shipment.courier_id)
                 .where(
                     Shipment.to_location_id == archive.id,
-                    Shipment.status == "in_transit",
+                    shipment_scope,
                 )
                 .order_by(Shipment.handed_over_at, Shipment.shipment_number)
             )
@@ -122,22 +145,22 @@ async def receive_page(
             manifest_rows = await manifest_cards(session, shipment)
             card_count = len(manifest_rows)
             boxes = list((
-                await session.scalars(
-                    select(Box)
+                await session.execute(
+                    select(Box, ShipmentBox.received_at)
                     .join(ShipmentBox, ShipmentBox.box_id == Box.id)
                     .where(ShipmentBox.shipment_id == shipment.id)
                     .order_by(Box.box_number)
                 )
             ).all())
             manifest_boxes = []
-            for box in boxes:
+            for box, received_at in boxes:
                 members = [
                     {"card_number": card.card_number, "full_name": card.full_name}
                     for box_id, card in manifest_rows if box_id == box.id
                 ]
                 manifest_boxes.append({
                     "id": box.id,
-                    "received": box.current_shipment_id != shipment.id,
+                    "received": received_at is not None,
                     "box_number": box.box_number,
                     "cards": members,
                 })
@@ -155,21 +178,56 @@ async def receive_page(
                 JOIN users u ON u.id = d.recorded_by
                 WHERE d.shipment_id = :sid ORDER BY d.recorded_at
             """), {"sid": shipment.id})).mappings().all()
+            from medarchive.routers.postgresql_shipments import _department_name
             incoming.append({
                 "discrepancies": discrepancies,
                 "id": shipment.id,
                 "number": shipment.shipment_number,
-                "source": source.name,
+                "source": await _department_name(session, source),
                 "courier": courier.full_name,
                 "handed_over_at": shipment.handed_over_at,
+                "created_at": shipment.created_at,
+                "received_at": shipment.received_at,
                 "box_count": box_count,
                 "card_count": card_count,
                 "boxes": manifest_boxes,
                 "standalone_cards": standalone_cards,
             })
+    if selected_shipment and not incoming:
+        raise HTTPException(404)
+    if selected_shipment:
+        event_rows = (await session.execute(
+            select(DomainEvent, User.full_name).outerjoin(User, User.id == DomainEvent.actor_user_id).where(
+                DomainEvent.aggregate_type == "shipment",
+                DomainEvent.aggregate_id == selected_shipment,
+            ).order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
+        )).all()
+        box_numbers = {str(b["id"]): b["box_number"] for b in incoming[0]["boxes"]}
+        events = []
+        for event, actor in event_rows:
+            payload = event.payload or {}
+            label = {
+                "shipment.created": "Создано отправление",
+                "shipment.draft_created": "Создан черновик",
+                "shipment.handed_over": "Передано курьеру",
+                "shipment.received": "Отправление принято",
+                "shipment.box_received": "Принята коробка",
+                "shipment.discrepancy_recorded": "Расхождение зафиксировано",
+                "shipment.discrepancy_resolved": "Расхождение обработано",
+            }.get(event.event_type, event.event_type)
+            if event.event_type == "shipment.box_received":
+                number = payload.get("box_number") or box_numbers.get(str(payload.get("box_id")))
+                if number:
+                    label += " " + number
+            events.append(dict(timestamp=event.occurred_at, actor=payload.get("actor_name") or actor or "Система", label=label))
+        return await _render_page(
+            request, user, session, "postgresql_receive_detail.html",
+            shipment=incoming[0], events=events, error=error, success=message, command_key=uuid.uuid4,
+        )
     return await _render_page(
         request, user, session, "postgresql_receive.html",
-        incoming=incoming, incidents=incidents, error=error, success=message, command_key=uuid.uuid4,
+        incoming=incoming, incidents=incidents, mode=mode, created_from=created_from, created_to=created_to,
+        error=error, success=message, command_key=uuid.uuid4,
     )
 
 
@@ -186,14 +244,14 @@ async def resolve_discrepancy(
         shipment = await PostgreSQLShipmentWorkflow(session).resolve_box_discrepancy(
             shipment_id=shipment_id, discrepancy_id=discrepancy_id, actor_id=user.id, command_id=command_id
         )
-        message = "Отправление принято полностью." if shipment.status == "received" else "Расхождение обработано."
+        message = "Отправление принято полностью." if shipment.status == "received" else "Отметка снята. Теперь можно подтвердить приёмку коробки."
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
         return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
                                   else "Не удалось обработать расхождение.", user=user, session=session)
-    return RedirectResponse(url="/receive?message=" + quote(message, safe=""), status_code=303)
+    return RedirectResponse(url=f"/receive?selected_shipment={shipment_id}&message=" + quote(message, safe=""), status_code=303)
 
 
 @router.post("/receive/discrepancy")
@@ -209,7 +267,12 @@ async def record_discrepancy(
 ):
     try:
         if kind == "extra_box":
-            box_id = await session.scalar(select(Box.id).where(Box.box_number == box_number.strip()))
+            number = (box_number or "").strip()
+            if not number:
+                raise ValueError("Укажите номер коробки вне состава отправления")
+            box_id = await session.scalar(select(Box.id).where(Box.box_number == number))
+            if box_id is None:
+                raise ValueError("Коробка с таким номером не найдена")
         if box_id is None and kind != "extra_box":
             raise ValueError("Коробка не найдена")
         await PostgreSQLShipmentWorkflow(session).record_box_discrepancy(
@@ -221,7 +284,7 @@ async def record_discrepancy(
         await session.refresh(user)
         return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
                                   else "Не удалось сохранить расхождение.", user=user, session=session)
-    return RedirectResponse(url="/receive?message=" + quote("Расхождение зафиксировано.", safe=""), status_code=303)
+    return RedirectResponse(url=f"/receive?selected_shipment={shipment_id}&message=" + quote("Расхождение зафиксировано.", safe=""), status_code=303)
 
 
 @router.post("/receive/box")
@@ -247,7 +310,7 @@ async def receive_box(
         return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
                                   else "Приёмка заблокирована ограничениями целостности.",
                                   user=user, session=session)
-    return RedirectResponse(url=f"/receive?message={quote(message, safe='')}", status_code=303)
+    return RedirectResponse(url=f"/receive?selected_shipment={shipment_id}&message={quote(message, safe='')}", status_code=303)
 
 
 @router.post("/receive/confirm")
@@ -295,6 +358,7 @@ async def receive_confirm(
 @router.get("/placement")
 async def placement_page(
     request: Request,
+    selected_box: uuid.UUID | None = None,
     error: str | None = None,
     message: str | None = None,
     user: User = Depends(archive_only),
@@ -412,8 +476,16 @@ async def placement_page(
             WHERE user_id=:actor AND permission_code='placement_correct')
     """), {"actor": user.id}))
     storage_boxes = boxes + [row[0] for row in placed_boxes]
+    focused_box = None
+    if selected_box:
+        focused_box = next((box for box in storage_boxes if box.id == selected_box), None)
+        if focused_box is None:
+            raise HTTPException(404)
+        boxes = [box for box in boxes if box.id == selected_box]
+        box_items = [item for item in box_items if item["box"].id == selected_box]
+        placed_boxes = [row for row in placed_boxes if row[0].id == selected_box]
     storage_items = []
-    for box in storage_boxes:
+    for box in storage_boxes if focused_box is None else [focused_box]:
         members = list((await session.scalars(select(Card)
             .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
             .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
@@ -424,7 +496,7 @@ async def placement_page(
     return await _render_page(
         request, user, session, "postgresql_placement.html",
         storage_boxes=storage_boxes, storage_items=storage_items, target_storage=target_storage, command_key=uuid.uuid4,
-        can_correct_placement=can_correct_placement,
+        can_correct_placement=can_correct_placement, focused_box=focused_box,
         empty_box_ids={item["box"].id for item in storage_items if not item["cards"]},
         boxes=boxes, cards=cards, shelves=shelves, box_items=box_items,
         placed_boxes=placed_boxes, placed_cards=placed_cards,
@@ -437,6 +509,7 @@ async def repack_archive_cards(
     request: Request,
     source_box_id: uuid.UUID = Form(...),
     target_box_id: uuid.UUID | None = Form(None),
+    return_storage: bool = Form(False),
     card_ids: list[uuid.UUID] = Form(default=[]),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
@@ -451,8 +524,12 @@ async def repack_archive_cards(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={source_box_id}&error=" + quote(str(exc) if isinstance(exc, ValueError) else "Перегруппировка заблокирована ограничениями целостности.", safe=""), status_code=303)
         return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
                                     else "Перегруппировка заблокирована.", user=user, session=session)
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={source_box_id}", status_code=303)
     return RedirectResponse("/placement?message=" + quote("Карты перемещены.", safe=""), status_code=303)
 
 
@@ -551,6 +628,7 @@ async def place_box(
     request: Request,
     box_id: uuid.UUID = Form(...),
     shelf_id: uuid.UUID = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -563,13 +641,19 @@ async def place_box(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc), safe=""), status_code=303)
         return await placement_page(request, error=str(exc), user=user, session=session)
     except IntegrityError:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote("Коробка уже размещена или полка занята.", safe=""), status_code=303)
         return await placement_page(
             request, error="Коробка уже размещена или полка занята.", user=user, session=session
         )
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)
     return RedirectResponse("/placement?message=Коробка+размещена", status_code=303)
 
 
@@ -603,6 +687,7 @@ async def move_box(
     request: Request,
     box_id: uuid.UUID = Form(...),
     shelf_id: uuid.UUID = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -615,8 +700,12 @@ async def move_box(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc) if isinstance(exc, ValueError) else "Перемещение заблокировано.", safe=""), status_code=303)
         return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
                                     else "Перемещение заблокировано.", user=user, session=session)
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)
     return RedirectResponse("/placement?message=" + quote("Коробка перемещена.", safe=""), status_code=303)
 
 
@@ -680,6 +769,7 @@ async def place_card(
 async def remove_box_from_shelf(
     request: Request,
     box_id: uuid.UUID = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -692,13 +782,18 @@ async def remove_box_from_shelf(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc), safe=""), status_code=303)
         return await placement_page(request, error=str(exc), user=user, session=session)
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)
     return RedirectResponse("/placement?message=Коробка+снята+с+полки", status_code=303)
 
 
 @router.post("/placement/write-off-box")
 async def archive_write_off_box(
     request: Request, box_id: uuid.UUID = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
 ):
@@ -709,11 +804,17 @@ async def archive_write_off_box(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc), safe=""), status_code=303)
         return await placement_page(request, error=str(exc), user=user, session=session)
     except IntegrityError:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote("Списание заблокировано ограничениями целостности.", safe=""), status_code=303)
         return await placement_page(request, error="Списание заблокировано ограничениями целостности.", user=user, session=session)
+    if return_storage:
+        return RedirectResponse("/storage?placement=unplaced", status_code=303)
     message = f"Пустая коробка {number} списана."
     return RedirectResponse(url=f"/placement?message={quote(message, safe='')}", status_code=303)
 
@@ -1060,31 +1161,65 @@ async def _grouped_enabled(session: AsyncSession) -> bool:
 
 @router.get("/requests/grouped")
 async def grouped_requests_page(
-    request: Request, query: str = "", error: str | None = None,
-    message: str | None = None, user: User = Depends(central_only),
+    request: Request, query: str = "", selected_request: uuid.UUID | None = None, error: str | None = None,
+    message: str | None = None, period_from: OptionalFilterDate = None,
+    period_to: OptionalFilterDate = None, mode: str = "active", work: bool = False, user: User = Depends(central_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
         raise HTTPException(404)
     parents = (await session.execute(text("""
-        SELECT id,status,created_at FROM archive_requests
-        WHERE requested_by=:actor ORDER BY created_at DESC,id
-    """), {"actor": user.id})).mappings().all()
+        SELECT r.id,r.request_number,r.status,r.created_at,r.requested_by,u.full_name AS requester,
+               s.id AS shipment_id,s.shipment_number,s.status AS shipment_status,s.created_at AS shipment_created_at
+        FROM archive_requests r JOIN users u ON u.id=r.requested_by
+        LEFT JOIN shipments s ON s.request_id=r.id
+        WHERE (r.requested_by=:actor OR r.status IN (\'submitted\',\'processing\',\'completed\',\'cancelled\'))
+          AND (CAST(:selected_id AS uuid) IS NULL OR r.id=:selected_id)
+        ORDER BY r.created_at DESC,r.id
+    """), {"actor": user.id, "selected_id": selected_request})).mappings().all()
+    if selected_request and not parents:
+        raise HTTPException(404)
+    own_draft = next((p for p in parents if p["status"] == "draft"), None)
+    if mode not in ("active", "all", "cancelled"):
+        raise HTTPException(422)
+    if request.query_params.get("register") == "completed":
+        mode = "all"
+        parents = [p for p in parents if p["status"] in ("completed", "cancelled")]
+    if not selected_request:
+        parents = [p for p in parents if (not work or p["status"] in ("submitted", "processing")) and
+                   (not period_from or p["created_at"].date() >= period_from)
+                   and (not period_to or p["created_at"].date() <= period_to)
+                   and (mode == "all" or (p["status"] == "cancelled") == (mode == "cancelled"))]
     requests = []
     for parent in parents:
         items = (await session.execute(text("""
-            SELECT i.id,i.card_id,i.status,c.card_number,c.full_name
+            SELECT i.id,i.card_id,i.status,c.card_number,c.full_name,c.date_of_birth,sc.received_at
             FROM archive_request_items i JOIN cards c ON c.id=i.card_id
+            LEFT JOIN shipment_cards sc ON sc.request_item_id=i.id
             WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
             ORDER BY c.full_name,c.card_number
         """), {"id": parent["id"]})).mappings().all()
-        requests.append({"parent": parent, "items": items})
+        history = []
+        if selected_request:
+            history = (await session.execute(text("""
+                SELECT e.occurred_at,u.full_name AS actor,e.event_type,
+                       (SELECT c.card_number FROM cards c WHERE c.id::text=e.payload->>'card_id') AS card_number
+                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
+                WHERE (e.aggregate_type='archive_request' AND e.aggregate_id=:id)
+                   OR (e.aggregate_type='shipment' AND e.aggregate_id=:shipment)
+                ORDER BY e.occurred_at DESC,e.id DESC
+            """), {"id": parent["id"], "shipment": parent["shipment_id"]})).mappings().all()
+        requests.append({"parent": parent, "items": items, "history": history})
     cards = []
     query = query.strip()
-    if query:
+    if len(query) >= 2 and selected_request and parents[0]["status"] == "draft":
         cards = (await session.execute(text("""
             SELECT c.id,c.card_number,c.full_name,c.date_of_birth,
-                   latest.status AS previous_status, latest.resolution_reason_code AS previous_refusal
+                   latest.status AS previous_status, latest.resolution_reason_code AS previous_refusal,
+                   EXISTS (SELECT 1 FROM box_card_memberships m JOIN box_cycles bc ON bc.id=m.box_cycle_id
+                           JOIN box_placements bp ON bp.box_id=bc.box_id
+                           WHERE m.card_id=c.id AND m.removed_at IS NULL AND bc.ended_at IS NULL
+                           AND bp.removed_at IS NULL) AS placed
             FROM cards c JOIN locations l ON l.id=c.current_location_id
             LEFT JOIN LATERAL (
                 SELECT r.status,r.resolution_reason_code FROM card_writeoff_requests r
@@ -1092,18 +1227,21 @@ async def grouped_requests_page(
             ) latest ON true
             WHERE l.kind='archive' AND l.is_active AND c.status='active'
             AND c.custody_status='available' AND c.current_shipment_id IS NULL
-            AND c.full_name ILIKE :query
+            AND strpos(replace(lower(c.full_name),\'ё\',\'е\'),replace(lower(:query),\'ё\',\'е\'))>0
             AND NOT EXISTS (SELECT 1 FROM archive_request_items i
                 WHERE i.card_id=c.id AND i.reservation_active)
+            AND NOT EXISTS (SELECT 1 FROM card_writeoff_requests w WHERE w.card_id=c.id AND w.status IN (\'submitted\',\'processing\'))
             AND NOT EXISTS (SELECT 1 FROM shipment_cards sc JOIN shipments s
                 ON s.id=sc.shipment_id WHERE sc.card_id=c.id
                 AND s.status IN ('draft','in_transit','partially_received'))
             ORDER BY c.full_name,c.card_number
-        """), {"query": "%" + query + "%"})).mappings().all()
+        """), {"query": query})).mappings().all()
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_grouped_central.html",
         context=_central_requests_context(request, user, requests=requests,
-            cards=cards, query=query, error=error, success=message, command_key=uuid.uuid4),
+            cards=cards, query=query, error=error, success=message,
+            selected_request=selected_request, command_key=uuid.uuid4, own_draft=own_draft,
+            period_from=period_from, period_to=period_to, mode=mode, work=work),
     )
 
 
@@ -1121,7 +1259,14 @@ async def grouped_central_action(
     workflow = PostgreSQLGroupedRequests(session)
     try:
         if action == "create":
-            await workflow.create_draft(actor_id=user.id, card_ids=card_ids, command_id=command_id)
+            if not card_ids:
+                await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:actor AS text), 0))"), {"actor": str(user.id)})
+                request_id = await session.scalar(text("""
+                    SELECT id FROM archive_requests WHERE requested_by=:actor AND status='draft'
+                    ORDER BY created_at DESC,id LIMIT 1
+                """), {"actor": user.id})
+            if card_ids or not request_id:
+                request_id = await workflow.create_draft(actor_id=user.id, card_ids=card_ids, command_id=command_id)
         elif action == "edit" and request_id:
             await workflow.edit_draft(request_id=request_id, actor_id=user.id, card_ids=card_ids, command_id=command_id)
         elif action == "submit" and request_id:
@@ -1133,28 +1278,34 @@ async def grouped_central_action(
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
-        return RedirectResponse("/requests/grouped?error=" + quote(
+        return RedirectResponse("/requests/grouped?" + (f"selected_request={request_id}&" if request_id else "") + "error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
-    return RedirectResponse("/requests/grouped?message=" + quote("Изменения сохранены.", safe=""), status_code=303)
+    destination = "/requests/grouped?message=" + quote("Изменения сохранены.", safe="")
+    if action in ("create", "edit", "submit"):
+        destination += f"&selected_request={request_id}"
+    return RedirectResponse(destination, status_code=303)
 
 
 @router.get("/requests/archive/grouped")
 async def grouped_archive_page(
-    request: Request, error: str | None = None, message: str | None = None,
+    request: Request, selected_request: uuid.UUID | None = None, error: str | None = None, message: str | None = None,
     user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
         raise HTTPException(404)
     parents = (await session.execute(text("""
-        SELECT r.id,r.status,r.created_at,u.full_name AS requester,
+        SELECT r.id,r.request_number,r.status,r.created_at,u.full_name AS requester,
                s.id AS shipment_id,s.status AS shipment_status,s.issued_by,
-               s.shipment_number,cs.courier_name
+               s.shipment_number,s.created_at AS shipment_created_at,cs.courier_name
         FROM archive_requests r JOIN users u ON u.id=r.requested_by
         LEFT JOIN shipments s ON s.request_id=r.id
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
         WHERE r.status IN ('submitted','processing','completed','cancelled')
+          AND (CAST(:selected_id AS uuid) IS NULL OR r.id=:selected_id)
         ORDER BY r.created_at DESC,r.id
-    """))).mappings().all()
+    """), {"selected_id": selected_request})).mappings().all()
+    if selected_request and not parents:
+        raise HTTPException(404)
     entries = []
     for parent in parents:
         items = (await session.execute(text("""
@@ -1162,14 +1313,59 @@ async def grouped_archive_page(
                    sh.section_name,sh.shelf_name
             FROM archive_request_items i JOIN cards c ON c.id=i.card_id
             LEFT JOIN box_card_memberships m ON m.card_id=c.id AND m.removed_at IS NULL
-            LEFT JOIN box_cycles bc ON bc.id=m.box_cycle_id AND bc.ended_at IS NULL
+            LEFT JOIN box_card_memberships original ON original.id=i.source_membership_id
+            LEFT JOIN box_cycles bc ON bc.id=coalesce(original.box_cycle_id,m.box_cycle_id)
             LEFT JOIN boxes b ON b.id=bc.box_id
-            LEFT JOIN box_placements bp ON bp.box_id=b.id AND bp.removed_at IS NULL
+            LEFT JOIN LATERAL (
+                SELECT p.shelf_id FROM box_placements p WHERE p.box_id=b.id
+                AND ((original.id IS NULL AND p.removed_at IS NULL)
+                    OR (original.id IS NOT NULL AND p.placed_at<=original.removed_at
+                        AND (p.removed_at IS NULL OR p.removed_at>=original.removed_at)))
+                ORDER BY p.placed_at DESC LIMIT 1
+            ) bp ON true
             LEFT JOIN archive_shelves sh ON sh.id=bp.shelf_id
             WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
             ORDER BY c.full_name,c.card_number
         """), {"id": parent["id"]})).mappings().all()
-        entries.append({"parent": parent, "items": items})
+        history = []
+        if selected_request:
+            history = (await session.execute(text("""
+                SELECT e.occurred_at,u.full_name AS actor,
+                    CASE e.event_type
+                        WHEN 'archive_request.created' THEN 'Заявка создана'
+                        WHEN 'archive_request.item_added' THEN 'Карта добавлена в заявку'
+                        WHEN 'archive_request.submitted' THEN 'Заявка направлена в архив'
+                        WHEN 'archive_request.item_received' THEN 'Карта получена в ЦО'
+                        WHEN 'archive_request.processing_started' THEN 'Начата обработка'
+                        WHEN 'archive_request.item_extracted' THEN 'Карта извлечена'
+                        WHEN 'archive_request.item_marked_not_found' THEN 'Карта не найдена'
+                        WHEN 'archive_request.item_removed_by_archive' THEN 'Карта исключена архивом'
+                        WHEN 'archive_request.item_result_corrected' THEN 'Результат исправлен'
+                        WHEN 'archive_request.completed' THEN 'Заявка завершена'
+                        WHEN 'archive_request.cancelled' THEN 'Заявка отменена'
+                        ELSE e.event_type END AS label
+                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
+                WHERE e.aggregate_type='archive_request' AND e.aggregate_id=:id
+                ORDER BY e.occurred_at DESC,e.id DESC
+            """), {"id":parent["id"]})).mappings().all()
+        shipment_history = []
+        if selected_request and parent["shipment_id"]:
+            shipment_history = (await session.execute(text("""
+                SELECT e.occurred_at,u.full_name AS actor,
+                    CASE e.event_type
+                        WHEN 'shipment.created' THEN 'Отправление создано'
+                        WHEN 'shipment.draft_created' THEN 'Создан черновик'
+                        WHEN 'shipment.handed_over' THEN 'Передано курьеру'
+                        WHEN 'shipment.received' THEN 'Получено в ЦО'
+                        WHEN 'shipment.cancelled' THEN 'Отправление отменено'
+                        WHEN 'shipment.courier_changed' THEN 'Курьер изменён'
+                        ELSE e.event_type END AS label
+                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
+                WHERE e.aggregate_type='shipment' AND e.aggregate_id=:id
+                ORDER BY e.occurred_at DESC,e.id DESC
+            """), {"id":parent["shipment_id"]})).mappings().all()
+        entries.append({"parent": parent, "items": items, "history": history,
+                        "shipment_history": shipment_history})
     couriers = (await session.execute(text("""
         SELECT id,full_name FROM couriers WHERE is_active ORDER BY full_name
     """))).mappings().all()
@@ -1183,7 +1379,7 @@ async def grouped_archive_page(
     """))).mappings().all()
     return await _render_page(request, user, session, "postgresql_grouped_archive.html",
         command_key=uuid.uuid4, entries=entries, couriers=couriers, boxes=boxes, actor_id=user.id,
-        error=error, success=message)
+        error=error, success=message, selected_request=selected_request)
 
 
 @router.post("/requests/archive/grouped/{action}")
@@ -1211,6 +1407,8 @@ async def grouped_archive_action(
             await workflow.remove_item(**args, item_id=item_id, target_box_id=box_id, comment=comment, command_id=command_id)
         elif action == "restore" and item_id and box_id:
             await workflow.restore_item(**args, item_id=item_id, source_box_id=box_id, command_id=command_id)
+        elif action == "complete-empty":
+            await workflow.complete_empty(**args, command_id=command_id)
         elif action == "draft" and courier_id:
             await workflow.create_fulfillment_draft(**args, courier_id=courier_id, command_id=command_id)
         elif action == "courier" and shipment_id and courier_id:
@@ -1230,9 +1428,9 @@ async def grouped_archive_action(
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
-        return RedirectResponse("/requests/archive/grouped?error=" + quote(
+        return RedirectResponse(f"/requests/archive/grouped?selected_request={request_id}&error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
-    return RedirectResponse("/requests/archive/grouped?message=" + quote("Изменения сохранены.", safe=""), status_code=303)
+    return RedirectResponse(f"/requests/archive/grouped?selected_request={request_id}&message=" + quote("Изменения сохранены.", safe=""), status_code=303)
 
 
 writeoff_roles = require_pg_role("central_office", "archive")

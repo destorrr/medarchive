@@ -203,8 +203,8 @@ async def test_admin_incident_pages_show_manifest_and_enforce_admin_role():
                 assert receive_page.status_code == 200
                 assert "Инциденты при доставке" in receive_page.text
                 assert "Интеграционная проверка инцидента" in receive_page.text
-                assert 'class="card operation-panel receipt-panel"' in receive_page.text
-                assert "Проверить полный манифест" in receive_page.text
+                assert 'class="archive-v14"' in receive_page.text
+                assert "Проверить полный состав" in receive_page.text
                 assert 'action="/receive/resolve"' in receive_page.text
                 assert 'name="resolution_note"' in receive_page.text
                 assert f"INC-CARD-{suffix}" in receive_page.text

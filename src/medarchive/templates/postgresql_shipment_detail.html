@@ -1,10 +1,26 @@
 {% extends "base.html" %}
 {% block content %}
+{% if central_outgoing %}
+<section class="co-v11-request">
+{% set labels = {'draft':'Черновик','in_transit':'Передано курьеру','received':'Получено архивом','partially_received':'Частично получено архивом','cancelled':'Отменено','exception':'Инцидент'} %}
+<h1>Отправление № {{ shipment.number }}</h1><a class="btn btn-secondary" href="/shipments">← К отправлениям</a>
+{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
+<p><b>Создано:</b> {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · <b>Курьер:</b> {{ shipment.courier }} · <span class="co-tag">{{ labels.get(shipment.status,shipment.status_label) }}</span></p>
+<h3>Коробки</h3>
+{% for box in boxes %}<div class="co-item">{{ box.box_number }} · {{ box.cards|length }} карт · {{ 'Принята архивом' if box.received_at or shipment.status == 'received' else 'В пути' if shipment.handed_over_at else 'В ЦО' }}</div>{% else %}<p class="co-muted">Нет коробок.</p>{% endfor %}
+{% if can_manage_draft %}<div class="co-actions">
+<form method="post" action="/central/transfer/draft/{{ shipment.id }}/handover" data-co-confirm="Передать коробки курьеру?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-primary">Передать курьеру</button></form>
+<form method="post" action="/central/transfer/draft/{{ shipment.id }}/cancel" data-co-confirm="Отменить черновик отправления?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-secondary">Отменить черновик</button></form>
+</div>{% endif %}
+<h3>Хронология</h3>
+<div class="object-timeline">{% for event in timeline|reverse %}<article><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.event_label }}</div></article>{% else %}<p class="co-muted">Событий пока нет.</p>{% endfor %}</div>
+</section>
+{% else %}
 <header class="page-header shipment-page-header">
-  <div><p class="eyebrow"><a href="/shipments">Отправления</a> · карточка отправления</p>
+  <div><p class="eyebrow"><a href="{{ '/transfer#sent-register' if role_label == 'Филиал' else '/shipments' }}">Отправления</a> · карточка отправления</p>
     <h1>Отправление № {{ shipment.number }}</h1>
     <p class="page-description">Сведения о маршруте, курьере, составе и последовательности событий.</p></div>
-  <a class="btn btn-secondary" href="/shipments">К списку</a>
+  <a class="btn btn-secondary" href="{{ '/transfer#sent-register' if role_label == 'Филиал' else '/shipments' }}">К списку</a>
 </header>
 {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
@@ -23,7 +39,7 @@
     {% if shipment.exception_note %}<div class="shipment-exception"><strong>Инцидент</strong><p>{{ shipment.exception_note }}</p></div>{% endif %}
   </article>
   <article class="card shipment-manifest">
-    <div class="panel-heading"><div><p class="eyebrow">Состав отправления</p><h2>Манифест</h2></div></div>
+    <div class="panel-heading"><div><h2>Состав отправления</h2></div></div>
     {% for box in boxes %}
     <section class="shipment-manifest-group"><h3>Коробка {{ box.box_number }}</h3>
       {% if box.cards %}<ul>{% for card in box.cards %}<li><strong>{{ card.card_number }}</strong><span>{{ card.full_name }}</span></li>{% endfor %}</ul>
@@ -33,7 +49,7 @@
     {% if standalone_cards %}<section class="shipment-manifest-group"><h3>Отдельные карты</h3>
       <ul>{% for card in standalone_cards %}<li><strong>{{ card.card_number }}</strong><span>{{ card.full_name }}</span></li>{% endfor %}</ul>
     </section>{% endif %}
-    {% if not boxes and not standalone_cards %}<p class="shipment-muted">Манифест пуст.</p>{% endif %}
+    {% if not boxes and not standalone_cards %}<p class="shipment-muted">Состав отправления пуст.</p>{% endif %}
   </article>
   <article class="card shipment-timeline-card">
     <div class="panel-heading"><div><p class="eyebrow">Аудит</p><h2>История статусов</h2></div></div>
@@ -69,4 +85,5 @@
     </ol>{% else %}<p class="shipment-muted">События по отправлению не зарегистрированы.</p>{% endif %}
   </article>
 </section>
+{% endif %}
 {% endblock %}

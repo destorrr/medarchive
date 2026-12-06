@@ -1,13 +1,19 @@
 {% extends "base.html" %}
 {% block content %}
-<header class="page-header dashboard-header"><div><p class="eyebrow">{{ role_label }}</p><h1>Панель управления</h1><p>Текущая работа</p></div><a class="btn btn-primary" href="/search">Найти карту</a></header>
-<h2>Требует внимания</h2>
-<section class="dashboard-stats">{% for label, count, url in tiles %}<a class="stat-card" href="{{ url }}"><div class="stat-label">{{ label }}</div><div class="stat-value">{{ count }}</div></a>{% else %}<p>Нет доступной рабочей области.</p>{% endfor %}</section>
-<h2>Быстрые действия</h2>
-<section class="card operation-panel">
-{% if role_label == 'Филиал' %}<a class="btn btn-primary" href="/cards/register">Создать карту</a> <a class="btn btn-secondary" href="/packing">Упаковать коробку</a> <a class="btn btn-secondary" href="/transfer">Создать отправление</a>
-{% elif role_label == 'Центральный офис' %}<a class="btn btn-primary" href="/requests/grouped">Создать заявку</a> <a class="btn btn-secondary" href="/central/packing">Упаковка</a> <a class="btn btn-secondary" href="/central/transfer">Отправка</a>
-{% else %}<a class="btn btn-primary" href="/requests/archive/grouped">Заявки ЦО</a> <a class="btn btn-secondary" href="/receive">Приёмка</a> <a class="btn btn-secondary" href="/placement">Хранение</a>{% endif %}
-{% if analytics_allowed %}<a class="btn btn-secondary" href="/analytics">Аналитика</a>{% endif %}
+<header class="page-header">
+    <div>
+        {% if role_label == "Центральный офис" %}
+        <h1 class="co-v11-home-title">Главная</h1>
+        <p class="co-v11-home-description">Текущие задачи Центрального офиса. Нажмите на показатель, чтобы открыть соответствующий список.</p>
+        {% else %}
+        <h1>{{ "Сегодня в архиве" if role_label == "Архив" else "Главная" if role_label == "Центральный офис" else "Работа филиала" }}</h1>
+        <p class="page-description">{{ "Выберите задачу и перейдите непосредственно к работе." if role_label == "Архив" else "Выберите задачу, чтобы открыть рабочий список." }}</p>
+        {% endif %}
+    </div>
+</header>
+<section class="role-home-tiles{% if role_label == 'Архив' %} archive-v14-home{% elif role_label == 'Центральный офис' %} co-v11-home{% endif %}">
+    {% for label, count, url in tiles %}
+    <a class="workspace-tile" href="{{ url }}"><strong>{{ count }}</strong>{% if role_label == "Центральный офис" %}<b>{{ label }}</b><small>{{ {"Заявки в архиве": "Отправлены и находятся в обработке", "Входящие отправления": "Есть карты, получение которых ещё не подтверждено", "Черновики отправлений": "Коробки подготовлены, передача курьеру ожидается", "Отправлено в архив": "Коробки переданы курьеру, ожидается приёмка"}.get(label, "") }}</small>{% else %}<span>{{ label }}</span>{% endif %}</a>
+    {% else %}<p>Нет доступной рабочей области.</p>{% endfor %}
 </section>
 {% endblock %}

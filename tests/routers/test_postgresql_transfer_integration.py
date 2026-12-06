@@ -52,8 +52,10 @@ async def test_postgresql_branch_transfer_page_is_scoped_to_branch():
             response = await client.get("/transfer", cookies={"session": token})
             receive = await client.get("/branch/receive", cookies={"session": token})
             assert response.status_code == 200
-            assert "Передача курьеру" in response.text
-            assert 'class="card operation-panel transfer-panel"' in response.text
+            assert "Отправления" in response.text
+            assert 'id="sent-register"' in response.text
+            assert "Распределение коробок" in response.text
+            assert "Черновики" in response.text
             assert "Нет коробок, готовых к отправке" in response.text
             shipments_page = await client.get("/shipments", cookies={"session": token})
             assert shipments_page.status_code == 200
@@ -61,8 +63,8 @@ async def test_postgresql_branch_transfer_page_is_scoped_to_branch():
             assert receive.status_code == 200
             assert "Приёмка отправлений" in receive.text
             for page in (response, receive):
-                assert 'href="/search"' in page.text
-                assert 'href="/history"' in page.text
+                assert 'href="/packing"' in page.text
+                assert 'href="/transfer"' in page.text
             for user in (archive_actor, central_actor, viewer):
                 forbidden = await client.get("/transfer", cookies={
                     "session": get_auth().create_session_token(user)})
@@ -196,6 +198,15 @@ async def test_postgresql_shipment_register_and_detail_are_location_scoped():
                 assert "Shipment Register Branch" in detail.text
                 assert "Основные сведения" in detail.text
 
+                number = "№ " + str(shipment.shipment_number)
+                created = shipment.created_at.date().isoformat()
+                same_day = await get_as(user, f"/shipments?created_from={created}&created_to={created}")
+                assert number in same_day.text
+                past = await get_as(user, "/shipments?created_to=2000-01-01")
+                assert number not in past.text
+                history = await get_as(user, "/shipments?register=history")
+                assert number not in history.text
+
             archive_list = await get_as(archive_user, "/shipments")
             assert archive_list.status_code == 200
             for draft in (shipment, central_shipment):
@@ -207,6 +218,8 @@ async def test_postgresql_shipment_register_and_detail_are_location_scoped():
             hidden_detail = await get_as(central_user, "/shipments/" + str(shipment.id))
             assert central_list.status_code == 200
             assert "№ " + str(central_shipment.shipment_number) in central_list.text
+            current = await get_as(central_user, "/shipments?register=current&created_to=2000-01-01")
+            assert "№ " + str(central_shipment.shipment_number) not in current.text
             assert "№ " + str(shipment.shipment_number) not in central_list.text
             assert central_detail.status_code == 200
             assert hidden_detail.status_code == 404

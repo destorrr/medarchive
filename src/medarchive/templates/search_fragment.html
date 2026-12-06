@@ -8,7 +8,7 @@
 <div class="card" id="state-empty">
     <div class="empty-state">
         <span class="empty-state-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 5 5"></path></svg></span>
-        <p>{% if patient_only %}Введите ФИО пациента, чтобы найти медицинскую карту.{% else %}Введите ФИО пациента или номер коробки, чтобы найти карту и её место хранения.{% endif %}</p>
+        <p>{% if object_search %}Введите ФИО пациента, номер карты или коробки.{% elif patient_only %}Введите ФИО пациента, чтобы найти медицинскую карту.{% else %}Введите ФИО пациента или номер коробки, чтобы найти карту и её место хранения.{% endif %}</p>
         <p class="hint">Например: <b>Иванов</b>{% if not patient_only %} или <b>B-0010</b>{% endif %}</p>
     </div>
 </div>
@@ -45,7 +45,11 @@
 <div class="card" id="box-sec">
     <h3>Коробки <span class="cnt">({{ boxes|length }})</span></h3>
     {% for b in boxes %}
-    <div class="bi"><span class="bi-num">{{ b.box_number }}</span><span class="badge {{ b.status_badge }}">{{ b.status_label }}</span><span class="bi-meta">{% if b.place %}{{ b.place }} · {% endif %}{{ cards_plural(b.card_count) }}</span></div>
+    <div class="bi">
+        {% if object_search %}<a class="bi-num" href="/history/box/{{ b.id }}">{{ b.box_number }}</a>{% else %}<span class="bi-num">{{ b.box_number }}</span>{% endif %}
+        <span class="badge {{ b.status_badge }}">{{ b.status_label }}</span>
+        <span class="bi-meta">{{ b.place or '' }}{% if b.card_count is defined %} · {{ cards_plural(b.card_count) }}{% endif %}</span>
+    </div>
     {% endfor %}
 </div>
 {% endif %}

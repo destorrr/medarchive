@@ -1,80 +1,33 @@
 {% extends "base.html" %}
+{% block title %}Курьеры — Администрирование{% endblock %}
 {% block content %}
-<section class="page-header admin-page-header">
-    <div>
-        <div class="eyebrow">Администрирование</div>
-        <h1>Курьеры</h1>
-        <p class="page-description">Справочник сотрудников доставки, участвующих в передаче отправлений между площадками</p>
-    </div>
-    <a class="btn btn-secondary" href="/admin">К настройкам</a>
-</section>
-
-<section class="panel admin-form-panel courier-create-panel">
-    <div class="panel-heading">
-        <div>
-            <h2>Добавить курьера</h2>
-            <p class="page-description">Курьер — отдельная сущность системы, ему не требуется учётная запись</p>
-        </div>
-        <span class="badge badge-info">Новая запись</span>
-    </div>
-    <form method="post" action="/admin/couriers" class="courier-create-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-        <div class="form-group">
-            <label for="courier-full-name">ФИО курьера</label>
-            <input id="courier-full-name" name="full_name" maxlength="255" autocomplete="name" placeholder="Фамилия Имя Отчество" required>
-        </div>
-        <div class="courier-create-submit">
-            <button type="submit" class="btn btn-primary">Добавить курьера</button>
-        </div>
-    </form>
-</section>
-
-<section class="panel admin-table-panel courier-list-panel">
-    <div class="panel-heading">
-        <div>
-            <h2>Список курьеров</h2>
-            <p class="page-description">Неактивные курьеры сохраняются в истории и недоступны для новых отправлений</p>
-        </div>
-        <span class="admin-record-count">{{ couriers|length }} записей</span>
-    </div>
-    {% if couriers %}
-    <div class="table-wrap" tabindex="0" role="region" aria-label="Таблица курьеров; прокручивается по горизонтали">
-        <table class="admin-couriers-table">
-            <thead><tr><th>Курьер</th><th>Статус</th><th>Действие</th></tr></thead>
-            <tbody>
-            {% for courier in couriers %}
-            <tr>
-                <td><div class="courier-identity"><span class="courier-avatar" aria-hidden="true">{{ courier.full_name[:1]|upper }}</span><strong>{{ courier.full_name }}</strong></div></td>
-                <td>
-                    {% if courier.is_active %}<span class="status-pill status-pill-success">Активен</span>
-                    {% else %}<span class="status-pill status-pill-muted">Отключён</span>{% endif %}
-                </td>
-                <td>
-                    <details>
-                        <summary>Изменить ФИО</summary>
-                        <form method="post" action="/admin/couriers/{{ courier.id }}/edit">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                            <label for="courier-name-{{ courier.id }}">ФИО курьера</label>
-                            <input id="courier-name-{{ courier.id }}" name="full_name" value="{{ courier.full_name }}" maxlength="255" required>
-                            <button type="submit" class="btn btn-secondary btn-sm">Сохранить</button>
-                        </form>
-                    </details>
-                    <form class="courier-status-form" method="post" action="/admin/couriers/{{ courier.id }}/status">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-                        <input type="hidden" name="is_active" value="{{ 'false' if courier.is_active else 'true' }}">
-                        <button type="submit" class="btn btn-quiet btn-sm">{{ "Отключить" if courier.is_active else "Восстановить" }}</button>
-                    </form>
-                </td>
-            </tr>
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% else %}
-    <div class="empty-state courier-empty-state">
-        <strong>Курьеры ещё не добавлены</strong>
-        <span>Добавьте сотрудников доставки. После этого их можно будет выбирать при оформлении отправлений.</span>
-    </div>
-    {% endif %}
-</section>
+{% if creating or selected_item %}
+<a class="btn btn-secondary" href="/admin/couriers">← К списку</a>
+<h1 class="admin-v6-detail-heading">Курьеры</h1>
+<form class="admin-v6-form" method="post" action="{{ '/admin/couriers/' ~ selected_item.id ~ '/edit' if selected_item else '/admin/couriers' }}">
+    <input type="hidden" name="command_id" value="{{ command_key() }}">
+    <div class="form-group"><label for="courier-full-name">ФИО</label><input id="courier-full-name" name="full_name" maxlength="255" autocomplete="name" required value="{{ selected_item.full_name if selected_item else '' }}"></div>
+    <div class="admin-v6-profile-actions"><button type="submit" class="btn btn-primary">Сохранить</button>{% if selected_item %}<button type="submit" form="courier-status" class="btn btn-secondary">{{ 'Деактивировать' if selected_item.is_active else 'Активировать' }}</button>{% endif %}</div>
+</form>
+{% if selected_item %}
+<form id="courier-status" method="post" action="/admin/couriers/{{ selected_item.id }}/status">
+    <input type="hidden" name="command_id" value="{{ command_key() }}">
+    <input type="hidden" name="is_active" value="{{ 'false' if selected_item.is_active else 'true' }}">
+</form>
+{% endif %}
+{% else %}
+<h1>Курьеры</h1>
+<div class="admin-v6-row"><input id="admin-courier-query" placeholder="Поиск" aria-label="Поиск курьеров" autocomplete="off"><select id="admin-courier-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select>
+<a class="btn btn-primary" href="/admin/couriers?create=true">Добавить курьера</a></div>
+<div class="table-wrap" role="region" tabindex="0" aria-label="Список курьеров">
+<table class="data admin-v6-table"><thead><tr><th>ФИО</th><th>Статус</th><th>Действие</th></tr></thead><tbody>
+{% for courier in couriers %}
+<tr data-admin-courier="{{ courier.full_name }}" data-status="{{ 'active' if courier.is_active else 'inactive' }}"><td>{{ courier.full_name }}</td><td><span class="admin-v6-tag">{{ 'Активен' if courier.is_active else 'Неактивен' }}</span></td><td><a class="btn btn-secondary" href="/admin/couriers?selected={{ courier.id }}">Открыть</a></td></tr>
+{% endfor %}
+<tr id="admin-couriers-empty" {% if couriers %}hidden{% endif %}><td colspan="3">Ничего не найдено</td></tr>
+</tbody></table></div>
+<script>
+(()=>{const query=document.getElementById('admin-courier-query'),status=document.getElementById('admin-courier-status'),rows=[...document.querySelectorAll('[data-admin-courier]')],empty=document.getElementById('admin-couriers-empty');const norm=v=>v.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');function filter(){let count=0;for(const row of rows){row.hidden=!(norm(row.dataset.adminCourier).includes(norm(query.value))&&(status.value==='all'||status.value===row.dataset.status));if(!row.hidden)count++;}empty.hidden=count>0;}query.addEventListener('input',filter);status.addEventListener('change',filter);})();
+</script>
+{% endif %}
 {% endblock %}

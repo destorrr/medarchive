@@ -1,0 +1,44 @@
+<nav class="workspace-actions" aria-label="Реестры отправлений">
+  {% for key, label in [('all', 'Все'), ('current', 'Текущие'), ('history', 'Завершённые')] %}
+    <a class="btn btn-{{ 'primary' if register == key else 'secondary' }}" href="{{ register_path }}?register={{ key }}&amp;direction={{ direction }}{{ register_anchor }}"{% if register == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+<section class="card shipment-register">
+  <form method="get" action="{{ register_path }}{{ register_anchor }}" class="shipment-filter">
+    <input type="hidden" name="direction" value="{{ direction }}">
+    <input type="hidden" name="register" value="{{ register }}">
+    <label for="shipment-status">Статус</label>
+    <select id="shipment-status" name="status">
+      <option value="">Все статусы</option>
+      {% for value, label in [("draft","Черновик"),("in_transit","В пути"),("partially_received","Частично принято"),("received","Принято"),("exception","Инцидент"),("cancelled","Отменено")] %}
+      {% if not branch_register or value != "draft" %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endif %}
+      {% endfor %}
+    </select>
+    {% if show_period %}
+    <label>Создано с <input type="date" name="created_from" value="{{ created_from or '' }}"></label>
+    <label>Создано по <input type="date" name="created_to" value="{{ created_to or '' }}"></label>
+    {% endif %}
+    <button class="btn btn-secondary" type="submit">Применить</button>
+    {% if selected_status or created_from or created_to %}<a class="btn btn-ghost" href="{{ register_path }}?register={{ register }}&amp;direction={{ direction }}{{ register_anchor }}">Сбросить</a>{% endif %}
+  </form>
+  {% if shipments %}
+  <div class="table-wrap"><table class="data shipment-table">
+    <thead><tr><th>Отправление</th><th>Маршрут</th><th>Курьер</th><th>Состав</th><th>Статус</th><th>Создано</th></tr></thead>
+    <tbody>{% for item in shipments %}
+      <tr>
+        <td><a class="shipment-number-link" href="/shipments/{{ item.id }}">№ {{ item.number }}</a></td>
+        <td><span>{{ item.source }}</span><span class="shipment-route-arrow">→</span><span>{{ item.destination }}</span></td>
+        <td>{{ item.courier }}</td>
+        <td>{{ item.box_count }} кор. · {{ item.card_count }} карт</td>
+        <td><span class="badge badge-{{ item.status }}">{{ item.status_label }}</span></td>
+        <td>{{ item.created_at.strftime("%d.%m.%Y %H:%M") if item.created_at else "—" }}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <p class="shipment-list-note">Показаны последние {{ shipments|length }} отправлений, доступных вашей локации.</p>
+  {% else %}
+  <div class="empty-state shipment-empty"><span class="empty-icon" aria-hidden="true">↔</span>
+    <strong>Отправлений пока нет</strong><span>Здесь появятся отправления, в которых ваша локация является отправителем или получателем.</span>
+  </div>
+  {% endif %}
+</section>

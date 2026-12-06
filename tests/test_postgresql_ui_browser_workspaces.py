@@ -6,11 +6,13 @@ against its own page set rather than rendering templates in isolation.
 """
 import os
 import json
+from pathlib import Path
 import socket
 import subprocess
 import sys
 import time
 from urllib.error import URLError
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import urlopen
 import uuid
 
@@ -85,7 +87,16 @@ async def postgres_browser_server():
         )))
         if target:
             users = [user for user in users if user.role != "viewer"]
-        session.add_all([branch, branch_location, *users])
+        session.add_all([branch, branch_location])
+        for kind, name in (("archive", "Архив"), ("central_office", "Центральный офис")):
+            existing = await session.scalar(text("SELECT is_active FROM locations WHERE kind=:kind"), {"kind": kind})
+            if existing is None:
+                session.add(Location(kind=kind, name=name, is_active=True))
+            elif not existing:
+                raise RuntimeError(f"Browser fixture requires active {kind}")
+        # The system-unit assignment trigger requires persisted locations.
+        await session.flush()
+        session.add_all(users)
         await session.commit()
 
     with socket.socket() as sock:
@@ -144,7 +155,9 @@ async def postgres_browser_server():
 @pytest.fixture
 def postgres_chromium():
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(
+            executable_path=os.getenv("MEDARCHIVE_CHROMIUM_EXECUTABLE")
+        )
         yield browser
         browser.close()
 
@@ -164,7 +177,9 @@ def _assert_page_responsive_and_labeled(page, base_url, path):
     document_semantics = page.evaluate("""() => {
       const visible = (el) => {
         const style = getComputedStyle(el);
-        return style.display !== "none" && style.visibility !== "hidden"
+        const collapsed = Array.from(document.querySelectorAll('details:not([open])'))
+          .some(details => details.contains(el) && !details.querySelector(':scope > summary')?.contains(el));
+        return !collapsed && style.display !== "none" && style.visibility !== "hidden"
           && el.getClientRects().length > 0;
       };
       const main = document.querySelector("main");
@@ -232,7 +247,9 @@ def _assert_page_responsive_and_labeled(page, base_url, path):
     unnamed_actions = page.evaluate("""() => {
       const visible = (el) => {
         const style = getComputedStyle(el);
-        return style.display !== "none" && style.visibility !== "hidden"
+        const collapsed = Array.from(document.querySelectorAll('details:not([open])'))
+          .some(details => details.contains(el) && !details.querySelector(':scope > summary')?.contains(el));
+        return !collapsed && style.display !== "none" && style.visibility !== "hidden"
           && el.getClientRects().length > 0;
       };
       const accessibleName = (el) => {
@@ -371,18 +388,63 @@ def _assert_admin_filters_and_forms(page, path):
         "/admin/branches": ("#branch-code", "#branch-name"),
         "/admin/couriers": ("#courier-full-name",),
         "/admin/sections": ("#shelf-section-name", "#shelf-name"),
-        "/admin/audit": ("#event_type", "#aggregate_type", "#actor_id", "#date_from", "#date_to"),
     }
+    if path == "/admin/audit":
+        assert page.get_by_role("heading", name="Аудит безопасности", exact=True).is_visible()
+        assert page.locator("main table thead th").all_inner_texts() == ["Дата и время", "Событие", "Инициатор", "Объект", "Результат"]
+        assert page.locator("main form").count() == 0
+        return
     if path not in expected:
         return
+    if path == "/admin/users":
+        page.get_by_role("link", name="Добавить сотрудника").click()
+    if path == "/admin/branches":
+        page.locator("#admin-unit-query").fill("no-match-unit-xyz")
+        assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
+        page.locator("#admin-unit-query").fill("")
+        assert page.locator("#branch-code").count() == 0
+        page.get_by_role("link", name="Добавить подразделение").click()
+    if path == "/admin/couriers":
+        page.locator("#admin-courier-query").fill("no-match-courier-xyz")
+        assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
+        page.locator("#admin-courier-query").fill("")
+        assert page.locator("#courier-full-name").count() == 0
+        page.get_by_role("link", name="Добавить курьера", exact=True).click()
+    if path == "/admin/sections":
+        page.locator("#admin-storage-query").fill("no-match-storage-xyz")
+        assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
+        page.locator("#admin-storage-query").fill("")
+        page.get_by_role("link", name="Создать полку", exact=True).click()
     for selector in expected[path]:
         assert page.locator(selector).count() == 1, (path, selector)
         assert page.locator(selector).is_visible(), (path, selector)
+    if path == "/admin/branches":
+        assert page.locator("#branch-type").is_visible()
     if path == "/admin/couriers":
         assert page.locator("#courier-phone").count() == 0
     form = page.locator("form").filter(has=page.locator(expected[path][0]))
     assert form.count() == 1, (path, "expected form is missing")
     assert form.locator("button[type=submit]").count() >= 1, path
+    if path == "/admin/sections":
+        page.get_by_role("link", name="← К списку").click()
+        if page.get_by_role("link", name="Секции", exact=True).count():
+            page.get_by_role("link", name="Секции", exact=True).click()
+            page.get_by_role("link", name="Создать секцию", exact=True).click()
+            assert page.locator("#archive-section-name").is_visible()
+            page.get_by_role("link", name="← К списку").click()
+            page.get_by_role("link", name="Полки", exact=True).click()
+    if path == "/admin/couriers":
+        page.get_by_role("link", name="← К списку").click()
+        assert page.locator("#admin-courier-status").is_visible()
+    if path == "/admin/branches":
+        page.get_by_role("link", name="← К списку").click()
+        assert page.locator("#admin-unit-status").is_visible()
+    if path == "/admin/users":
+        page.get_by_role("link", name="← К списку").click()
+        page.locator("#admin-user-query").fill("no-match-user-xyz")
+        assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
+        page.locator("#admin-user-query").fill("")
+        assert page.locator("[data-admin-user]").first.is_visible()
 
 
 def _assert_status_contrast(page, path):
@@ -450,10 +512,11 @@ def test_postgresql_role_workspaces_render_responsively_in_chromium(
         workspaces.pop("browser-viewer")
         workspaces["browser-archive"] = tuple(
             path for path in workspaces["browser-archive"] if path != "/requests"
-        ) + ("/requests/archive/grouped", "/writeoff")
+        ) + ("/requests/archive/grouped", "/writeoff", "/storage")
         workspaces["browser-central"] = tuple(
             path for path in workspaces["browser-central"] if path != "/requests/new"
         ) + ("/requests/grouped", "/central/receive/grouped", "/writeoff")
+        workspaces["browser-admin"] += ("/analytics",)
     for username, paths in workspaces.items():
         context = postgres_chromium.new_context(viewport={"width": 1280, "height": 900})
         page = context.new_page()
@@ -469,7 +532,7 @@ def test_postgresql_role_workspaces_render_responsively_in_chromium(
         assert not page_errors, page_errors
         context.close()
 
-def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, postgres_chromium):
+def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, postgres_chromium, tmp_path):
     base_url, suffix, target = postgres_browser_server
     if not target:
         pytest.skip("Target QR acceptance runs on the active schema")
@@ -477,16 +540,20 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
     try:
         page = context.new_page()
         _login(page, base_url, f"browser-branch-{suffix}")
+        page.wait_for_url("**/packing")
+        assert page.locator(".sidebar nav a").all_inner_texts() == ["Коробки", "Отправления"]
+        assert page.get_by_role("link", name="Зарегистрировать карту отдельно").count() == 0
+        page.goto(f"{base_url}/cards/register")
         number = "QR-" + uuid.uuid4().hex
         payload = json.dumps(dict(version=1, card_number=number,
-                                  full_name="Synthetic QR patient", birth_date="1980-01-01"))
-        page.goto(f"{base_url}/cards/register")
+                                  full_name=f"Synthetic QR patient {suffix}", birth_date="1980-01-01"))
         def scan(value):
             field = page.locator("#qr_payload")
             assert field.evaluate("(el) => document.activeElement === el")
             page.keyboard.insert_text(value)
-            page.keyboard.press("Enter")
-            page.wait_for_load_state("domcontentloaded")
+            # Arm the navigation listener before submitting, including same-URL reloads.
+            with page.expect_navigation(wait_until="domcontentloaded"):
+                page.keyboard.press("Enter")
         scan(payload)
         page.locator(".flash-success").wait_for()
         assert "Карта зарегистрирована" in page.locator(".flash-success").inner_text()
@@ -496,6 +563,22 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         page.goto(f"{base_url}/packing")
         page.get_by_role("button", name="Создать коробку").click()
         page.locator("#qr_payload").wait_for()
+        assert page.locator("input#qr_payload").count() == 1
+        assert not page.locator("#packing-query").is_visible()
+        assert not page.locator("#manual-name").is_visible()
+        page.get_by_role("button", name="Найти карту по ФИО").click()
+        assert page.locator("#packing-query").is_visible()
+        page.get_by_role("button", name="Создать карту вручную").click()
+        assert page.locator("#manual-name").is_visible()
+        assert not page.locator("#packing-query").is_visible()
+        page.get_by_role("button", name="Найти карту по ФИО").click()
+        assert page.locator("#packing-query").is_visible()
+        assert not page.locator("#manual-name").is_visible()
+        page.get_by_role("button", name="Создать карту вручную").click()
+        page.locator("#manual-number").fill("temporary")
+        page.locator("#qr_payload").focus()
+        assert not page.locator("#manual-name").is_visible()
+        assert page.locator("#manual-number").input_value() == ""
         scan(payload)
         page.locator(".flash-success").wait_for()
         assert page.locator(".operation-card-number").count() == 1
@@ -506,5 +589,661 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         scan("invalid QR")
         page.locator(".flash-error").wait_for()
         assert page.locator(".operation-card-number").count() == 1
+        page.get_by_role("link", name="Ко всем коробкам", exact=False).click()
+        page.get_by_role("link", name="Открыть коробку", exact=False).click()
+        assert page.locator(".operation-card-number").count() == 1
+        artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=artifact_dir / "branch-packed-application.png", full_page=True)
+        reference = context.new_page()
+        prototype = Path(__file__).resolve().parents[1] / (
+            "docs/ux-audit/prototypes/UX-08-01-BRANCH-APPROVED-V8.html"
+        )
+        reference.set_content(prototype.read_text(encoding="utf-8"))
+        reference.locator("#create-box").click()
+        reference.locator("#demo-qr").click()
+        reference.screenshot(path=artifact_dir / "branch-packed-reference.png", full_page=True)
+        reference.close()
+        page.goto(f"{base_url}/packing")
+        page.get_by_role("button", name="Создать коробку").click()
+        another_payload = json.dumps(dict(version=1, card_number="QR-" + uuid.uuid4().hex,
+                                          full_name=f"Second synthetic patient {suffix}", birth_date="1980-01-01"))
+        scan(another_payload)
+        page.locator(".flash-success").wait_for()
+
+        page.locator(".sidebar nav").get_by_role("link", name="Отправления", exact=True).click()
+        assert page.get_by_role("heading", name="Реестр отправлений").is_visible()
+        assert page.get_by_role("heading", name="Черновики").is_visible()
+        assert page.get_by_role("heading", name="Распределение коробок").is_visible()
+        assert page.get_by_label("Создано с").count() == 1
+        filters = page.locator("#sent-register .shipment-filter")
+        assert filters.locator('label:has(input[type="date"])').evaluate_all(
+            "(labels) => labels.every(label => ['flex', 'inline-flex'].includes(getComputedStyle(label).display) && getComputedStyle(label).alignItems === 'center')"
+        )
+        assert filters.locator('input[type="date"]').evaluate_all(
+            "(inputs) => inputs.every(input => Math.abs(input.getBoundingClientRect().height - 40) <= 1)"
+        )
+
+        # Create a synthetic courier through the actual administration form.
+        with postgres_chromium.new_context() as admin:
+            admin_page = admin.new_page()
+            _login(admin_page, base_url, f"browser-admin-{suffix}")
+            admin_page.locator(".sidebar nav").get_by_role("link", name="Курьеры").click()
+            courier_name = f"Синтетический курьер {suffix}"
+            second_courier = f"Второй курьер {suffix}"
+            for name in (courier_name, second_courier):
+                admin_page.get_by_role("link", name="Добавить курьера", exact=True).click()
+                admin_page.locator("#courier-full-name").fill(name)
+                admin_page.locator('form[action="/admin/couriers"] button[type=submit]').click()
+                admin_page.wait_for_url("**/admin/couriers?selected=*")
+                assert admin_page.locator("#courier-full-name").input_value() == name
+                admin_page.get_by_role("link", name="← К списку").click()
+                admin_page.get_by_text(name, exact=True).first.wait_for()
+            courier_row = admin_page.get_by_role("row").filter(has_text=courier_name)
+            courier_row.get_by_role("link", name="Открыть", exact=True).click()
+            assert admin_page.get_by_role("heading", name="Курьеры", exact=True).is_visible()
+            assert admin_page.locator("#courier-full-name").input_value() == courier_name
+            admin_page.screenshot(path=artifact_dir / "admin-courier-application.png", full_page=True)
+
+        # The courier directory was changed in another browser session.
+        page.reload()
+        draft = page.locator('form[action="/transfer/drafts"]')
+        assignments = draft.locator('select[name="box_courier"]')
+        assert assignments.count() == 2
+        draft.locator("#batch-courier").select_option(label=courier_name)
+        draft.get_by_role("button", name="Назначить курьера", exact=True).click()
+        assert draft.get_by_text("Выберите коробки и курьера.", exact=True).is_visible()
+        for index, name in enumerate((second_courier, courier_name)):
+            draft.get_by_role("checkbox").nth(index).check()
+            draft.locator("#batch-courier").select_option(label=name)
+            draft.get_by_role("button", name="Назначить курьера", exact=True).click()
+            assert draft.locator("[data-assignment-summary]").get_by_text(name, exact=False).is_visible()
+        page.screenshot(path=artifact_dir / "branch-assignment-application.png", full_page=True)
+        draft.get_by_role("button", name="Создать черновики").click()
+        page.get_by_role("heading", name="Черновики").wait_for()
+        page.screenshot(path=artifact_dir / "branch-shipment-draft-application.png", full_page=True)
+        drafts = page.locator(".branch-draft-card").filter(
+            has=page.get_by_role("button", name="Передать курьеру")
+        )
+        assert drafts.count() == 2
+        reserved = context.new_page()
+        try:
+            reserved.goto(f"{base_url}/packing")
+            locked_row = reserved.locator(".branch-boxrow").filter(has_text="В черновике").first
+            assert locked_row.get_by_role("button", name="Списать").is_disabled()
+            locked_row.get_by_role("link", name="Открыть коробку", exact=False).click()
+            assert reserved.get_by_text("Состав доступен только для просмотра.", exact=False).is_visible()
+            assert reserved.locator(".operation-card-number").count() == 1
+            assert reserved.locator("#qr_payload").count() == 0
+            assert reserved.get_by_role("button", name="Убрать из коробки").is_disabled()
+        finally:
+            reserved.close()
+        page.once("dialog", lambda dialog: dialog.accept())
+        drafts.filter(has=page.get_by_text(f"Курьер: {courier_name}", exact=True)).get_by_role("button", name="Передать курьеру").click()
+        page.locator(".flash-success").wait_for()
+
+        assert drafts.count() == 1
+        page.once("dialog", lambda dialog: dialog.accept())
+        drafts.filter(has=page.get_by_text(f"Курьер: {second_courier}", exact=True)).get_by_role("button", name="Передать курьеру").click()
+        page.locator(".flash-success").wait_for()
+
+        register = page.locator("#sent-register")
+        assert register.locator("table.shipment-table tbody tr").count() == 2
+        shipment_number = register.locator("table.shipment-table tbody tr").filter(has_text=courier_name).first.locator("td").first.inner_text().strip()
+        assert register.get_by_role("columnheader").all_inner_texts() == ["Отправление", "Маршрут", "Курьер", "Состав", "Статус", "Создано"]
+        register.get_by_role("link", name="Завершённые").click()
+        assert register.locator("table.shipment-table tbody tr").count() == 0
+        register.get_by_role("link", name="Текущие").click()
+        assert register.locator("table.shipment-table tbody tr").count() == 2
+
+        with postgres_chromium.new_context() as archive:
+            archive_page = archive.new_page()
+            _login(archive_page, base_url, f"browser-archive-{suffix}")
+            archive_page.locator(".sidebar nav").get_by_role("link", name="Приёмка").click()
+            shipment = archive_page.locator(".receipt-shipment").filter(has_text=courier_name)
+            shipment.get_by_role("link", name="Открыть отправление").click()
+            assert archive_page.get_by_role("heading", name="Хронология").is_visible()
+            archive_page.screenshot(path=artifact_dir / "archive-receipt-application.png", full_page=True)
+            archive_page.locator('form[action="/receive/discrepancy"] button[aria-label^="Не поступила"]').click()
+            archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
+            assert archive_page.get_by_role("button", name="Снять отметку").is_visible()
+            assert archive_page.locator('form[action="/receive/box"]').count() == 0
+            archive_page.get_by_role("button", name="Снять отметку").click()
+            archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
+            assert archive_page.locator('form[action="/receive/box"]').count() == 1
+            archive_page.locator('form[action="/receive/box"] button').click()
+            archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
+            archive_page.locator(".flash-success").wait_for()
+            archive_page.get_by_role("article").get_by_role("link", name="К размещению").click()
+            assert archive_page.get_by_role("heading", name="Коробка", exact=False).is_visible()
+            archive_page.get_by_role("button", name="Разместить", exact=True).click()
+            assert archive_page.locator("#place-dialog").is_visible()
+            archive_page.locator("#place-dialog").get_by_role("button", name="Отмена").click()
+            archive_page.get_by_role("button", name="Переложить карты").click()
+            assert archive_page.locator("#repack-dialog").is_visible()
+            card_row = archive_page.locator("#repack-dialog .repack-card").first
+            geometry = card_row.evaluate("""el => {
+                const row = el.getBoundingClientRect();
+                const check = el.querySelector('input').getBoundingClientRect();
+                const text = el.querySelector('span').getBoundingClientRect();
+                return {left: check.left-row.left, width: check.width,
+                        gap: text.left-check.right, overflow: text.right-row.right};
+            }""")
+            assert abs(geometry["left"]) <= 2, geometry
+            assert 17 <= geometry["width"] <= 19, geometry
+            assert 10 <= geometry["gap"] <= 18, geometry
+            assert geometry["overflow"] <= 2, geometry
+            archive_page.locator("#repack-dialog").get_by_role("button", name="Отмена").click()
+            archive_page.screenshot(path=artifact_dir / "archive-storage-application.png", full_page=True)
+            archive_page.locator(".sidebar nav").get_by_role("link", name="Загрузка архива").click()
+            archive_page.get_by_role("link", name="Таблица", exact=True).click()
+            search = archive_page.get_by_placeholder("Коробка, карта или ФИО")
+            search.fill(number)
+            archive_page.locator("#archive-report-results").get_by_role("link", name="Открыть", exact=True).wait_for()
+            archive_page.wait_for_url("**/storage/occupancy?*number=" + number + "*")
+            assert archive_page.locator("#archive-report-results tbody tr").count() == 1
+            search.fill("no-match-" + suffix)
+            archive_page.locator("#archive-report-results").get_by_text("По заданным фильтрам коробок нет").wait_for()
+            assert search.evaluate("(el) => document.activeElement === el")
+            search.fill(number)
+            archive_page.locator("#archive-report-results").get_by_role("link", name="Открыть", exact=True).wait_for()
+            archive_page.screenshot(path=artifact_dir / "archive-occupancy-application.png", full_page=True)
+
+        with postgres_chromium.new_context() as central:
+            central_page = central.new_page()
+            _login(central_page, base_url, f"browser-central-{suffix}")
+            central_page.locator(".sidebar nav").get_by_role("link", name="Заявки в архив").click()
+            central_page.get_by_role("button", name="Создать заявку", exact=True).click()
+            central_page.get_by_role("button", name="Найти карту по ФИО").click()
+            central_page.get_by_placeholder("Введите фамилию").fill(f"Synthetic QR patient {suffix}")
+            central_page.get_by_role("button", name="Добавить в заявку").click()
+            central_page.get_by_role("button", name="Отправить заявку в архив").wait_for()
+            central_page.screenshot(path=artifact_dir / "central-request-draft-application.png", full_page=True)
+            request_id = parse_qs(urlsplit(central_page.url).query)["selected_request"][0]
+            request_number = central_page.locator("main h1").inner_text().removeprefix("Заявка ")
+            assert request_number.startswith("P09-") and request_number[4:].isdigit()
+            central_page.get_by_role("button", name="Отправить заявку в архив").click()
+            central_page.locator("dialog[open]").get_by_role("button", name="Отмена", exact=True).click()
+            central_page.get_by_role("button", name="Отправить заявку в архив").click()
+            central_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
+            central_page.locator(".co-tag").filter(has_text="Отправлена в архив").wait_for()
+
+            with postgres_chromium.new_context() as archive:
+                archive_page = archive.new_page()
+                _login(archive_page, base_url, f"browser-archive-{suffix}")
+                archive_page.locator(".sidebar nav").get_by_role("link", name="Заявки ЦО").click()
+                archive_page.locator(f'a[href$="selected_request={request_id}"]').click()
+                assert archive_page.locator("#archive-request-print").count() == 0
+                archive_page.evaluate("window.print = () => {}")
+                archive_page.get_by_role("button", name="Распечатать реестр карт").click()
+                assert not archive_page.locator("#archive-request-print").is_visible()
+                archive_page.emulate_media(media="print")
+                assert archive_page.locator("#archive-request-print").is_visible()
+                archive_page.emulate_media(media="screen")
+                archive_page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+                archive_page.get_by_role("button", name="Начать обработку", exact=True).click()
+                archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
+                archive_page.get_by_role("button", name="Подготовить единое отправление", exact=False).click()
+                fulfillment = archive_page.locator('form[action="/requests/archive/grouped/draft"]')
+                fulfillment.get_by_role("combobox", name="Курьер").select_option(label=courier_name)
+                fulfillment.get_by_role("button", name="Подтвердить", exact=True).click()
+                archive_page.get_by_role("button", name="Передать все карты курьеру").click()
+                archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
+                archive_page.locator(".flash-success").wait_for()
+
+            central_page.locator(".sidebar nav").get_by_role("link", name="Получение карт").click()
+            central_page.get_by_role("row").filter(has=central_page.get_by_role("cell", name=request_number, exact=True)).get_by_role(
+                "link", name="Открыть отправление", exact=True
+            ).click()
+            central_page.get_by_role("checkbox", name=f"Получена карта {number}").check()
+            assert central_page.get_by_text(f"Ответственность: Курьер — {courier_name}", exact=False).is_visible()
+            central_page.get_by_role("button", name="Подтвердить получение выбранных (1)", exact=True).click()
+            central_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
+            central_page.get_by_text(f"Получена карта {number}", exact=True).wait_for()
+            central_page.locator(".sidebar nav").get_by_role("link", name="Карты ЦО").click()
+            central_page.get_by_role("button", name="Найти карту по ФИО").click()
+            central_page.get_by_placeholder("Введите фамилию").fill("no-match-"+suffix)
+            assert central_page.get_by_text("Подходящих карт нет.").is_visible()
+            central_page.get_by_placeholder("Введите фамилию").fill(f"Synthetic QR patient {suffix}")
+            central_page.get_by_role("link", name=number, exact=True).wait_for()
+            central_page.locator(".sidebar nav").get_by_role("link", name="Отправка коробок").click()
+            central_page.get_by_role("button", name="Создать коробку", exact=True).click()
+            central_page.get_by_role("heading", name="Наполнение коробки").wait_for()
+            scanner = central_page.get_by_label("Сканируйте QR медицинской карты")
+            scanner.fill(payload)
+            scanner.press("Enter")
+            central_page.get_by_text(number, exact=True).wait_for()
+            central_page.screenshot(path=artifact_dir / "central-packing-application.png", full_page=True)
+            central_page.get_by_role("link", name="← Ко всем коробкам").click()
+            dispatch = central_page.locator('form[action="/central/transfer/draft"]')
+            dispatch.get_by_role("checkbox").first.check()
+            dispatch.get_by_label("Курьер").select_option(label=courier_name)
+            dispatch.get_by_role("button", name="Создать черновик отправления").click()
+            central_page.get_by_role("button", name="Передать курьеру", exact=True).wait_for()
+            assert central_page.get_by_role("button", name="Отменить черновик", exact=True).is_visible()
+        with postgres_chromium.new_context(viewport={"width": 1440, "height": 900}) as admin:
+            admin_page = admin.new_page()
+            _login(admin_page, base_url, f"browser-admin-{suffix}")
+
+            def open_object(registry, query, expected):
+                admin_page.goto(base_url + "/search?registry=" + registry)
+                admin_page.locator("#admin-object-query").fill(query)
+                row = admin_page.locator("#admin-object-results tbody tr").filter(has=admin_page.get_by_role("cell", name=expected, exact=True))
+                row.get_by_role("link", name="Открыть", exact=True).click()
+                assert admin_page.get_by_role("heading", name="Карточка объекта").is_visible()
+                assert admin_page.get_by_role("region", name="Реквизиты объекта").get_by_text(expected, exact=True).is_visible()
+                assert admin_page.get_by_role("heading", name="История объекта").is_visible()
+                assert admin_page.locator("main form[method=post]").count() == 0
+                admin_page.screenshot(path=artifact_dir / f"admin-v6-{registry}-detail-application.png", full_page=True)
+
+            open_object("cards", f"Synthetic QR patient {suffix}", number)
+            open_object("shipments", shipment_number, shipment_number)
+            composition = admin_page.get_by_role("region", name="Состав")
+            # The inner locator must be relative to each candidate row, not to the region.
+            box_row = composition.get_by_role("row").filter(
+                has=admin_page.get_by_role("cell", name="Коробка", exact=True)
+            )
+            assert box_row.count() == 1, composition.inner_text()
+            box_number = box_row.get_by_role("cell").nth(1).inner_text()
+            assert box_number.strip()
+            assert composition.get_by_role("cell", name=number, exact=True).is_visible(), composition.inner_text()
+            open_object("boxes", box_number, box_number)
+            admin_page.locator("summary").filter(has_text="История циклов хранения").click()
+            cycle_list = admin_page.get_by_role("region", name="История циклов хранения")
+            assert number not in cycle_list.inner_text()
+            cycle_list.get_by_role("link", name="Открыть", exact=True).click()
+            assert admin_page.get_by_role("region", name="Исторический состав").get_by_role("cell", name=number, exact=True).is_visible()
+            assert admin_page.get_by_role("cell", name="Начат цикл коробки", exact=True).is_visible()
+            assert admin_page.get_by_role("cell", name="Цикл коробки завершён", exact=True).is_visible()
+            assert admin_page.get_by_role("cell", name="Карта добавлена в коробку: " + number, exact=True).is_visible()
+            assert admin_page.get_by_role("cell", name="Карта извлечена из коробки: " + number, exact=True).is_visible()
+            for event_name in ("Начат цикл коробки", "Цикл коробки завершён",
+                               "Карта добавлена в коробку: " + number,
+                               "Карта извлечена из коробки: " + number):
+                row = admin_page.get_by_role("row").filter(has=admin_page.get_by_role("cell", name=event_name, exact=True))
+                assert row.get_by_role("cell").count() == 3
+                assert row.get_by_role("cell").nth(2).inner_text().strip() not in ("", "Не указан")
+            cycle_url = admin_page.url
+            import uuid as cycle_uuid
+            wrong_box_url = cycle_url.replace(cycle_url.split("/")[-3], str(cycle_uuid.uuid4()))
+            assert admin_page.goto(wrong_box_url).status == 404
+            with postgres_chromium.new_context() as unauthorized:
+                unauthorized_page = unauthorized.new_page()
+                _login(unauthorized_page, base_url, f"browser-archive-{suffix}")
+                assert unauthorized_page.goto(cycle_url).status == 403
+            open_object("requests", request_number, request_number)
+            assert admin_page.get_by_role("region", name="Состав").get_by_role("cell", name=number, exact=True).is_visible()
     finally:
         context.close()
+
+
+def test_approved_workspace_composition(postgres_browser_server, postgres_chromium, tmp_path):
+    base_url, suffix, target = postgres_browser_server
+    if not target:
+        pytest.skip("The approved workspaces use the active PostgreSQL schema")
+    prototypes = Path(__file__).resolve().parents[1] / "docs/ux-audit/prototypes"
+    cases = (
+        ("branch", "/packing", "01-BRANCH-APPROVED-V8", 1200, 215),
+        ("central", "/dashboard", "02-CO-APPROVED-V11", 1320, 240),
+        ("archive", "/dashboard", "03-ARCHIVE-APPROVED-V14", 1250, 205),
+        ("admin", "/admin", "04-ADMIN-APPROVED-V6", 1320, 240),
+        ("admin", "/analytics", "05-ANALYTICS-APPROVED-V5", 1320, 240),
+    )
+    artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    for username, path, prototype, width, sidebar_width in cases:
+        with postgres_chromium.new_context(viewport={"width": 1440, "height": 900}) as context:
+            page = context.new_page()
+            page.set_content((prototypes / f"UX-08-{prototype}.html").read_text(encoding="utf-8"))
+            expected_header = page.locator("header").first.evaluate(
+                "(node) => getComputedStyle(node).backgroundColor"
+            )
+            page.screenshot(path=artifact_dir / f"{prototype}-reference.png", full_page=True)
+            _login(page, base_url, f"browser-{username}-{suffix}")
+            response = page.goto(f"{base_url}{path}")
+            assert response is not None and response.status == 200
+            header = page.locator(".workspace-header")
+            nav = page.locator(".sidebar")
+            main = page.locator("main")
+            assert header.evaluate("(node) => getComputedStyle(node).backgroundColor") == expected_header
+            assert main.evaluate("(node) => getComputedStyle(node).borderRadius") == "13px"
+            assert main.evaluate("(node) => getComputedStyle(node).fontFamily").startswith('"Segoe UI"')
+            assert page.locator(".app-shell").bounding_box()["width"] == width
+            nav_box, main_box = nav.bounding_box(), main.bounding_box()
+            assert nav_box["width"] == sidebar_width
+            assert nav_box["y"] == main_box["y"] > header.bounding_box()["height"]
+            assert main_box["x"] - nav_box["x"] - nav_box["width"] == 18
+            page.screenshot(path=artifact_dir / f"{prototype}-application.png", full_page=True)
+            page.set_viewport_size({"width": 390, "height": 900})
+            assert main.bounding_box()["y"] > nav.bounding_box()["y"]
+
+
+def test_approved_workspace_navigation(postgres_browser_server, postgres_chromium, tmp_path):
+    base_url, suffix, target = postgres_browser_server
+    if not target:
+        pytest.skip("The approved navigation uses the active PostgreSQL schema")
+    cases = {
+        "branch": ("/packing", ["Коробки", "Отправления"]),
+        "central": ("/dashboard", ["Главная", "Карты ЦО", "Заявки в архив", "Получение карт",
+                                    "Отправка коробок", "Отправления"]),
+        "archive": ("/dashboard", ["Главная", "Приёмка", "Хранение", "Заявки ЦО",
+                                    "Отправления", "Загрузка архива"]),
+        "admin": ("/admin", ["Главная", "Пользователи", "Подразделения", "Курьеры",
+                             "Структура архива", "Поиск объектов", "Аудит безопасности"]),
+    }
+    nested = {
+        ("admin", "Поиск объектов"): "Восстановление карт",
+    }
+    artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    prototype = Path(__file__).resolve().parents[1] / "docs/ux-audit/prototypes/UX-08-04-ADMIN-APPROVED-V6.html"
+    with postgres_chromium.new_context(viewport={"width": 1440, "height": 900}) as context:
+        reference = context.new_page()
+        reference.set_content(prototype.read_text(encoding="utf-8"))
+        for index, label in enumerate(cases["admin"][1], 1):
+            reference.locator("#nav").get_by_role("button", name=label, exact=True).click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-{index}-reference.png", full_page=True)
+        reference.locator("#nav").get_by_role("button", name="Пользователи", exact=True).click()
+        reference.get_by_role("row").filter(has=reference.get_by_role("cell", name="petrov", exact=True)).get_by_role("button", name="Открыть", exact=True).click()
+        for tab in ("Профиль", "Полномочия", "Безопасность", "История изменений"):
+            reference.get_by_role("button", name=tab, exact=True).click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-user-{tab}-reference.png", full_page=True)
+        reference.locator("#nav").get_by_role("button", name="Структура архива", exact=True).click()
+        for label, key in (("Полки", "shelves"), ("Секции", "sections")):
+            reference.get_by_role("button", name=label, exact=True).click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-{key}-populated-reference.png", full_page=True)
+            reference.get_by_role("button", name="Открыть", exact=True).first.click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-{key}-detail-reference.png", full_page=True)
+            reference.get_by_role("button", name="← К списку", exact=True).click()
+        reference.locator("#nav").get_by_role("button", name="Поиск объектов", exact=True).click()
+        for label, key in (("Карты", "cards"), ("Коробки", "boxes"), ("Отправления", "shipments"), ("Заявки", "requests")):
+            reference.get_by_role("button", name=label, exact=True).click()
+            reference.get_by_role("button", name="Открыть", exact=True).first.click()
+            reference.screenshot(path=artifact_dir / f"admin-v6-{key}-detail-reference.png", full_page=True)
+            reference.get_by_role("button", name="← К реестру", exact=True).click()
+    for role, (start, expected) in cases.items():
+        with postgres_chromium.new_context(viewport={"width": 1440, "height": 900}) as context:
+            page = context.new_page()
+            _login(page, base_url, f"browser-{role}-{suffix}")
+            page.wait_for_url(base_url + start)
+            nav = page.get_by_role("navigation", name="Разделы системы")
+            assert nav.get_by_role("link").all_inner_texts() == expected
+            for label in expected:
+                nav.get_by_role("link", name=label, exact=True).click()
+                assert page.locator("main h1").is_visible()
+                assert nav.get_by_role("link").all_inner_texts() == expected
+                if role == "admin" and label == "Поиск объектов":
+                    for registry in ("Коробки", "Отправления", "Заявки", "Карты"):
+                        page.get_by_role("link", name=registry, exact=True).click()
+                        assert page.locator("#admin-object-query").is_visible()
+                        page.locator("#admin-object-query").fill("no-match-object-xyz")
+                        page.get_by_text("Ничего не найдено", exact=True).wait_for()
+                    page.goto(base_url + "/search?query=no-match-object-xyz")
+                    assert page.locator("#admin-object-query").input_value() == "no-match-object-xyz"
+                    assert page.get_by_text("Ничего не найдено", exact=True).is_visible()
+                    page.locator("#admin-object-query").fill("")
+                    page.get_by_text("Поиск…", exact=True).wait_for(state="hidden")
+                    page.screenshot(path=artifact_dir / "admin-v6-objects-application.png", full_page=True)
+                if role == "admin":
+                    for width in (320, 390, 768, 800, 801, 1024, 1440):
+                        page.set_viewport_size({"width": width, "height": 900})
+                        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (label, width)
+                    page.screenshot(path=artifact_dir / f"admin-v6-{expected.index(label)+1}-application.png", full_page=True)
+                if role == "central":
+                    page.screenshot(path=artifact_dir / f"central-v11-{expected.index(label)+1}-application.png", full_page=True)
+                if role == "archive":
+                    if label != "Главная":
+                        assert page.locator(".archive-v14").evaluate("(el) => getComputedStyle(el).fontSize") == "16px"
+                        tabs = page.locator(".archive-v14-tabs")
+                        if tabs.count():
+                            assert tabs.evaluate("(el) => getComputedStyle(el).display") == "flex"
+                            assert tabs.evaluate("(el) => parseFloat(getComputedStyle(el).gap)") == 8
+                    if label == "Загрузка архива":
+                        sections = page.locator(".report-section")
+                        if sections.count():
+                            button = sections.first.get_by_role("button", name="Открыть", exact=True)
+                            button.click()
+                            assert sections.first.get_by_role("button", name="Свернуть", exact=True).is_visible()
+                            assert sections.first.locator(".report-section-body").is_visible()
+                            button = sections.first.get_by_role("button", name="Свернуть", exact=True)
+                            button.click()
+                            assert not sections.first.locator(".report-section-body").is_visible()
+                    assert page.get_by_role("link", name="Размещение и перегруппировка", exact=True).count() == 0
+                    if label == "Хранение":
+                        tabs = page.get_by_role("navigation", name="Хранение коробок")
+                        assert tabs.get_by_role("link").all_inner_texts() == ["Без размещения", "На полках", "Все коробки"]
+                        for tab in ("На полках", "Все коробки", "Без размещения"):
+                            tabs.get_by_role("link", name=tab, exact=True).click()
+                            assert page.get_by_role("heading", name="Хранение", exact=True).is_visible()
+                    page.screenshot(path=artifact_dir / f"archive-v14-{expected.index(label)+1}-application.png", full_page=True)
+                if role == "admin" and label == "Пользователи":
+                    page.locator("#admin-user-query").fill(f"browser-archive-{suffix}")
+                    page.locator(".admin-v6-table").get_by_role("link", name="Открыть", exact=True).click()
+                    tabs = page.get_by_role("navigation", name="Вкладки карточки сотрудника")
+                    assert tabs.get_by_role("link").all_inner_texts() == [
+                        "Профиль", "Полномочия", "Безопасность", "История изменений"
+                    ]
+                    for tab in ("Полномочия", "Безопасность", "История изменений", "Профиль"):
+                        tabs.get_by_role("link", name=tab, exact=True).click()
+                        assert page.get_by_role("heading", name="Карточка сотрудника").is_visible()
+                        if tab == "Полномочия":
+                            assert page.get_by_text("card_correct:", exact=False).is_visible()
+                            extra = page.locator("details").filter(has=page.get_by_text("Дополнительные полномочия архива", exact=True))
+                            assert extra.is_visible()
+                            assert not extra.locator("form").first.is_visible()
+                            extra.locator("summary").click()
+                            assert extra.locator('form[action$="/permissions/card_writeoff_execute"]').is_visible()
+                            assert extra.locator('form[action$="/permissions/placement_correct"]').is_visible()
+                            extra.locator("summary").click()
+                        if tab == "Безопасность":
+                            assert page.get_by_role("button", name="Сбросить пароль", exact=True).is_visible()
+                        for width in (320, 390, 768, 800, 801, 1024, 1440):
+                            page.set_viewport_size({"width": width, "height": 900})
+                            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), (tab, width)
+                        page.screenshot(path=artifact_dir / f"admin-v6-user-{tab}-application.png", full_page=True)
+                    page.screenshot(path=artifact_dir / "admin-user-application.png", full_page=True)
+                if action := nested.get((role, label)):
+                    assert page.get_by_role("navigation", name="Работа с объектами").count() == 0
+                    page.get_by_text("Дополнительные возможности", exact=True).click()
+                    page.get_by_role("link", name=action, exact=True).click()
+                    assert page.locator("main h1").is_visible()
+                    assert nav.get_by_role("link").all_inner_texts() == expected
+            if role == "admin":
+                # Use a disposable employee, not a fixture used by other role scenarios.
+                page.goto(base_url + "/admin/users")
+                page.get_by_role("link", name="Добавить сотрудника").click()
+                login = f"v6-employee-{suffix}"
+                name = f"V6 employee {suffix}"
+                page.locator("#new-username").fill(login)
+                page.locator("#new-full-name").fill(name)
+                page.locator("#new-password").fill(PASSWORD)
+                page.locator("#new-role").select_option("archive")
+                with page.expect_navigation(wait_until="domcontentloaded"):
+                    page.get_by_role("button", name="Создать", exact=True).click()
+                page.locator("#admin-user-query").fill(login)
+                page.locator(".admin-v6-table").get_by_role("link", name="Открыть", exact=True).click()
+                employee_url = page.url.split("?")[0]
+                assert page.locator("#profile-name").input_value() == name
+                assert page.locator("#profile-role").input_value() == "archive"
+                assert page.locator("#profile-system-unit").is_visible()
+                assert page.locator("#profile-system-unit").is_disabled()
+                assert page.locator("#profile-system-unit option").count() == 1
+                assert page.locator("#profile-system-unit option").inner_text() != "Подразделение отсутствует"
+                page.locator("#profile-name").fill(name + " renamed")
+                with page.expect_navigation(wait_until="domcontentloaded"):
+                    page.get_by_role("button", name="Сохранить изменения").click()
+                assert page.url == employee_url
+                assert page.locator("#profile-name").input_value() == name + " renamed"
+                assert page.locator(".admin-v6-profile-actions").get_by_role("button").all_inner_texts() == ["Сохранить изменения", "Деактивировать"]
+                page.get_by_role("link", name="Полномочия", exact=True).click()
+                for permission in ("card_correct", "dashboard_view"):
+                    form = page.locator(f'form[action$="/permissions/{permission}"]')
+                    for action, opposite in (("Назначить", "Отозвать"), ("Отозвать", "Назначить")):
+                        with page.expect_navigation(wait_until="domcontentloaded"):
+                            form.get_by_role("button", name=action, exact=True).click()
+                        assert page.url == employee_url + "?tab=permissions"
+                        assert form.get_by_role("button", name=opposite, exact=True).is_visible()
+                page.get_by_role("link", name="Безопасность", exact=True).click()
+                page.get_by_role("button", name="Сбросить пароль", exact=True).click()
+                reset_dialog = page.locator("#admin-reset-dialog")
+                assert reset_dialog.is_visible()
+                assert reset_dialog.locator('input[name="admin_password"]').evaluate("(el) => el.required")
+                reset_dialog.get_by_role("button", name="Отмена", exact=True).click()
+                assert not reset_dialog.is_visible()
+                with postgres_chromium.new_context() as employee:
+                    employee_page = employee.new_page()
+                    _login(employee_page, base_url, login)
+                    page.get_by_role("button", name="Сбросить пароль", exact=True).click()
+                    reset_dialog.locator('input[name="admin_password"]').fill(PASSWORD)
+                    with page.expect_navigation(wait_until="domcontentloaded") as navigation:
+                        reset_dialog.get_by_role("button", name="Сгенерировать временный пароль").click()
+                    assert "no-store" in navigation.value.headers.get("cache-control", "")
+                    assert page.get_by_role("heading", name="Временный пароль").is_visible()
+                    temporary = page.locator("main code").inner_text()
+                    assert len(temporary) >= 16
+                    revoked = employee_page.goto(base_url + "/dashboard")
+                    assert revoked is not None and revoked.status == 401
+                    assert "Session revoked" in employee_page.locator("body").inner_text()
+                    employee_page.goto(base_url + "/login")
+                    employee_page.locator("#username").fill(login)
+                    employee_page.locator("#password").fill(temporary)
+                    employee_page.get_by_role("button", name="Войти").click()
+                    employee_page.wait_for_url("**/password/change*")
+                    assert employee_page.get_by_role("heading", name="Установите новый пароль").is_visible()
+                    employee_page.locator('input[name="new_password"]').fill(PASSWORD + "-changed")
+                    with employee_page.expect_navigation(wait_until="domcontentloaded"):
+                        employee_page.get_by_role("button", name="Сохранить пароль").click()
+                    assert "/password/change" not in employee_page.url
+                    assert employee_page.goto(base_url + "/dashboard").status == 200
+                page.goto(employee_url)
+                page.get_by_role("link", name="Профиль", exact=True).click()
+                page.get_by_role("button", name="Деактивировать", exact=True).click()
+                status_dialog = page.locator("#admin-status-dialog")
+                status_dialog.get_by_role("button", name="Отмена", exact=True).click()
+                assert not status_dialog.is_visible()
+                assert page.get_by_role("button", name="Деактивировать", exact=True).is_visible()
+                for action, opposite in (("Деактивировать", "Активировать"), ("Активировать", "Деактивировать")):
+                    page.get_by_role("button", name=action, exact=True).click()
+                    with page.expect_navigation(wait_until="domcontentloaded"):
+                        status_dialog.get_by_role("button", name="Подтвердить", exact=True).click()
+                    assert page.url == employee_url
+                    assert page.get_by_role("button", name=opposite, exact=True).is_visible()
+                page.get_by_role("link", name="История изменений", exact=True).click()
+                assert page.locator(".admin-v6-user-detail tbody tr").count() >= 4
+                assert name + " renamed" in page.locator(".admin-v6-user-detail").inner_text()
+                # Leave the disposable account inactive; immutable audit remains.
+                page.get_by_role("link", name="Профиль", exact=True).click()
+                page.get_by_role("button", name="Деактивировать", exact=True).click()
+                with page.expect_navigation(wait_until="domcontentloaded"):
+                    status_dialog.get_by_role("button", name="Подтвердить", exact=True).click()
+                assert page.get_by_role("button", name="Активировать", exact=True).is_visible()
+
+                # Active employees prevent deactivation of either system unit.
+                for kind in ("archive", "central_office"):
+                    page.goto(base_url + "/admin/branches?unit=" + kind)
+                    with page.expect_navigation(wait_until="domcontentloaded"):
+                        page.get_by_role("button", name="Деактивировать", exact=True).click()
+                    assert "/admin/branches?unit=" + kind in page.url
+                    assert "Сначала отключите пользователей этого подразделения" in page.locator(".flash-error").inner_text()
+                    assert page.get_by_role("button", name="Деактивировать", exact=True).is_visible()
+
+                # Exercise real directory mutations in the same authenticated browser.
+                def submit_directory():
+                    with page.expect_navigation(wait_until="domcontentloaded"):
+                        page.get_by_role("button", name="Сохранить", exact=True).click()
+                    assert "selected=" in page.url, page.url
+
+                def toggle_directory(confirm=False):
+                    for action in ("Деактивировать", "Активировать"):
+                        if confirm:
+                            page.once("dialog", lambda dialog: dialog.accept())
+                        with page.expect_navigation(wait_until="domcontentloaded"):
+                            page.get_by_role("button", name=action, exact=True).click()
+                        assert "selected=" in page.url, page.url
+                        opposite = "Активировать" if action == "Деактивировать" else "Деактивировать"
+                        assert page.get_by_role("button", name=opposite, exact=True).is_visible()
+
+                page.goto(base_url + "/admin/branches")
+                page.get_by_role("link", name="Добавить подразделение").click()
+                branch_name = f"V6 branch {suffix}"
+                page.locator("#branch-name").fill(branch_name)
+                page.locator("#branch-code").fill(f"V6-{suffix}")
+                submit_directory()
+                page.locator("#branch-name").fill(branch_name + " renamed")
+                submit_directory()
+                assert page.locator("#branch-name").input_value() == branch_name + " renamed"
+                toggle_directory()
+                page.get_by_role("link", name="← К списку").click()
+                page.locator("#admin-unit-query").fill(branch_name)
+                assert page.get_by_role("cell", name=branch_name + " renamed", exact=True).is_visible()
+
+                page.goto(base_url + "/admin/couriers")
+                page.get_by_role("link", name="Добавить курьера", exact=True).click()
+                courier_name = f"V6 courier {suffix}"
+                page.locator("#courier-full-name").fill(courier_name)
+                submit_directory()
+                page.locator("#courier-full-name").fill(courier_name + " renamed")
+                submit_directory()
+                assert page.locator("#courier-full-name").input_value() == courier_name + " renamed"
+                toggle_directory()
+
+                page.goto(base_url + "/admin/sections?tab=sections")
+                page.get_by_role("link", name="Создать секцию", exact=True).click()
+                section_name = f"V6 section {suffix}"
+                page.locator("#archive-section-name").fill(section_name)
+                submit_directory()
+                page.locator("#archive-section-name").fill(section_name + " renamed")
+                submit_directory()
+                assert page.locator("#archive-section-name").input_value() == section_name + " renamed"
+                toggle_directory(confirm=True)
+
+                page.goto(base_url + "/admin/sections?tab=shelves")
+                page.get_by_role("link", name="Создать полку", exact=True).click()
+                page.locator("#shelf-section-name").select_option(section_name + " renamed")
+                page.locator("#shelf-name").fill(f"V6 shelf {suffix}")
+                submit_directory()
+                page.locator("#shelf-name").fill(f"V6 shelf {suffix} renamed")
+                submit_directory()
+                assert page.locator("#shelf-name").input_value() == f"V6 shelf {suffix} renamed"
+                toggle_directory()
+                page.get_by_role("link", name="← К списку").click()
+                page.locator("#admin-storage-query").fill(section_name)
+                assert page.get_by_role("cell", name=f"V6 shelf {suffix} renamed", exact=True).is_visible()
+                for key, name, field in (
+                    ("shelves", f"V6 shelf {suffix} renamed", "#shelf-name"),
+                    ("sections", section_name + " renamed", "#archive-section-name"),
+                ):
+                    page.goto(base_url + "/admin/sections?tab=" + key)
+                    page.locator("#admin-storage-query").fill("")
+                    page.screenshot(path=artifact_dir / f"admin-v6-{key}-populated-application.png", full_page=True)
+                    row = page.locator("main tbody tr").filter(has=page.get_by_role("cell", name=name, exact=True))
+                    row.get_by_role("link", name="Открыть", exact=True).click()
+                    assert page.locator(field).input_value() == name
+                    page.screenshot(path=artifact_dir / f"admin-v6-{key}-detail-application.png", full_page=True)
+
+                page.goto(base_url + "/admin")
+                assert page.locator(".admin-v6-home .workspace-tile strong").all_inner_texts() == expected[1:]
+                assert page.locator(".admin-v6-home .workspace-tile").count() == 6
+                page.get_by_role("link", name="Аналитика", exact=True).click()
+                assert nav.get_by_role("link").all_inner_texts() == ["Аналитика движения", "Хранение"]
+                page.get_by_role("link", name="Заявки ЦО в работе", exact=False).click()
+                assert page.locator("#queue").is_visible()
+                page.screenshot(path=artifact_dir / "analytics-queue-application.png", full_page=True)
+                boxes_chart = page.locator("#boxes-chart")
+                boxes_chart.get_by_text("Значения по периодам", exact=True).click()
+                assert boxes_chart.get_by_role("table").get_by_role("row").count() == 8
+                page.screenshot(path=artifact_dir / "analytics-history-application.png", full_page=True)
+                nav.get_by_role("link", name="Хранение", exact=True).click()
+                page.wait_for_url("**/analytics/storage")
+                assert nav.get_by_role("link").all_inner_texts() == ["Аналитика движения", "Хранение"]
+                assert page.get_by_role("heading", name="Хранение медицинских карт").is_visible()
+                assert page.get_by_role("heading", name="Секции архива").is_visible()
+                page.screenshot(path=artifact_dir / "analytics-v5-storage-map-application.png", full_page=True)
+                page.get_by_role("link", name="Табличный реестр", exact=True).click()
+                assert page.get_by_role("region", name="Табличный реестр").is_visible()
+                page.screenshot(path=artifact_dir / "analytics-v5-storage-table-application.png", full_page=True)
+                page.get_by_role("link", name="Сбросить", exact=True).click()
+                assert page.locator("#v5-storage-number").input_value() == ""
+                nav.get_by_role("link", name="Аналитика движения", exact=True).click()
+                page.get_by_role("link", name="Коробки без размещения", exact=False).click()
+                assert page.locator('#v5-storage-filters select[name="placement"]').input_value() == "unplaced"

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Хранение медицинских карт — МедАрхив{% endblock %}
+{% block content %}
+<div class="analytics-v5-storage">
+<h1>Хранение медицинских карт</h1>
+<nav class="workspace-actions" aria-label="Вид реестра">
+{% for key,label in [('map','Визуально'),('table','Табличный реестр')] %}
+<a class="btn btn-secondary {{ 'active' if view==key else '' }}" href="{{ link(view=key) }}"{% if view==key %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>
+<form method="get" action="/analytics/storage" class="workspace-actions analytics-filters" id="v5-storage-filters">
+<input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="sort" value="{{ filters.sort }}">
+<label>Секция<select name="section" onchange="this.form.elements.shelf.value='';this.form.submit()"><option value="">Все секции</option>{% for name in sections %}<option value="{{ name }}" {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+<label>Полка<select name="shelf" onchange="this.form.submit()"><option value="">Все полки</option>{% for sh in shelves if not filters.section or sh.section_name==filters.section %}<option value="{{ sh.shelf_name }}" {% if filters.shelf==sh.shelf_name %}selected{% endif %}>{{ sh.shelf_name }}</option>{% endfor %}</select></label>
+<label>Размещение<select name="placement" onchange="this.form.submit()">{% for key,label in [('all','Все'),('placed','На полке'),('unplaced','Без размещения')] %}<option value="{{ key }}" {% if filters.placement==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Номер коробки<input name="number" id="v5-storage-number" value="{{ filters.number }}" autocomplete="off"></label>
+<a class="btn btn-secondary" href="/analytics/storage?view={{ view }}">Сбросить</a><noscript><button class="btn btn-secondary">Применить</button></noscript>
+</form>
+<div id="v5-storage-results">
+<div class="analytics-totals">
+{% for label,count,unit,url in [('На полках',placed,'коробок',link(placement='placed')),('Без размещения',total-placed,'коробок',link(placement='unplaced',section='',shelf='')),('Карт в коробках',total_cards,'медицинских карт',link(view='table'))] %}
+<a class="workspace-tile" href="{{ url }}"><strong>{{ label }}</strong><span class="analytics-metric">{{ count }}</span><small>{{ unit }}</small></a>
+{% endfor %}
+</div>
+<p class="muted">Физическая вместимость не определена. Итоги по текущей выборке.</p>
+{% if view=='map' %}
+<h2>Секции архива</h2><div class="v5-storage-grid">
+{% for name in sections if not filters.section or name==filters.section %}<a class="workspace-tile {{ 'is-selected' if filters.section==name else '' }}" href="{{ link(section=name,shelf='') }}"><strong>Секция {{ name }}</strong><span class="analytics-metric">{{ section_counts[name] }}</span><small>коробок</small></a>{% endfor %}
+</div>
+<h2>Полки{% if filters.section %} секции {{ filters.section }}{% endif %}</h2><div class="v5-storage-grid">
+{% for sh in shelves if (not filters.section or sh.section_name==filters.section) and (not filters.shelf or sh.shelf_name==filters.shelf) %}<a class="workspace-tile {{ 'is-selected' if filters.section==sh.section_name and filters.shelf==sh.shelf_name else '' }}" href="{{ link(section=sh.section_name,shelf=sh.shelf_name) }}"><strong>Полка {{ sh.shelf_name }}</strong><span class="analytics-metric">{{ shelf_counts[(sh.section_name,sh.shelf_name)] }}</span><small>коробок · {{ 'активна' if sh.is_active else 'неактивна' }}</small></a>{% endfor %}
+</div>
+<h2>Коробки</h2><div class="v5-storage-grid">
+{% for r in rows %}<a class="workspace-tile" href="{{ link(page=page,box_id=r.id) }}#detail"><strong>{{ r.box_number }}</strong><span class="analytics-metric">{{ r.card_count }}</span><small>карт · {{ r.shelf_name or 'без размещения' }}</small></a>{% endfor %}
+</div>
+{% else %}
+<form method="get" class="workspace-actions"><input type="hidden" name="view" value="table">{% for key in ['section','shelf','number','placement'] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endfor %}<label class="v5-storage-sort">Сортировка<select name="sort" onchange="this.form.submit()"><option value="number">По номеру коробки</option><option value="count" {% if filters.sort=='count' %}selected{% endif %}>По количеству карт</option></select></label><noscript><button>Применить</button></noscript></form>
+<div class="dashboard-table-wrap" role="region" aria-label="Табличный реестр" tabindex="0"><table class="dashboard-table"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт внутри</th><th>Размещение</th></tr></thead><tbody>
+{% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or '—' }}</td><td><a href="{{ link(page=page,box_id=r.id) }}#detail">{{ r.box_number }}</a></td><td>{{ r.card_count }}</td><td>{{ 'На полке' if r.placement_id else 'Без размещения' }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% if not rows %}<p class="muted">По выбранным фильтрам коробок нет.</p>{% endif %}
+{% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %}{% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
+{% if detail %}<section class="card" id="detail"><p class="muted">Архив / {{ detail.box.section_name or 'Без размещения' }}{% if detail.box.shelf_name %} / Полка {{ detail.box.shelf_name }}{% endif %} / {{ detail.box.box_number }}</p><div class="workspace-actions"><h2>Коробка {{ detail.box.box_number }}</h2><a class="btn btn-secondary" href="{{ link(page=page) }}">Закрыть</a></div><p>Медицинских карт: <b>{{ detail.cards|length }}</b></p>{% if detail.cards %}<div class="dashboard-table-wrap" role="region" aria-label="Состав коробки"><table class="dashboard-table"><thead><tr><th>Номер карты</th><th>ФИО</th></tr></thead><tbody>{% for card in detail.cards %}<tr><td>{{ card.card_number }}</td><td>{{ card.full_name }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p>Коробка пуста.</p>{% endif %}</section>{% endif %}
+</div></div>
+<script>
+(()=>{const input=document.getElementById('v5-storage-number'),out=document.getElementById('v5-storage-results');let timer,controller,seq=0;input.addEventListener('input',()=>{clearTimeout(timer);if(controller)controller.abort();const version=++seq;timer=setTimeout(async()=>{controller=new AbortController();const url=new URL(input.form.action);url.search=new URLSearchParams(new FormData(input.form)).toString();try{const response=await fetch(url,{signal:controller.signal,cache:'no-store'});if(!response.ok)throw Error();const doc=new DOMParser().parseFromString(await response.text(),'text/html');if(version!==seq)return;const next=doc.getElementById('v5-storage-results');if(!next)throw Error();out.replaceChildren(...next.childNodes);history.replaceState(null,'',url);}catch(e){if(version===seq&&e.name!=='AbortError')out.textContent='Не удалось обновить результаты.';}},300);});})();
+</script>
+{% endblock %}

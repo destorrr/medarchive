@@ -60,11 +60,18 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
                     VALUES (:sid,'extra_box',:actor,:box)
                 """),{**p,"box":boxes[0].id})
         assert error.value.orig.sqlstate == "23514"
+        extra = None
+        if discrepancy == "extra_box":
+            with pytest.raises(DBAPIError) as error:
+                async with c.begin_nested():
+                    await c.execute(text("INSERT INTO public.shipment_discrepancies (shipment_id,kind,recorded_by) VALUES (:sid,'extra_box',:actor)"),p)
+            assert error.value.orig.sqlstate == "23514"
+            extra = (await workflow.create_box(location_id=origin.id, actor_id=sender.id)).id
         await c.execute(text("""
             INSERT INTO public.shipment_discrepancies
-                (shipment_id,kind,recorded_by,expected_box_id)
-            VALUES (:sid,:kind,:actor,:expected)
-        """),{**p,"kind":discrepancy,"expected":boxes[1].id if discrepancy=="missing_box" else None})
+                (shipment_id,kind,recorded_by,expected_box_id,observed_box_id)
+            VALUES (:sid,:kind,:actor,:expected,:observed)
+        """),{**p,"kind":discrepancy,"expected":boxes[1].id if discrepancy=="missing_box" else None,"observed":extra})
         assert before == (await c.execute(text("""
             SELECT box_id,received_at FROM public.shipment_boxes WHERE shipment_id=:sid ORDER BY box_id
         """),p)).all()
@@ -97,6 +104,10 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
                 assert error.value.orig.sqlstate == "23514"
                 assert "unresolved discrepancies" in str(error.value.orig)
                 assert await c.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),p)=="in_transit"
+                await c.execute(text("""INSERT INTO public.domain_events(event_type,aggregate_type,aggregate_id,actor_user_id,payload)
+                    SELECT 'shipment.discrepancy_resolved','shipment',:sid,:actor,jsonb_build_object('discrepancy_id',id)
+                    FROM public.shipment_discrepancies WHERE shipment_id=:sid"""),p)
+                await c.execute(close,p)
             elif discrepancy != "correction":
                 await c.execute(close,p)
         await c.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
@@ -212,7 +223,7 @@ async def test_ordinary_individual_receipt_rehearsal(pg_session, discrepancy):
 
     assert history == (await c.execute(history_query,p)).all()
     assert await c.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),p) == (
-        "in_transit" if discrepancy == "extra_box" else "received"
+        "received"
     )
 
 

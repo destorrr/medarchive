@@ -690,3 +690,300 @@ I11 point 6 software CLOSED: 560b565 Foundation #1966 (46281284078), Dedicated #
 I11 point 7 software preparation complete: 7224b75 Foundation #1967 (46281662970) and Dedicated #353 (46281662933) successful. Fixed seven-item implementation scope complete in isolated CI; actual installation, physical HID, operational backup and site acceptance remain unperformed. No production deployment or authorization claimed. Existing backlog acceptance gaps are not silently closed.
 
 Final backlog reconciliation 2026-11-29: 9a2d126 Foundation #1968 / 46281979040 and Dedicated #354 / 46281979212 green. Updated stale statuses using confirmed I10/I11 evidence; retained explicit per-operation browser/concurrency, historical analytics and rollback coverage limitations plus first-site deployment/HID/backup acceptance. Existing-data reconciliation not applicable. No additional tasks or source changes; stop before first local deployment per owner.
+
+### 2026-11-30 — B09-1 / B11-1, ветка feature/ux-frontend-redesign
+
+- Базовый коммит f933f3b, проверены Git blob SHA всех пяти UX-08. Общая оболочка использует шапку, панели, размеры колонок и токены согласованного дизайна.
+- V8: список доступных коробок с переходом к составу, отметки коробок при формировании черновика, QR и ручная регистрация, реестр с фильтром даты создания. UX-09.4C оставляет открытой семантику общего отказа при пакетном формировании нескольких черновиков. Действующий обработчик сохраняет одну курьерскую группу за операцию.
+- V11: четыре показателя главной, раскрываемые карточки заявки, получения и коробки ЦО. P09 и полномочия остаются в существующих обработчиках. Визуальное сравнение состояний внешнего хранения, списания и всех этапов отправки ещё требуется.
+- V14: главная, раскрываемые отправления и заявки, переключение вида хранения, хронология объекта и реестры. Исторический период в реестре архива действует на завершённые отправления. Состояния расхождений, размещения и перегруппировки требуют отдельного сравнения на заполненной базе.
+- V6: главная с плитками, реестр пользователей и раскрываемая карточка сотрудника. Остальные справочники, аудит и корректировки используют общую оболочку, их детальные состояния ещё требуют визуальной приёмки.
+- V5: плитки текущих очередей, итоги и графики с реальными данными, общая шкала для передачи и получения карт. Детализация исторических графиков остаётся открытой. В прототипе раздел хранения виден внутри аналитики. Действующий /storage разрешён архиву и администратору, поэтому право dashboard_view у ЦО не даёт перехода в этот реестр.
+- Скриншоты сняты в Chromium с синтетическими учётными записями на PostgreSQL 16. Сравнивались пять стартовых экранов, размеры, шапка, панели и мобильная компоновка. Совпадение всех внутренних рабочих состояний не подтверждено. B09-1 и B11-1 остаются открыты.
+- Локальные проверки: PostgreSQL 16.16, Alembic до 0059_credential_ledger. Исторический набор на чистой базе: 443 passed, 88 skipped. Целевой серверный набор: 36 passed. Целевой Chromium: 3 passed, включая QR-ввод с клавиатуры, повторный скан, неверный QR и повторное открытие коробки из списка. Ветка добавлена в условия запуска обоих CI workflows; удалённый CI на ней ещё не запускался.
+
+### 2026-11-30 — функциональная навигация после локальной приёмки 9e038e99, PR №2
+
+- Главное меню каждой рабочей роли задано по утверждённым прототипам. Серверные списки доступных маршрутов не участвуют в его построении. Филиал после входа на целевой схеме открывает коробки, а распределение, черновики и реестр находятся внутри «Отправлений».
+- ЦО: внешний учёт, списание и история доступны из «Карты ЦО». Комплектование и распределение находятся внутри «Отправка коробок». Текущие и завершённые заявки разделены.
+- Архив: размещение, перегруппировка, поиск и история доступны из «Хранения». Отдельно открываются загрузка по секциям и полкам, исходящие отправления и завершённая приёмка. Раздел «Заявки ЦО» содержит текущие и завершённые заявки и переход к списанию.
+- Администратор: семь пунктов V6, восстановление и история доступны из поиска объектов. Аналитика сохраняет проверку dashboard_view, переход от итогов к графикам и навигацию «Аналитика движения / Хранение» для ролей с существующим доступом к хранилищу.
+- Открыто: подготовка нескольких курьерских групп одним действием до проведения серверной команды, полная переработка рабочих карточек и сверка всех заполненных и исключительных состояний с V8/V11/V14/V6/V5. Права на хранилище для ЦО остаются прежними. B09-1 и B11-1 остаются открыты.
+- Локальная проверка: 4 Chromium-теста, 6 целевых HTTP/серверных тестов и 4 исторических HTTP-теста прошли на PostgreSQL 16. Браузерный сценарий охватил QR, формирование черновика, передачу курьеру, приёмку архивом и отправку групповой заявки ЦО. Исправлен сбой отображения состава сохранённого черновика заявки. Сняты стартовые и заполненные состояния всех пяти рабочих интерфейсов.
+- ЦО: карточка заявки открывается из реестра и автоматически после создания черновика. Поиск кандидатов и правка состава остаются внутри карточки; просмотр ограничен автором. Повторно прошли браузерный набор и защищённый HTTP-сценарий P09, дополненный открытием сохранённой карточки.
+
+### 2026-11-30 — внутренние рабочие экраны UX-08, PR №2
+
+- Исправлены устаревшие ожидания Foundation #1974/#1975. Поиск и история проверяются в соответствующих рабочих контекстах, манифест и редактирование проверяются в отдельных карточках. Проверки бизнес-операций и запрета доступа сохранены.
+- V8: компактное однострочное поле QR с прежним форматом, раскрываемый поиск и ручное создание, состав коробки сразу под действиями. Сохранены отдельная регистрация и QR-этикетка. В отправлениях остаётся один курьер на черновик. UX-09.4C прямо оставляет открытой семантику пакетного отказа: общий откат либо независимые результаты групп.
+- V11/V14: отдельные карточки заявок и получения. Приёмка архива показывает коробки, расхождения и хронологию, после приёмки доступен переход к размещению. Карточка коробки открывается отдельно от реестра хранения. Защищённые команды P09 и PostgreSQL ACL сохранены.
+- V6: карточка сотрудника имеет четыре вкладки, формы используют прежние защищённые операции. V5: детализация очереди сохраняется при смене периода или маршрута, данные читаются из PostgreSQL. Дублирующие блоки быстрых действий убраны из ЦО и архива.
+- Локальный полный набор на исторической схеме: 443 прошли, 89 пропущены. Целевой набор Foundation: 36 прошли. На целевой схеме Chromium: 4 прошли, сняты пары заполненных состояний пяти интерфейсов.
+- На приёмке остаются сценарии нескольких курьерских групп, детальные состояния комплектования, размещения и перегруппировки, справочников, поиска объектов и исторических графиков. B09-1 и B11-1 открыты.
+
+### 2026-11-30 — восемь оставшихся экранов UX-08, PR №2
+
+- Филиал V8: распределение отдельных коробок и групп по курьерам, просмотр и очистка назначений, создание независимых черновиков одним действием. Все защищённые команды создания и резервирования работают в общей транзакции. Детерминированные ключи и корреляция привязывают повтор к исходному полному составу. Откат при ошибке второй группы проверен на черновиках, резервах, событиях и журнале команд. Передача каждого черновика проверена отдельно.
+- Филиал V8: состав коробки представлен компактными строками. Видны имя, номер, дата рождения и индивидуальное удаление карты.
+- ЦО V11: карточка заявки показывает таблицу карт с результатом архива и фактическим временем получения ЦО. Формы редактирования, отправки и отмены остаются в карточке. Серверные правила P09 сохранены.
+- ЦО V11: открытие отдельной карточки комплектования, добавление существующих карт, выбор коробок флажками и переход к черновикам и реестру. Создание новых карт через комплектование ЦО недоступно.
+- Архив V14: в карточке отправления каждая коробка имеет статус и контекстные действия, расхождения и хронология выделены отдельно. Для принятой коробки открывается её карточка хранения.
+- Архив V14: размещение, перемещение и перегруппировка доступны в контексте выбранной коробки, сохранены общие операции и защищённые проверки склада.
+- Администратор V6: формы изменения и активации филиала, курьера и полки вынесены в карточки. В поиске администратора можно открыть историю коробки по номеру или найти карту по точному номеру. Четыре вкладки сотрудника сохранены.
+- Аналитика V5: раскрываемая таблица значений по периодам использует те же ряды PostgreSQL, что и графики и итоги.
+- Проверки: полный локальный набор 443 прошли и 90 пропущены; целевой серверный набор Foundation 37 прошли. Визуальные сравнения собраны для восьми рабочих состояний на синтетических данных. Технические проверки не закрывают B09-1 и B11-1 до приёмки владельцем.
+
+Branch V8 owner rejected prior partial parity; F-01/F-02: direct prototype-shaped packing list/count/writeoff, compact scanner, toggle panels, HTMX debounced lookup, two-column manual form and separate duplicate confirmation. Retain contextual standalone registration and print per approved operations. CI pending; reserved-box read-only state and unified shipment screen remain to implement, no other role changes. B09-1/B11-1 open.
+
+Branch V8 F-03–F-05: 36ce951 green #1980/#1981/#361; unified transfer page distribution, group edit, drafts and date-filtered sent registry; existing protected commands unchanged. Legacy schema single-draft compatibility retained. CI pending. F-01 read-only reserved-box state and F-06 owner acceptance remain.
+
+Branch V8 F-01/F-06: dc3a683 Foundation #1982/#1983 browser failure (couriers added in separate session after transfer page load; stale select options), Dedicated #362 green. Refresh test after directory creation. Reserved boxes visible within existing branch location scope, read-only composition, disabled writeoff/removal, no scanner/search/manual edit; mutation checks retained. Browser regression added. F-01–F-05 implementation complete pending CI and owner acceptance; no other roles changed.
+
+
+### F-06 — замечания локальной приёмки филиала V8
+Владелец выявил шесть дефектов: отсутствие сообщения при назначении курьера без коробок, отсутствие фактической блокировки коробки в черновике, несогласованный номер коробки, термин «Манифест», неверные подразделения маршрута, лишняя кнопка отдельной регистрации. Первым исправлением возвращено сообщение V8 и удалена лишняя кнопка; браузерные проверки обновлены. Остальные четыре дефекта открыты. CI и повторная локальная приёмка ожидаются. Прототип не изменён.
+
+F-06: Foundation #1986/#1987 failed because HTTP test still required removed registration link; Dedicated #364 passed. Corrected outdated HTTP assertion, restored department names in shipment register/detail and composition heading, added explicit packing removal guard. Box numbering and actual lock acceptance remain open. CI pending.
+
+F-06: Foundation #1988/#1989 and Dedicated #365 succeeded at 75af0730. D-17 requires a short readable unique number, V8 demonstrates BX-125, BX-126. Added PostgreSQL sequence and migration 0060 for new box display numbers BX-<integer>, retaining existing identifiers, protected packing ACL and ledger. Added protected packing numbering assertion. CI and local acceptance pending.
+
+F-06: CI #1990/#1991/#366 failed after successful migration 0060 because two workflow assertions still required 0059_credential_ledger. Updated both exact revision assertions to 0060; no change to migration or security checks. CI pending.
+
+F-06: CI #1992/#1993/#367 succeeded at ca80276. Owner local feedback: search/manual panels must be mutually exclusive; shipment register must use existing tabular register on /transfer, not separate cards/page. Reused shared register template, added status/period filters and historical composition counts, branch detail return link, browser regressions. CI and local acceptance pending.
+
+F-06: CI #1994/#1995/#368 succeeded at aa0b023. Owner explicitly approved prototype-first implementation for all five workspaces: read complete approved HTML/CSS/JS, reproduce structure, design, interactions, validations, messages and focus behavior, connect existing protected server commands; consult business/technical documents for backend rules and later owner corrections only. Do not reinterpret UI, modify approved prototypes or expand scope. Compare application with reference, test concrete differences, verify CI and obtain local acceptance before next workspace. Branch V8: restored return-to-scan focus/reset, removal/cancel/handover confirmations, assignment feedback and exclusive draft editing. CI pending.
+
+F-06: CI #1996/#1997/#369 succeeded at e75f8d03. Owner reported preliminary branch acceptance with a remaining filter alignment issue; scoped CSS correction aligns date labels, controls and buttons in the embedded register, with browser regression assertions. Owner directed archive V14 next after local verification; CO follows later. CI and final branch verification pending.
+
+F-06: owner confirmed filter alignment locally and directed archive V14 next. Foundation #1998/#1999 failed only browser assertion requiring computed inline-flex on a flex item (CSS blockification yields flex); Dedicated #370 succeeded. Corrected assertion to accept both equivalent computed values, retaining center alignment and height checks. Started archive V14 from approved HTML/CSS/JS (unchanged blob 106c4626): home four task metrics, count incoming shipments rather than boxes, prototype wording and metric styling. Remaining archive screens and CI pending.
+
+Archive V14 receipt: implemented prototype list, work/completed/all modes and date filters, receipt progress, detail actions and confirmations, discrepancy history. Missing-box clear-before-receive server change remains to be committed separately; do not treat receipt as complete until that change and CI. Branch acceptance CI #2000/#2001/#371 succeeded.
+
+Archive V14: Foundation #2002/#2003 failed on obsolete incident page markup assertion; Dedicated #372 passed. Updated the assertion and terminology. Migration 0061 restores clear-before-receive and blocks receipt while missing mark is unresolved, preserving protected commands and history; updated CI target revision and browser scenario. CI pending.
+
+Archive V14: Foundation #2004/#2005 failed because full logistics HTTP test still expected receipt before clearing missing mark; Dedicated #373 succeeded. Updated test to assert blocked receipt, clear marks, then receive. Started storage V14: operational /storage worklist defaults to unplaced and has three prototype tabs, box number/location/count and open/place action; occupancy report remains separate. Box detail and CI pending.
+
+Archive V14: Foundation #2006/#2007 failed on expired SQLAlchemy test objects after rollback, Dedicated #374 passed. Refreshed shelf/actor fixtures after rejected operations. Storage detail now uses V14 header, collapsible composition table with birth dates, collapsible cycles and history link. Existing placement actions remain accessible; inline operations and full cycle membership timeline still pending. CI pending.
+
+Archive V14: Foundation #2008/#2009 failed on protected discrepancy test expecting old order; Dedicated #375 succeeded. Updated runtime ACL test to assert receipt blocked until mark cleared. Box detail now has direct place/move dialog and remove confirmation returning to box; repack still links to existing focused operation. CI pending.
+
+Archive V14: Foundation #2010/#2011 passed application/protected tests but failed obsolete browser navigation to placement page; Dedicated #376 passed. Browser now checks direct box dialogs. Added inline repack dialog, reservation-filtered cards, target/new box and cycle membership history. CI pending. Box history remains linked.
+
+Archive V14: Foundation #2012/#2013 and Dedicated #377 passed at 2b941c1. Added inline box operation history; started grouped archive request V14 four tabs, list and detail layout, ready count and start/handover confirmations. Remaining request dialogs, printing, source history and no-ready behavior pending. CI pending.
+
+Archive V14: CI 2014/2015/378 passed. Implemented item-result, draft and cancellation dialogs, printable register, request chronology and source box lookup. Explicit no-ready completion remains pending (protected process currently auto-completes); original shelf snapshot and shipment chronology still pending. CI pending.
+
+Archive V14: CI #2016/#2017/#379 passed at cf1e008. Migration 0062 replaces automatic no-ready closure with explicit protected complete_empty command; UI confirmation and legacy path updated. Tests for old auto-close expectations still need alignment; new CI pending.
+
+Archive V14: CI #2018/#2019 failed on two obsolete automatic-completion assertions, Dedicated #380 on old expected migration head. Updated both tests to verify processing before explicit completion and the dedicated head check. Added original shelf lookup at extraction and linked shipment history. New CI pending.
+
+Archive V14: Foundation #2020/#2021 failed on the remaining runtime protected grouped processing test; Dedicated #381 passed. Updated test to verify explicit completion, permission rejection and idempotent replay. Implemented outgoing archive register tabs, seven-day dates for history/all and navigation to parent request. New CI pending.
+
+Archive V14: Foundation #2022/#2023 failed because ORM Shipment lacks target-only request_id; Dedicated #382 passed. Replaced ORM access with target-schema checked SQL projection and preserved old-schema register. Implemented occupancy four metrics, expandable active section/shelf hierarchy and table with card-number/name search. CI pending.
+
+Archive V14: Foundation #2024/#2025 and Dedicated #383 passed at 61a4cc9. Occupancy search now updates results automatically after 250 ms, retains focus and discards stale responses. Added browser regression for card number and empty results. Final CI and actual visual owner acceptance pending.
+
+Archive V14: Foundation #2026/#2027 and Dedicated #384 passed at cb6e25f. Final source comparison removed duplicate legacy subnavigation from primary storage/grouped request screens and completed section card totals and expanded/collapsed labels. Visual acceptance by owner remains pending; no claim of pixel-level verification.
+
+Archive V14: Foundation #2028/#2029 failed only on obsolete nested navigation assertion; Dedicated #385 passed. Browser navigation now checks actual V14 storage tabs, absence of the removed legacy link and captures all six primary archive views. New CI pending; owner visual acceptance remains pending.
+
+Owner rejected archive V14 visual acceptance based on screenshots despite green CI. Reopened approved prototype and replaced archive layout styling with separately loaded versioned scoped stylesheet, rebuilt occupancy section/shelf cards, two-line timeline, print-only template and extra-box dialog; added computed-style and print tests. Full visual parity remains subject to actual browser verification. Prototype unchanged.
+
+Archive V14: Foundation #2032/#2033 failed on obsolete incoming shipment card-list assertions in four HTTP test cases; Dedicated #387 passed. Tests now assert box-level receipt and absence of the removed card list, retaining the existing end-to-end custody and placement assertions. CI pending.
+
+Owner archive V14 second review: replaced native confirms with prototype-style modal, aligned request controls and courier dialog, card badges, composition toggle/table, storage error redirect and occupancy grid. Remaining: receipt and box event enrichment, protected not-found correction, eligibility of unplaced cards, receipt integrity diagnosis. CI pending.
+
+Archive V14 owner review: descending request/shipment timeline, receipt actor and box number, ruCount inflections, aligned regroup checkbox rows, error redirect and specific protected-command error messages. Actual failing regroup data not available; root cause not yet reproduced. CI pending.
+
+Archive V14: Dedicated #390 passed, Foundation #2038 failed on computed justifyContent value. Replaced keyword assertion with measured row/checkbox/text geometry and explicit two-column checkbox grid. New CI pending.
+
+
+## ЦО V11 — начало реализации (2026-12-03)
+
+По указанию владельца дизайн архива принят в первом приближении; окончательная приёмка V14 не завершена. Исправление серверной перегруппировки отложено. Начата реализация ЦО по неизменённому UX-08-02-CO-APPROVED-V11.html: ролевое меню, геометрия и оформление главной страницы, четыре показателя с пояснениями. Существующие маршруты и серверные подсчёты на этом шаге сохранены; соответствие фильтров и подсчётов V11 проверяется при реализации реестров. Проверки нового коммита ещё не подтверждены.
+
+
+## ЦО V11 — заявки в архив
+
+CI 8609e51: Foundation 47065960097 и 47065968271, Dedicated 47065959899 — success. Реестр заявок переведён на таблицу V11, фильтры периода и статуса, создание пустого черновика, продолжение черновика, автоматический поиск ФИО, индивидуальные операции состава, связанное отправление и хронология. Используются существующие защищённые команды; SQL-схема и прототипы не изменены. Браузерный сквозной сценарий обновлён под V11. CI нового коммита ещё не подтверждён.
+
+
+## ЦО V11 — получение карт
+
+CI 361f94a: Foundation #2053/#2054 и Dedicated #398 — success. Ошибки ACL и типа параметра создания черновика исправлены без расширения полномочий. Реестр получения, фильтры, карточка отправления, выбор карт, счётчик, подтверждение и хронология реализованы в 0a97725, 7a61dfa, 9e0963f, 43d7195. Ответственность до подтверждения сохраняет архив. Итоговый CI и визуальная приёмка этого раздела ещё не подтверждены. Следующий раздел — карты ЦО и внешнее хранение.
+
+
+## ЦО V11 — реестр карт и внешнее хранение
+
+CI fc38f6d: Foundation #2063/#2064 и Dedicated #403 — success. CI 678505b: Foundation #2065/#2066 и Dedicated #404 — success. Реестр карт открывается непосредственно из меню ЦО; реализованы фильтры, карточка, выбор карт, форма внешнего хранения, возврат с комментарием, отображение истории. Действующие защищённые команды сохранены. Тестовые ожидания приведены к V11, проверки переходов и прав сохранены. CI нового коммита и визуальная приёмка не подтверждены.
+
+
+## ЦО V11 — отправка коробок
+
+CI cf65905: Foundation #2073/#2074 и Dedicated #408 — success. Реестр коробок, статусы, отдельное наполнение с QR и поиском ФИО, списание пустых коробок и подготовка черновика на одной странице перенесены по V11. Тестовые ожидания обновлены. Новый CI и визуальная приёмка не подтверждены.
+
+
+## ЦО V11 — отправления
+
+CI 74a40e1: Foundation #2075/#2076 и Dedicated #409 — success. Реестр отправлений с фильтрами периода и статуса, список коробок, карточка отправления, передача курьеру и отмена черновика, хронология и переходы с главной реализованы по V11. Учебная имитация приёмки не перенесена. Другие роли сохраняют свои шаблоны. Итоговый CI и визуальная приёмка не подтверждены.
+
+
+## ЦО V11 — итоговый проход
+
+CI 42d8c28: Foundation #2079/#2080 и Dedicated #411 — success. Все шесть разделов реализованы. При прямой сверке CSS с утверждённым V11 уточнены QR-панель, форма внешнего хранения, индикатор состава коробки, ссылки и хронология. Проверка нового коммита и визуальная пользовательская приёмка остаются открытыми.
+
+
+CI 7c963c2: Foundation #2081/#2082, Dedicated #412 — success. Browser acceptance screenshots are generated by the tests but were not published by CI. Enable publication of synthetic fixture screenshots for seven days and capture all six CO navigation screens; visual acceptance remains open until actual images are reviewed.
+
+
+CI da38498: Foundation #2083/#2084 and Dedicated #413 — success. Artifact 15707767912 downloaded; reviewed the CO reference and application home, all six navigation screens and packing detail. Overall composition matches the reference; long synthetic card numbers caused birth-date wrapping. Corrected registry table wrapping and horizontal overflow. Full screen-by-screen visual equivalence and user acceptance remain open; the latest CSS change requires CI and a fresh screenshot.
+
+
+## Короткие номера заявок P09
+
+CI dd917d3: Foundation #2085/#2086 и Dedicated #414 — success. По решению владельца UUID остаётся внутренним идентификатором; постоянный номер P09-N присваивается PostgreSQL автоматически, начиная с 1. Существующие заявки нумеруются по created_at/id. Номер уникален, не меняется при переходах и не используется повторно после отмены. Отображается в ЦО, архиве, связанных отправлениях и печати. Допустимы пропуски последовательности при откате транзакций. Новый CI не подтверждён.
+
+
+## CO-V11-FINAL — согласованная доводка
+
+Первый пакет: общие показатели ЦО, активные заявки с главной, видимость отменённых заявок, отметка отсутствия размещения, сброс поиска, прямой переход в новую коробку, сохранение контекста при ошибках упаковки, возврат к реестру после отмены отправления. Браузерный сценарий создания коробки уточнён. CI и остальные пункты CO-V11-FINAL открыты.
+
+
+CO-V11-FINAL, пакет 2: CI f627d28 — Foundation #2091/#2092, Dedicated #417 success. Уточнены состояния карт, подтверждения передачи и возврата, обязательность комментария возврата на сервере, сохранение карточки, история завершённых циклов, номер полученной карты в хронологии. Добавлены HTTP-проверки возврата и браузерная проверка хронологии. Итоговый CI и снимки остаются открытыми.
+
+
+## 0063 — upgrade with retained requests
+
+Local acceptance reported pending AFTER constraint-trigger events on a populated 0062 database. The 0063 revision now flushes deferred constraints with SET CONSTRAINTS ALL IMMEDIATE before further DDL, without autocommit or disabling triggers. Revision ID and resulting schema remain unchanged for the already upgraded local stand. Added a committed-data upgrade regression in a separate CI database, preserving chronological numbering and fulfillment/history. New CI pending.
+
+
+## ЦО V11 — локальная приёмка 2026-12-03
+
+Исправлены пустые границы дат, высота сброса периода, формат истории внешнего хранения, поиск ФИО в реестре, модальные подтверждения и сообщения об ошибках вместо браузерных окон, названия столбцов отправлений. Убраны дублирующие уведомления об успехе в ЦО, когда результат операции виден на экране. Возврат с внешнего хранения подтверждается одним существующим модальным окном. Ответственность P09 отображается согласно утверждённому UX-08-06: назначенный курьер до фактической приёмки, затем получатель. Добавлены проверки HTTP и браузера. CI ожидается.
+
+
+## Archive V14 — discrepancy closure repair
+
+Local acceptance reported shipment closure blocked by already resolved extra-box observation. Revision 0064 replaces the two trigger functions and protected discrepancy command without touching existing rows or reinstalling triggers. Missing-box effective receipt remains mandatory; new extra observations require an existing non-manifest box. CI adds retained ordinary shipment upgrade and receipt coverage. Verification pending.
+
+
+## Archive V14 — empty unplaced box writeoff
+
+Exposed existing protected box writeoff on storage detail for active empty unplaced archive boxes, including boxes removed from shelves. No schema change. Modal confirmation, return to unplaced worklist, preservation of history. Protected storage regression checks full/placed rejection and both eligible cases. CI pending.
+
+
+## Administrator V6 — implementation start
+
+Baseline 786cc27: Foundation #2109/#2110, Dedicated #426 success. Read approved UX-08-04-ADMIN-APPROVED-V6 HTML/CSS/JS. First package aligns home six tiles, heading, explanatory text and navigation title. Analytics remains accessible via account header as a separate workspace; incident route and existing permissions remain unchanged. Browser assertion checks six approved tiles. Next: users, directories, archive structure, global object viewing and security audit. CI pending.
+
+
+Admin V6 users package 1: baseline 58d35b6 Foundation #2113/#2114 Dedicated #428 success. Implemented six-column user register, automatic name/login search and activity filter, separate creation screen with role-dependent branch and administrator password fields. Existing creation security and server validation retained. HTTP/browser tests adjusted. Profile tabs and remaining directories next; CI pending.
+
+
+Admin V6 user detail: baseline d7d85a0 all three CI success. Aligned profile, explicit activation/deactivation dialog, role-dependent fields, immutable login, password reset modal, permission status and five-column history. Preserved additional existing archive permissions and password/security checks. Permission changes return to same tab. CI pending.
+
+
+## Administrator V6 — final acceptance, pass 1
+
+Baseline e32d56c: Foundation #2137/#2138 and Dedicated #440 success. All eight initial UI blocks are implemented, not yet accepted. Removed the legacy administrator search fallback for query-only URLs and fragments; aligned P09 number display with existing numbering and card location with actual shelf/external custody. Added regression for query-only navigation and screenshots for all seven admin navigation entries. New CI pending. Remaining: compare actual screenshots with approved V6, department system-unit editing/status rules, strict section selection at command boundary, object composition/history and access tests, audit object/result accuracy, complete workflow and responsive acceptance. Do not mark V6 closed based solely on CI.
+
+
+Admin V6 acceptance pass 2: baseline 2e8ba12 all three CI success. Artifact 15866575272 published; visual review still open. Protected shelf create/update now requires an existing active section via revision 0066; regression covers missing section on create/update. Branch mutations return to the selected card. System-unit mutation remains open. New CI pending.
+
+
+Admin V6 acceptance pass 3: baseline 67451c8 Foundation #2141/#2142 and Dedicated #442 success. Revision 0067 extends protected directory commands to singleton units with immutable type/id, rename/status, audit, active-user/inventory/shipment/request guards and user assignment guard. Added unit card actions and protected runtime test. CI pending; audit presentation and visual acceptance remain open.
+
+
+Admin V6 acceptance pass 3 CI repair: 98d74f3 Dedicated #443 success; Foundation #2143/#2144 fail during Chromium fixture insertion of active archive users before singleton locations exist. Seed missing singleton locations and flush before creating users; preserve the assignment trigger. Regression checks rejection of reactivation in an inactive unit and success after unit activation. CI pending.
+
+
+Admin V6 acceptance pass 4: baseline 4c64bd6 Foundation #2145/#2146 and Dedicated #444 success. Audit now displays allowlisted historical object names, explicitly marked current-name fallback, and known successful event outcomes; same presentation in employee history. Added presentation regression. CI pending. Object composition and visual acceptance remain open.
+
+
+Admin V6 acceptance pass 5: baseline f459a59 Foundation #2147/#2148 and Dedicated #445 success. Global object detail now includes packed cards in shipment manifests, request-item status and historical box cycle memberships including removed cards. Added real shipment workflow assertions for manifest and cycle history. CI pending. Full historical event completeness, all registry detail access tests, screenshot comparison and responsive acceptance remain open. The extra cycle history table is a functional extension to the prototype's conditional composition/history and needs visual acceptance.
+
+
+Admin V6 acceptance pass 6: baseline 6b0c07c Foundation #2149/#2150 and Dedicated #446 success. Downloaded artifact 15911424685 and visually inspected seven application navigation screenshots and reference home. Main composition/colors close; tile height, table header fill and extra object navigation differ. Scoped CSS correction for tile minimum height and white table headers; generate reference screenshots for all seven screens and employee tabs. Extra operational links remain pending reconciliation with approved recovery permissions. New CI pending; full screen-by-screen comparison not yet completed.
+
+
+Admin V6 acceptance pass 7: baseline f119ca0 Foundation #2151/#2152 and Dedicated #447 success. Downloaded artifact 15912004051 and reviewed paired screenshots for seven navigation screens. Corrected shell width/grid, heading spacing and tile typography, and moved archive tabs above the registry title as in reference. Capture application and reference at identical 1440x900 viewport and capture all employee tabs. Synthetic data differ, and full-height screenshots may differ in length. Additional object action navigation retained pending reconciliation with existing recovery workflow. New CI pending; visual acceptance remains open.
+
+
+Admin V6 acceptance pass 8: baseline 27d2669 Foundation #2153/#2154 and Dedicated #448 success. Reviewed 11 paired screenshots from artifact 15913385477 at 1440x900. Registry typography is smaller than reference; detail controls are heavier; employee capture accidentally selected an inactive historical fixture. Corrected scoped typography and responsive shell; select current active archive employee and check permission/reset controls; assert no horizontal document overflow at seven widths on seven navigation screens and four employee tabs. Reference employee is an active admin, application is active archive employee, so content remains role-dependent. Extra search navigation and visual/functional acceptance remain open. CI pending.
+
+
+Admin V6 acceptance pass 8 CI repair: cf2447c PR Foundation #2156 and Dedicated #449 passed; push Foundation #2155 failed in QR duplicate registration browser scenario. The scan helper waited for a load state that could already be satisfied by the previous document. Arm navigation expectation before Enter, including same-URL reloads. Preserve duplicate registration and packing assertions. New CI pending.
+
+
+Admin V6 acceptance pass 9: baseline a997b05 Foundation #2157/#2158 and Dedicated #450 success, including 77 responsive overflow assertions. Removed redundant top-level object actions navigation from global search; preserved existing restore/history access in collapsed supplementary disclosure on cards registry. Browser scenario now checks absence of duplicate navigation and opens disclosure before recovery navigation. This disclosure is a deliberate compatibility deviation from the approved read-only reference, pending final acceptance. No role or database changes. New CI pending.
+
+
+Admin V6 acceptance pass 10: baseline 41b0127 Foundation #2159/#2160 and Dedicated #451 success. Extended authenticated Chromium acceptance with real branch, courier, section and shelf creation, rename, deactivate/reactivate and registry rediscovery; section confirmation handled explicitly. No production changes. CI pending. Employee mutation workflows, object detail coverage and final visual reconciliation remain open; supplementary recovery disclosure is still a documented deviation.
+
+
+Admin V6 acceptance pass 11: baseline 3454bb8 Foundation #2161/#2162 and Dedicated #452 success, including directory mutation browser scenarios. Added disposable employee creation, profile rename, grant/revoke card_correct and dashboard_view, reset-dialog required password and cancellation, status-dialog cancellation, deactivate/reactivate, history rendering and final deactivation. Actual password reset is not exercised by this addition; object details and visual reconciliation remain open. No production changes. New CI pending.
+
+
+Admin V6 acceptance pass 12: baseline 58fc4aa Foundation #2163/#2164 and Dedicated #453 success. Added actual password-reset browser flow on disposable account (no-store, session invalidation, temporary credential login, required password change), and global read-only detail checks for real cards, shipments, boxes and requests created in cross-role QR scenario. Captures four detail screenshots, never the temporary password. CI pending. Final visual reconciliation and documented prototype deviations remain open.
+
+
+Admin V6 acceptance pass 12 CI repair: baseline 9784ae8 Dedicated #454 passed; Foundation #2165/#2166 both failed on two newly added browser assertions. Global shipment register now displays the same № prefix as branch register and accepts searches with or without it. Revoked session test asserts HTTP 401 and Session revoked before navigating explicitly to login, matching existing security contract; verifies dashboard access after mandatory password change. No security logic or prototype changes. New CI pending.
+
+
+Admin V6 acceptance pass 12 CI repair 2: baseline 26dbf2f Dedicated #455 passed; Foundation #2167/#2168 both report 3 browser tests passed and 1 failed. Actual password reset scenario passed. Shipment detail opens correctly, but composition row filter incorrectly nests a region locator inside each row. Use relative cell locator and assert exactly one box row with nonempty number; preserve all manifest, cycle and request checks. No application changes. New CI pending.
+
+
+Admin V6 acceptance pass 12 CI repair 3: de72483 Dedicated #456 passed; Foundation #2169/#2170 both fail on missing card in ordinary shipment detail. Root cause: target ordinary shipment manifests are intentionally box-only; direct shipment_cards query misses packed cards. Reuse existing manifest_cards service (draft membership, historical handover events, legacy/card-only manifests) instead of duplicating manifest logic. Preserve cross-role assertion after extraction and add composition diagnostics. No schema or business-rule changes. CI pending.
+
+
+Admin V6 acceptance pass 13: baseline 6ce3d0d Foundation #2171/#2172 and Dedicated #457 success, including historical box shipment composition and credential reset. Downloaded artifact 15916030283 and reviewed all 11 paired navigation/employee captures at 1440x900. Align profile save/status buttons in one wrapping row without nesting forms; remove redundant employee history heading. Browser assertion added. Still open: reference captures of object details and populated storage, role-matched employee captures, explicit disposition of supplementary recovery navigation and cycle history. Real data, authenticated header, and pagination differ from demo. CI pending; do not close V6 yet.
+
+
+Admin V6 acceptance pass 14: baseline 788b8be Foundation #2173/#2174 and Dedicated #458 success. Expanded visual evidence to reference archive-role employee (petrov), both populated storage registries and their details, and all four reference object detail screens matching existing application captures. Application storage screenshots use real synthetic records created in the authenticated browser. No prototype or production changes. CI pending; comparison of new pairs and disposition of remaining reference deviations still open.
+
+
+Admin V6 acceptance pass 15: e45e1e8 Foundation #2175/#2176 and Dedicated #459 success. Downloaded artifact 15916287262 and inspected 19 paired screenshots (38 images). Correct section registry heading/tab order, retain tabs on shelf detail, align save/status controls in one row using independent forms, translate observed raw object event codes in admin details. Remaining deviations: supplementary recovery disclosure, separate box cycle table, additional archive permissions and fixed singleton department display instead of a selector. No changes to approved prototype, permission rules or database. No final acceptance yet; CI pending. Actual synthetic data and reference demo data differ.
+
+
+Admin V6 acceptance pass 16: baseline 7907084 Foundation #2177/#2178 and Dedicated #460 success. Employee registry, creation and profile now use actual singleton location names and status from PostgreSQL; fixed role-compatible system unit is presented as a disabled single-option selector, without introducing a branch ID or changing assignment rules. Browser regression verifies the selector. Remaining explicit deviations: recovery access, detailed box cycle history, existing archive permissions. No prototype or schema changes. CI pending.
+
+
+Admin V6 acceptance pass 17: baseline f93be80 Foundation #2179/#2180 and Dedicated #461 success. Reviewed UX-06 object detail contract §§47.8–47.10 and UX-09-04G writeoff mapping: historical box cycles and explicit writeoff grant must remain available, as must authorized card restoration. Grouped existing archive-specific permission controls in a collapsed supplementary disclosure, moved cycle history into a collapsed disclosure after the standard history table; no changes to commands, access rights or data. Browser checks cover opening both disclosures. These are deliberate residual UI deviations, not approval of a revised V6. Existing recovery disclosure remains. Separate historical cycle detail and ordinary shipment manifest scope require further contract reconciliation (UX-06 §47.9). CI pending.
+
+
+Admin V6 acceptance pass 18: f6d277a Foundation #2181/#2182 and Dedicated #462 success. UX-06 §47.9 requires summary-only previous cycles and independently authorized drill-down. Implemented admin-only historical cycle route scoped to box and immutable closed cycle ID; list returns dates/count only, detail returns membership records and explicitly linked events; no-store. Browser asserts no card number in summary, correct historical membership, mismatched box 404 and archive role denial. Event completeness requires audit of actual cycle payload keys; ordinary shipment manifest scope and recovery/permission UI deviations remain open. No schema or prototype change. CI pending.
+
+
+Admin V6 acceptance pass 19: ca103f6 Foundation #2183/#2184 and Dedicated #463 success. Inspected packing migrations 0032 and 0037: lifecycle events use cycle_id, while card add/remove events have box_id but no cycle ID. Historical cycle timeline now projects persisted cycle and membership timestamps directly, includes other explicitly cycle-linked box events, avoids duplicate lifecycle rows and avoids unsafe timestamp-window inference. Browser regression requires start/end and add/remove history. No database or approved prototype changes. Actor projection and other event types without explicit linkage remain open; ordinary shipment manifest scope and residual UI deviations remain open. CI pending.
+
+
+Admin V6 acceptance pass 20: 81fdc9b Foundation #2185/#2186 and Dedicated #464 success. Historical cycle timeline now projects actual actor IDs from cycle/membership records and explicitly linked domain events, resolving names in a bounded query. Current account names are explicitly labelled, missing actors are not invented. Browser assertions cover populated actor cells for four lifecycle operations. No migration or prototype change. Historical actor-name snapshots, ordinary shipment manifest scope and residual UI deviations remain open. CI pending.
+
+
+## Administrator V6 — implementation handoff (2026-12-05)
+
+99d6dcd: Foundation #2187/#2188 and Dedicated #465 success. Main admin screens, directory/user operations, credential reset, read-only object details, cycle authorization and responsive checks implemented and verified in isolated CI. 19 paired visual screens reviewed in prior pass. Per owner direction, stop further scope expansion and move to next approved interface. Implementation package complete for handoff, not a claim of exact visual equivalence or final user acceptance. Retained existing recovery and archive permissions disclosures and separate cycle detail (previously agreed business functionality); their presentation is not independently approved. Deferred: historical actor-name snapshots, remaining cycle-event detail, ordinary shipment projection contract reconciliation, and final user visual acceptance. No prototype revision or production authorization.
+
+## Analytics V5 — implementation start
+
+Read approved UX-08-05-ANALYTICS-APPROVED-V5 and current analytics template. First bounded package: two-column queue tiles, units, automatic period/route filters, unplaced tile links to existing storage registry for authorized roles. CO retains existing aggregate queue access until storage authorization is reconciled with V5. No schema or business-rule changes. Next: storage view and analytics navigation against V5, then CI and concise acceptance. CI pending.
+
+
+Analytics V5 CI repair: de095cd Dedicated #466 success; Foundation #2189/#2190 both fail test_analytics_role_grant_and_filters (38 passed, 1 failed) because template user is undefined. Pass explicit can_open_storage flag from existing authenticated role; preserve existing authorization and CO queue fallback. No schema or prototype changes. New CI pending.
+
+
+Analytics V5 storage: e2bbfa3 Foundation #2191/#2192 and Dedicated #467 success. Dedicated read-only analytics storage route/template, V5 section/shelf/box tiles, table, filters, reset, metrics and inline card number/name detail. Authorized CO now uses the analytics-only route according to approved V5; ordinary archive storage unchanged. HTTP regression covers authorized CO and separation from operational storage. CI pending. No schema/prototype changes. Pagination retained for real inventory.
+
+
+## Local owner acceptance — targeted UI corrections
+
+Owner reported registry action spacing, overlapping back/title controls, branch deactivation JSON error, courier button wording and action alignment, missing actor and three untranslated object events, analytics sorting spacing. Fixed these only: shared admin spacing, inline branch refusal on same card (transaction rollback preserved), courier actions, actor snapshot/current-name fallback and three event labels, analytics sorting gap. Adjusted existing tests. No prototype, schema or business-rule changes. Analytics development remains paused pending owner admin acceptance. CI pending.
+
+Local owner acceptance follow-up: system unit (archive/CO) deactivation refusal previously returned raw HTTP 409 JSON. Redirect to the same system unit card with existing inline error display after rollback; replace branch-specific wording with subdivision wording. Browser regression covers both units with active employees. No business rules, schema or prototype changes. CI pending.
+
+
+## Owner acceptance and analytics V5 continuation
+
+Owner accepted administrator V6 in first approximation on 2026-12-05 after local corrections; 3ff2097 Foundation #2197/#2198 and Dedicated #470 passed. Close current administrator implementation/initial acceptance; previously recorded noncritical items remain deferred. Resume analytics V5 only. Complete storage navigation for all authorized analytics users, selected section/shelf and view styling, basic browser navigation and map/table captures. Existing server authorization unchanged. CI and owner visual acceptance of analytics pending. No schema or approved prototype changes.
+
+Analytics V5 owner local acceptance: move existing permission-gated analytics entry on archive and CO home screens into the shared account header, identical markup to administrator link; remove duplicate main-content button. Existing server authorization unchanged. Tests cover no grant and granted access for both roles, plus CO revocation. Scope limited to home pages where existing analytics_allowed context is available; other operational screens unchanged. CI pending.

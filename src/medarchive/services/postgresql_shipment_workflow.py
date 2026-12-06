@@ -5,6 +5,7 @@ workflow never commit independently.
 """
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timezone
 
@@ -375,7 +376,17 @@ class PostgreSQLShipmentWorkflow:
                         {"actor":actor_id,"source":source_box_id,"target":target_box_id,"cards":card_ids,"key":key})
             except DBAPIError as exc:
                 if getattr(exc.orig, "sqlstate", None) == "P0001":
-                    raise ShipmentWorkflowError("Перегруппировка заблокирована") from exc
+                    message = str(exc.orig)
+                    reasons = {
+                        "Invalid regroup selection": "Выберите карты и другую коробку назначения",
+                        "Source unavailable": "Исходная коробка недоступна",
+                        "Target unavailable": "Коробка назначения недоступна",
+                        "Source card unavailable": "Карта недоступна для извлечения из исходной коробки",
+                        "Target card unavailable": "Карту нельзя поместить в коробку назначения",
+                        "Command key conflict": "Операция уже выполнена с другими параметрами",
+                        "Regroup forbidden": "Недостаточно прав для перегруппировки",
+                    }
+                    raise ShipmentWorkflowError(next((v for k,v in reasons.items() if k in message), "Перегруппировка заблокирована")) from exc
                 raise
             return
         # New target creation and all transfers share the existing savepoint.
@@ -421,10 +432,12 @@ class PostgreSQLShipmentWorkflow:
                 )
                 await self.add_card_to_box(box_id=target_box_id, card_id=card_id, actor_id=actor.id)
 
-    async def _protected_draft(self, *, actor_id, action, shipment_id=None, source=None, target=None, courier=None, boxes=None, command_id=None):
+    async def _protected_draft(self, *, actor_id, action, shipment_id=None, source=None, target=None, courier=None, boxes=None, command_id=None, correlation_id=None):
         if not await self.session.scalar(text(
             "SELECT to_regprocedure('public.medarchive_shipment_draft(uuid,text,uuid,uuid,uuid,uuid,uuid[])') IS NOT NULL"
         )):
+            if correlation_id is not None:
+                raise ShipmentWorkflowError("Пакетное создание черновиков недоступно для текущей схемы.")
             revision = await self.session.scalar(text("SELECT version_num FROM public.alembic_version"))
             if revision != "0024i_archive_repack" and await self._target_box_manifest():
                 raise RuntimeError("I10 shipment draft command migration is required")
@@ -433,16 +446,22 @@ class PostgreSQLShipmentWorkflow:
                   "target":target,"courier":courier,"boxes":list(boxes or [])}
         if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_shipment_draft_command(uuid,text,uuid,uuid,uuid,uuid,uuid[],uuid,uuid)') IS NOT NULL")):
             key = command_id or uuid.uuid4()
-            result = await self.session.scalar(text("SELECT public.medarchive_shipment_draft_command(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]),:key,:key)"), {**params,"key":key})
+            result = await self.session.scalar(text("SELECT public.medarchive_shipment_draft_command(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]),:key,:correlation)"),
+                                               {**params, "key": key, "correlation": correlation_id or key})
             code = result["result_code"]
             if code == "success":
+                if correlation_id is not None and result["correlation_id"] != str(correlation_id):
+                    raise ShipmentWorkflowError("Распределение уже было сохранено с другим составом. Обновите страницу.")
                 return uuid.UUID(result["result_payload"]["shipment_id"])
         else:
+            if correlation_id is not None:
+                raise ShipmentWorkflowError("Пакетное создание черновиков недоступно для текущей схемы.")
             row = (await self.session.execute(text("SELECT * FROM public.medarchive_shipment_draft(:actor,:action,:shipment,:source,:target,:courier,CAST(:boxes AS uuid[]))"),params)).one()
             code = row.result_code
             if code == "ok":
                 return row.shipment_id
         errors = {
+            "idempotency_key_reused":"Распределение уже было сохранено с другим составом. Обновите страницу.",
             "actor":"Пользователь не найден или неактивен",
             "draft":"Черновик отправления не найден или уже передан курьеру",
             "author":"Операция доступна только автору черновика",
@@ -465,8 +484,10 @@ class PostgreSQLShipmentWorkflow:
         from_location_id: uuid.UUID,
         to_location_id: uuid.UUID,
         courier_id: uuid.UUID,
-        issued_by: uuid.UUID, command_id: uuid.UUID | None = None) -> Shipment:
-        protected = await self._protected_draft(actor_id=issued_by,action="create",source=from_location_id,target=to_location_id,courier=courier_id, command_id=command_id)
+        issued_by: uuid.UUID, command_id: uuid.UUID | None = None,
+        correlation_id: uuid.UUID | None = None,
+    ) -> Shipment:
+        protected = await self._protected_draft(actor_id=issued_by,action="create",source=from_location_id,target=to_location_id,courier=courier_id, command_id=command_id, correlation_id=correlation_id)
         if protected is not None:
             return await self.session.get(Shipment,protected,populate_existing=True)
         actor = await self._active_user(issued_by)
@@ -507,6 +528,40 @@ class PostgreSQLShipmentWorkflow:
             "courier_full_name": courier.full_name,
         })
         return shipment
+
+    async def create_box_drafts(
+        self, *, from_location_id: uuid.UUID, to_location_id: uuid.UUID,
+        actor_id: uuid.UUID, assignments: list[tuple[uuid.UUID, uuid.UUID]],
+        command_id: uuid.UUID,
+    ) -> list[Shipment]:
+        """Create and reserve every courier manifest in the same transaction."""
+        if not assignments:
+            raise ShipmentWorkflowError("Назначьте курьера хотя бы одной коробке.")
+        if len({box_id for box_id, _ in assignments}) != len(assignments):
+            raise ShipmentWorkflowError("Назначьте каждой коробке только одного курьера.")
+        groups: dict[uuid.UUID, list[uuid.UUID]] = {}
+        for box_id, courier_id in sorted(assignments):
+            groups.setdefault(courier_id, []).append(box_id)
+
+        # Slot keys survive replays. The returned correlation binds the first
+        # protected command to the entire batch, including any later groups.
+        payload = json.dumps([str(from_location_id), str(to_location_id),
+                              [(str(box), str(courier)) for box, courier in sorted(assignments)]])
+        correlation_id = uuid.uuid5(command_id, payload)
+        drafts = []
+        async with self.session.begin_nested():
+            for index, (courier_id, box_ids) in enumerate(sorted(groups.items())):
+                draft = await self.create_draft(
+                    from_location_id=from_location_id, to_location_id=to_location_id,
+                    courier_id=courier_id, issued_by=actor_id, correlation_id=correlation_id,
+                    command_id=uuid.uuid5(command_id, f"box-draft-batch:{index}:create"),
+                )
+                await self.edit_box_draft(
+                    shipment_id=draft.id, actor_id=actor_id, box_ids=box_ids, courier_id=courier_id,
+                    command_id=uuid.uuid5(command_id, f"box-draft-batch:{index}:manifest"),
+                )
+                drafts.append(draft)
+        return drafts
 
     async def edit_box_draft(
         self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID,
@@ -673,6 +728,7 @@ class PostgreSQLShipmentWorkflow:
                 "card": "Карта в коробке изменила местонахождение или недоступна",
                 "shelf": "Нельзя отправить коробку, пока она размещена на архивной полке",
                 "manifest": "Коробка не входит в отправление",
+                "missing": "Сначала снимите отметку «Не поступила».",
                 "location": "Место хранения не найдено или неактивно",
             }.get(code, "Отправление недоступно для операции"))
         shipment = await self.session.get(Shipment, shipment_id, populate_existing=True)
@@ -943,7 +999,7 @@ class PostgreSQLShipmentWorkflow:
                 raise ShipmentWorkflowError("Коробка не ожидается в этом отправлении")
             expected, observed = box_id, None
         elif kind == "extra_box":
-            if manifest is not None or (box_id is not None and await self.session.get(Box, box_id) is None):
+            if manifest is not None or box_id is None or await self.session.get(Box, box_id) is None:
                 raise ShipmentWorkflowError("Укажите существующую коробку вне состава отправления")
             expected, observed = None, box_id
         else:
@@ -975,10 +1031,6 @@ class PostgreSQLShipmentWorkflow:
         """), {"id": discrepancy_id, "sid": shipment.id})).mappings().one_or_none()
         if row is None:
             raise ShipmentWorkflowError("Расхождение не найдено")
-        if row["kind"] == "missing_box":
-            manifest = await self.session.get(ShipmentBox, (shipment.id, row["expected_box_id"]))
-            if manifest is None or manifest.received_at is None:
-                raise ShipmentWorkflowError("Сначала примите недостающую коробку")
         already = await self.session.scalar(select(DomainEvent.id).where(
             DomainEvent.aggregate_id == shipment.id,
             DomainEvent.event_type == "shipment.discrepancy_resolved",
@@ -1096,6 +1148,14 @@ class PostgreSQLShipmentWorkflow:
             return shipment
         if shipment.status != "in_transit":
             raise ShipmentWorkflowError("Отправление уже закрыто")
+        if await self.session.scalar(text("""
+            SELECT EXISTS (SELECT 1 FROM shipment_discrepancies d
+            WHERE d.shipment_id=:sid AND d.expected_box_id=:bid AND d.kind='missing_box'
+              AND NOT EXISTS (SELECT 1 FROM domain_events e WHERE e.aggregate_id=d.shipment_id
+                AND e.event_type='shipment.discrepancy_resolved'
+                AND e.payload->>'discrepancy_id'=d.id::text))
+        """), {"sid": shipment.id, "bid": box_id}):
+            raise ShipmentWorkflowError("Сначала снимите отметку «Не поступила».")
         box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
         if box is None or box.current_shipment_id != shipment.id or box.current_location_id is not None:
             raise ShipmentWorkflowError("Коробка не находится в пути в этом отправлении")
