@@ -2,6 +2,14 @@
 
 Система учёта и перемещения медицинских карт между филиалами медицинской организации, центральным офисом и архивом.
 
+## Документация и продолжение разработки
+
+Начните с [AGENTS.md](AGENTS.md) и [PROJECT-STATUS.md](PROJECT-STATUS.md). [Универсальный промпт для нового чата](docs/CONTINUE.md).
+
+[Архитектура](ARCHITECTURE.md) · [Требования](REQUIREMENTS.md) · [База данных](DATABASE.md) · [План](ROADMAP.md) · [История](CHANGELOG.md) · [Безопасность](SECURITY.md) · [Тестирование](TESTING.md) · [UAT](docs/uat/README.md).
+
+Подробные материалы в docs/ux-audit/ сохраняются; исторические предложения не являются действующей реализацией. Старые инструкции SQLite в docs/development/postgresql.md не применять. Перед первым развёртыванием актуализировать I11-инструкцию по реальному Alembic head; production пока не разрешён.
+
 ## Текущая архитектура
 
 - **Целевая БД:** PostgreSQL; схема управляется Alembic.
@@ -107,7 +115,7 @@ src/medarchive/
   services/              # бизнес-сценарии
   routers/               # API и HTML-маршруты
   templates/             # HTML-шаблоны
-alembic/                 # миграции PostgreSQL
+migrations/              # миграции PostgreSQL
 scripts/                 # установка, systemd и backup
 tests/                   # unit, router и PostgreSQL integration tests
 docs/                    # архитектура, спецификации и инструкции
