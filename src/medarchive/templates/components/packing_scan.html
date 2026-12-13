@@ -1,0 +1,8 @@
+<form method="post" action="/packing/resolve-qr" hx-post="/packing/resolve-qr"
+      hx-target="#qr-matches-{{ target.id }}" hx-sync="this:replace" class="{{ scan_class }}">
+  <input type="hidden" name="box_id" value="{{ target.id }}">
+  <label for="scan-{{ target.id }}"><strong>▣ Сканируйте QR медицинской карты</strong></label>
+  <input id="scan-{{ target.id }}" name="qr_payload" autocomplete="off" spellcheck="false"
+         placeholder="Поиск зарегистрированной карты" required>
+</form>
+<div id="qr-matches-{{ target.id }}" aria-live="polite"></div>

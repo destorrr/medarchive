@@ -13,7 +13,7 @@ async def test_protected_custody_round_trip(pg_session,state):
     if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_external_custody(uuid,uuid,text,text,text)') IS NOT NULL")):
         pytest.skip("Target schema required")
     branch, _, _, central, branch_user, _, co, _ = await seed_locations(pg_session)
-    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+    card = Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
                 origin_branch_id=branch.id,current_location_id=central.id,status="active")
     pg_session.add(card)
     await pg_session.flush()

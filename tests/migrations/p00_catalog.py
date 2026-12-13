@@ -164,7 +164,7 @@ MARKERS = {
 PRIVATE = {"alembic_version", "command_ledger", "i01_backup_probe"}
 
 
-def check_catalog(cat):
+def check_catalog(cat, *, commands=COMMANDS, patches=MARKERS):
     require(len(cat["roles"]) == 4, "incomplete cluster roles")
     for row in cat["roles"]:
         login = row["rolname"] != "medarchive_owner"
@@ -208,28 +208,28 @@ def check_catalog(cat):
                     for r in cat["triggers"]) == count, "missing deferred checks " + name)
     funcs = {r["signature"]: r for r in cat["functions"]}
     exposed = {sig for sig, r in funcs.items() if not r["is_trigger"] and r["runtime"]}
-    require(exposed == COMMANDS, f"runtime EXECUTE mismatch {sorted(exposed ^ COMMANDS)}")
+    require(exposed == commands, f"runtime EXECUTE mismatch {sorted(exposed ^ commands)}")
     for sig, row in funcs.items():
-        if sig in COMMANDS:
+        if sig in commands:
             require(row["definer"], "missing SECURITY DEFINER " + sig)
         if row["definer"]:
             allowed = {"medarchive_owner=X/medarchive_owner"}
-            if sig in COMMANDS:
+            if sig in commands:
                 allowed.add("medarchive_runtime=X/medarchive_owner")
             require(set(row["acl"]) == allowed, "unexpected definer ACL " + sig)
-            require(not row["runtime"] or sig in COMMANDS, "internal EXECUTE " + sig)
+            require(not row["runtime"] or sig in commands, "internal EXECUTE " + sig)
             paths = [s.replace(" ", "") for s in row["settings"] or [] if s.startswith("search_path=")]
             require(paths in (["search_path=pg_catalog,public,pg_temp"], ["search_path=pg_catalog,pg_temp"]),
                     "unsafe search_path " + sig)
-    for name, markers in MARKERS.items():
+    for name, markers in patches.items():
         row = funcs.get("medarchive_" + name)
         require(row and row["definer"] and all(m in row["body"] for m in markers),
                 "missing installed patch " + name)
 
 
-async def catalog(conn):
+async def catalog(conn, *, commands=COMMANDS, patches=MARKERS):
     result = {key: [dict(row) for row in await conn.fetch(sql)] for key, sql in QUERIES.items()}
-    check_catalog(result)
+    check_catalog(result, commands=commands, patches=patches)
     for row in result["functions"]:
         del row["body"]
     return result

@@ -34,7 +34,7 @@
         {% if workspace == 'admin' %}<h3 class="admin-v6-nav-title">Администратор</h3>{% endif %}
         <nav aria-label="Разделы системы">
             {% set nav_groups = {
-                'branch': [('', [('/packing', 'Коробки', ['/cards/register', '/boxes/']),
+                'branch': [('', [('/packing', 'Коробки', ['/boxes/']),
                                  ('/transfer', 'Отправления', ['/shipments'])])],
                 'central': [('', [('/dashboard', 'Главная', []),
                                   ('/central/custody', 'Карты ЦО', ['/search', '/writeoff', '/history', '/cards/'])]),

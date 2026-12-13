@@ -1,13 +1,14 @@
 """End-to-end PostgreSQL branch packing and QR intake tests."""
 
 import json
+from datetime import date
 import os
 import uuid
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
@@ -23,6 +24,8 @@ from medarchive.adapters.postgresql.models import (
 from medarchive.config import Config
 from medarchive.dependencies import get_auth, get_pg_database, get_pg_session
 from medarchive.main import create_app
+from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
+from tests.adapters.test_postgresql_shipment_workflow import pg_session, seed_locations
 
 
 DATABASE_URL = os.getenv("MEDARCHIVE_DATABASE_URL")
@@ -86,7 +89,7 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             client.cookies.set("session", token)
-            created = await client.post("/packing/new-box")
+            created = await client.post("/packing/new-box", data={"service_year": 2024})
             assert created.status_code == 303
             box_id = uuid.UUID(parse_qs(urlparse(created.headers["location"]).query)["box_id"][0])
 
@@ -170,13 +173,14 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
                 )
             )
             assert membership is not None
+            await session.refresh(membership)
             assert membership.removed_at is not None
             card = await session.get(Card, card_id)
             assert card is not None
             assert card.current_location_id == location.id
             assert card.origin_branch_id == branch_id
 
-            # Reuse the same empty box: the next scan must open a new cycle,
+            # Reuse the same empty box: the next scan creates a direct membership,
             # while the previous membership remains in the audit history.
             client.cookies.set("session", token)
             reused = await client.post(
@@ -187,9 +191,7 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             cycles = list((await session.scalars(
                 select(BoxCycle).where(BoxCycle.box_id == box_id).order_by(BoxCycle.cycle_number)
             )).all())
-            assert [cycle.cycle_number for cycle in cycles] == [1, 2]
-            assert cycles[0].ended_at is not None
-            assert cycles[1].ended_at is None
+            assert cycles == []
             memberships = list((await session.scalars(
                 select(BoxCardMembership)
                 .where(BoxCardMembership.card_id == card_id)
@@ -198,8 +200,7 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             assert len(memberships) == 2
             assert memberships[0].removed_at is not None
             assert memberships[1].removed_at is None
-            assert memberships[0].box_cycle_id == cycles[0].id
-            assert memberships[1].box_cycle_id == cycles[1].id
+            assert all(m.box_id == box_id and m.box_cycle_id is None for m in memberships)
 
             # Remove the card again; only then is the box eligible for write-off.
             client.cookies.set("session", token)
@@ -220,41 +221,17 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             ))
             assert event is not None
 
-            registration = await client.get("/cards/register")
-            assert registration.status_code == 200
+            assert (await client.get("/cards/register")).status_code == 404
             standalone_qr = {**qr, "card_number": f"SO-{uuid.uuid4().hex[:12]}"}
-            qr_form = {"qr_payload": json.dumps(standalone_qr, ensure_ascii=False)}
-            for _ in range(2):
-                response = await client.post("/cards/register/qr", data=qr_form)
-                assert response.status_code == 303
-            standalone = await session.scalar(select(Card).where(
-                Card.card_number == standalone_qr["card_number"]
-            ))
-            assert standalone is not None
-            assert await session.scalar(select(BoxCardMembership.id).where(
-                BoxCardMembership.card_id == standalone.id
-            )) is None
-            standalone_manual = {"card_number": f"SM-{uuid.uuid4().hex[:12]}",
-                                 "full_name": qr["full_name"], "birth_date": "1985-04-23"}
-            review = await client.post("/cards/register/manual", data=standalone_manual)
-            assert review.status_code == 200
-            assert standalone_qr["card_number"] in review.text
-            accepted = await client.post("/cards/register/manual", data={
-                **standalone_manual, "confirmed": "true"
-            })
-            assert accepted.status_code == 303
-            separate = await session.scalar(select(Card).where(
-                Card.card_number == standalone_manual["card_number"]
-            ))
-            assert separate is not None
-            assert await session.scalar(select(BoxCardMembership.id).where(
-                BoxCardMembership.card_id == separate.id
-            )) is None
-            client.cookies.set("session", viewer_token)
-            assert (await client.get("/cards/register")).status_code == 403
-            client.cookies.set("session", token)
+            for endpoint in ("qr", "manual"):
+                response = await client.post("/cards/register/" + endpoint, data={
+                    **standalone_qr, "qr_payload": json.dumps(standalone_qr)})
+                assert response.status_code == 404
+            assert await session.scalar(select(Card.id).where(Card.card_number == standalone_qr["card_number"])) is None
+            standalone = card
+            standalone_qr = qr
 
-            manual_box = await client.post("/packing/new-box")
+            manual_box = await client.post("/packing/new-box", data={"service_year": 2024})
             manual_box_id = parse_qs(urlparse(manual_box.headers["location"]).query)["box_id"][0]
             for term in (standalone_qr["card_number"], "тестовый пациент", "+7 (999) 000-00-00"):
                 lookup = await client.post("/packing/lookup", data={
@@ -276,7 +253,7 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             })
             assert repeated.status_code == 200
             assert len((await session.scalars(select(BoxCardMembership).where(
-                BoxCardMembership.card_id == standalone_id
+                BoxCardMembership.card_id == standalone_id, BoxCardMembership.removed_at.is_(None)
             ))).all()) == 1
 
             manual = {"box_id": manual_box_id, "card_number": f"MAN-{uuid.uuid4().hex[:12]}",
@@ -293,11 +270,32 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
                 BoxCardMembership.card_id == manual_card.id, BoxCardMembership.removed_at.is_(None)
             )) is not None
             duplicate_manual = await client.post("/packing/manual-card", data={**manual, "confirmed": "true"})
-            assert duplicate_manual.status_code == 200
+            assert duplicate_manual.status_code == 303
+            assert len((await session.scalars(select(BoxCardMembership.id).where(
+                BoxCardMembership.card_id == manual_card.id))).all()) == 1
             rejected = {**manual, "box_id": str(box_id), "card_number": f"FAIL-{uuid.uuid4().hex[:12]}"}
             response = await client.post("/packing/manual-card", data={**rejected, "confirmed": "true"})
             assert response.status_code == 200
             assert await session.scalar(select(Card.id).where(Card.card_number == rejected["card_number"])) is None
+
+            # Two available physical cards share the same QR. Never pick the first.
+            await client.post("/packing/remove-card", data={"box_id": manual_box_id, "card_id": str(card_id)})
+            new = await client.post("/packing/new-box", data={"service_year": 2025})
+            new_id = parse_qs(urlparse(new.headers["location"]).query)["box_id"][0]
+            payload = json.dumps(qr)
+            assert (await client.post("/packing/scan-card", data={"box_id": new_id, "qr_payload": payload})).status_code == 303
+            second_id = await session.scalar(select(Card.id).where(
+                Card.card_number == qr["card_number"], Card.service_year == 2025))
+            await client.post("/packing/remove-card", data={"box_id": new_id, "card_id": str(second_id)})
+            mixed = await client.post("/packing/new-box", data={"packing_mode": "mixed"})
+            target = parse_qs(urlparse(mixed.headers["location"]).query)["box_id"][0]
+            choices = await client.post("/packing/resolve-qr", data={"box_id": target, "qr_payload": payload})
+            assert choices.status_code == 200 and choices.text.count('name="card_id"') == 2
+            assert all(str(field) in choices.text for field in (card_id, second_id, 2024, 2025, location.name))
+            assert not await session.scalar(select(BoxCardMembership.id).where(BoxCardMembership.box_id == uuid.UUID(target)))
+            assert (await client.post("/packing/add-existing", data={"box_id": target, "card_id": str(second_id)})).status_code == 303
+            assert await session.scalar(select(BoxCardMembership.card_id).where(
+                BoxCardMembership.box_id == uuid.UUID(target))) == second_id
 
     finally:
         app.dependency_overrides.clear()
@@ -306,3 +304,43 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
         await session.close()
         await connection.close()
         await database.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role,action", [
+    ("archive", "/placement/add-card"),
+    ("central_office", "/central/packing/add-card"),
+])
+async def test_ambiguous_qr_requires_scoped_uuid_choice(pg_session, role, action):
+    branch, _, archive, central, _, archivist, clerk, _ = await seed_locations(pg_session)
+    user, location, other = (archivist, archive, central) if role == "archive" else (clerk, central, archive)
+    cards = [Card(service_year=year, card_number="P01", full_name="Synthetic QR",
+                  date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id, current_location_id=loc.id)
+             for year, loc in [(2022, location), (2023, location), (2024, other)]]
+    pg_session.add_all(cards)
+    await pg_session.flush()
+    app = create_app(Config(database_url=DATABASE_URL, postgres_enabled=True,
+                            auth_backend="postgresql", secret_key="packing-qr-integration-secret"))
+    async with AsyncSession(bind=await pg_session.connection(), expire_on_commit=False,
+                            join_transaction_mode="create_savepoint") as session:
+        async def override():
+            await session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+            yield session
+
+        app.dependency_overrides[get_pg_session] = override
+        await session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        box = await PostgreSQLShipmentWorkflow(session).create_box(location_id=location.id, actor_id=user.id)
+        payload = json.dumps(dict(version=1, card_number="P01", full_name="Synthetic QR",
+                                  birth_date="1980-01-01", phone="000"))
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            client.cookies.set("session", get_auth().create_session_token(user))
+            choices = await client.post("/packing/resolve-qr", data={"box_id": str(box.id), "qr_payload": payload})
+            assert choices.status_code == 200 and choices.text.count(f'action="{action}"') == 2
+            assert all(str(field) in choices.text for field in
+                       (cards[0].id, cards[1].id, 2022, 2023, branch.name, location.name))
+            assert str(cards[2].id) not in choices.text
+            members = select(BoxCardMembership.card_id).where(BoxCardMembership.box_id == box.id)
+            assert not await session.scalar(members)
+            result = await client.post(action, data={"box_id": str(box.id), "card_id": str(cards[1].id)})
+            assert result.status_code == 303
+            assert list(await session.scalars(members)) == [cards[1].id]

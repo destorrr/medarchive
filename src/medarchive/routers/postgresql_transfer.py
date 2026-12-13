@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from medarchive.adapters.postgresql.models import (
     Box,
     BoxCardMembership,
-    BoxCycle,
     Courier,
     Location,
     Shipment,
@@ -68,17 +67,16 @@ async def _transfer_context(
         )
         rows = await session.execute(
             select(Box, func.count(BoxCardMembership.id))
-            .join(BoxCycle, BoxCycle.box_id == Box.id)
             .join(
                 BoxCardMembership,
-                BoxCardMembership.box_cycle_id == BoxCycle.id,
+                BoxCardMembership.box_id == Box.id,
             )
             .where(
                 Box.current_location_id == source.id,
                 Box.status == "active",
-                BoxCycle.ended_at.is_(None),
                 BoxCardMembership.removed_at.is_(None),
                 ~active_shipment_box,
+                Box.packing_mode == "initial" if source.kind == "branch" else True,
             )
             .group_by(Box.id)
             .order_by(Box.created_at.desc())

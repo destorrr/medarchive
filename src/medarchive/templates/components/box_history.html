@@ -1,0 +1,9 @@
+<details><summary>История состава</summary>
+<div class="table-wrap" role="region" tabindex="0" aria-label="История состава"><table class="data">
+<thead><tr><th>Номер карты</th><th>Год</th><th>Филиал</th><th>Добавлена</th><th>Добавил</th><th>Извлечена</th><th>Извлёк</th></tr></thead>
+<tbody>{% for m in membership %}
+<tr><td>{{ m.card_number }}</td><td>{{ m.service_year }}</td><td>{{ m.origin }}</td>
+<td>{{ m.added_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ m.added_by or '—' }}</td>
+<td>{{ m.removed_at.strftime('%d.%m.%Y %H:%M') if m.removed_at else '—' }}</td><td>{{ m.removed_by or '—' }}</td></tr>
+{% else %}<tr><td colspan="7">Карт не было.</td></tr>{% endfor %}</tbody>
+</table></div></details>

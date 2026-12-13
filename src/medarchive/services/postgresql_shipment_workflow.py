@@ -9,14 +9,13 @@ import json
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select, text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
     ArchiveRequest,
     Box,
     BoxCardMembership,
-    BoxCycle,
     BoxPlacement,
     Card,
     CardPlacement,
@@ -50,30 +49,17 @@ class PostgreSQLShipmentWorkflow:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def _protected_pack(self, *, actor_id, action, location_id=None, box_id=None, card_ids=None, preserve=False, command_id=None):
-        if not await self.session.scalar(text(
-            "SELECT to_regprocedure('public.medarchive_pack(uuid,uuid,uuid,uuid[],text,boolean)') IS NOT NULL"
-        )):
-            # Pre-cutover tests install target guards transactionally without
-            # advancing the committed Alembic revision.
-            revision = await self.session.scalar(text("SELECT version_num FROM public.alembic_version"))
-            if revision not in ("0024i_archive_repack",):
-                if await self._target_box_manifest():
-                    raise RuntimeError("I10 packing command migration is required")
-            return None
-        params = {"actor": actor_id, "location": location_id, "box": box_id,
-                  "cards": list(card_ids or []), "action": action, "preserve": preserve}
-        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_pack_command(uuid,uuid,uuid,uuid[],text,boolean,uuid,uuid)') IS NOT NULL")):
-            key = command_id or uuid.uuid4()
-            result = await self.session.scalar(text("SELECT public.medarchive_pack_command(:actor,:location,:box,CAST(:cards AS uuid[]),:action,:preserve,:key,:key)"), {**params,"key":key})
-            code = result["result_code"]
-            if code == "success":
-                return uuid.UUID(result["result_payload"]["box_id"])
-        else:
-            row = (await self.session.execute(text("SELECT * FROM public.medarchive_pack(:actor,:location,:box,CAST(:cards AS uuid[]),:action,:preserve)"),params)).one()
-            code = row.result_code
-            if code == "ok":
-                return row.box_id
+    async def _protected_pack(self, *, actor_id, action, location_id=None, box_id=None,
+                              card_ids=None, preserve=False, command_id=None, service_year=None):
+        key = command_id or uuid.uuid4()
+        result = await self.session.scalar(text("""
+            SELECT public.medarchive_pack_command(:actor,:location,:box,CAST(:cards AS uuid[]),
+                :action,:preserve,:key,:key,:year)
+        """), {"actor": actor_id, "location": location_id, "box": box_id, "cards": list(card_ids or []),
+               "action": action, "preserve": preserve, "key": key, "year": service_year})
+        code = result["result_code"]
+        if code == "success":
+            return uuid.UUID(result["result_payload"]["box_id"])
         errors = {
             "actor": "Пользователь не найден или неактивен",
             "selection": "Одна и та же карта указана в коробке несколько раз",
@@ -90,7 +76,7 @@ class PostgreSQLShipmentWorkflow:
             "membership": "Карта уже находится в активной коробке",
             "card_shelf": "Сначала снимите карту с архивной полки",
             "card_manifest": "Карта уже включена в активное отправление",
-            "cycle": "У коробки нет открытого цикла",
+            "year": "Год карты должен совпадать с годом первоначальной коробки",
             "not_member": "Карта не числится в этой коробке",
         }
         raise ShipmentWorkflowError(errors.get(code, "Операция отклонена"))
@@ -100,268 +86,50 @@ class PostgreSQLShipmentWorkflow:
         *,
         location_id: uuid.UUID,
         actor_id: uuid.UUID,
-        card_ids: list[uuid.UUID] | None = None, command_id: uuid.UUID | None = None) -> Box:
-        """Create a box and its first cycle; archive boxes must be request-backed."""
-        protected = await self._protected_pack(actor_id=actor_id, action="create", location_id=location_id, card_ids=card_ids, command_id=command_id)
-        if protected is not None:
-            return await self.session.get(Box, protected, populate_existing=True)
-        actor = await self._active_user(actor_id)
-        location = await self._location(location_id)
-        await self._authorize_location(actor, location)
-        selected_ids = list(card_ids or [])
-        if len(selected_ids) != len(set(selected_ids)):
-            raise ShipmentWorkflowError("Одна и та же карта указана в коробке несколько раз")
-        cards: list[Card] = []
-        for card_id in selected_ids:
-            card = await self.session.scalar(
-                select(Card).where(Card.id == card_id).with_for_update()
-            )
-            if card is not None and card.custody_status != "available":
-                raise ShipmentWorkflowError(
-                    "Карта передана во внешнюю организацию и недоступна для внутреннего перемещения"
-                )
-            if (
-                card is None or card.status != "active"
-                or card.current_location_id != location.id
-                or card.current_shipment_id is not None
-            ):
-                raise ShipmentWorkflowError("Карта не найдена в указанном месте или недоступна")
-            if await has_writeoff_request(self.session, card.id):
-                raise ShipmentWorkflowError("На карту есть незавершённый запрос на списание")
-            if await has_grouped_reservation(self.session, card.id):
-                raise ShipmentWorkflowError("На карту есть незавершённая заявка")
-            if await self._active_membership(card.id) is not None:
-                raise ShipmentWorkflowError("Карта уже находится в другой активной коробке")
-            if await self._active_card_placement(card.id):
-                raise ShipmentWorkflowError("Сначала снимите карту с архивной полки")
-            if await self._has_active_manifest_card(card.id):
-                raise ShipmentWorkflowError("Карта уже включена в активное отправление")
-            cards.append(card)
+        card_ids: list[uuid.UUID] | None = None, command_id: uuid.UUID | None = None,
+        service_year: int | None = None,
+    ) -> Box:
+        """A missing year explicitly denotes mixed packing of existing cards."""
+        bid = await self._protected_pack(actor_id=actor_id, action="create", location_id=location_id,
+                                         card_ids=card_ids, command_id=command_id, service_year=service_year)
+        return await self.session.get(Box, bid, populate_existing=True)
 
-        box = Box(
-            box_number=f"BX-{uuid.uuid4().hex[:16].upper()}",
-            current_location_id=location.id,
-            status="active",
-            created_by=actor.id,
-        )
-        self.session.add(box)
-        await self.session.flush()
-        cycle = BoxCycle(box_id=box.id, cycle_number=1, started_by=actor.id)
-        self.session.add(cycle)
-        await self.session.flush()
-        for card in cards:
-            self.session.add(BoxCardMembership(
-                box_cycle_id=cycle.id, card_id=card.id, added_by=actor.id,
-            ))
-        await self.session.flush()
-        await self._event("box.created", "box", box.id, actor.id, {
-            "box_number": box.box_number,
-            "location_id": str(location.id),
-            "initial_card_ids": [str(card.id) for card in cards],
-        })
-        for card in cards:
-            await self._event("card.added_to_box", "card", card.id, actor.id, {
-                "box_id": str(box.id), "location_id": str(location.id),
-            })
-        return box
+    async def change_box_year(self, *, actor_id, box_id, service_year, reason=None, command_id=None):
+        result = await self.session.scalar(text("""
+            SELECT public.medarchive_box_year_command(:actor,:box,:year,:reason,:key,:key)
+        """), {"actor": actor_id, "box": box_id, "year": service_year, "reason": reason,
+               "key": command_id or uuid.uuid4()})
+        code = result["result_code"]
+        if code != "success":
+            raise ShipmentWorkflowError({
+                "reason": "Укажите причину исправления года",
+                "no_grant": "Нет полномочия на исправление данных карты",
+                "unchanged": "Год не изменился",
+                "conflict": "Карта с такими данными уже зарегистрирована. Год не изменён.",
+            }.get(code, "Изменение года недоступно"))
+        return result["result_payload"]
 
     async def write_off_box(self, *, box_id: uuid.UUID, actor_id: uuid.UUID,
                             command_id: uuid.UUID | None = None,
                             correlation_id: uuid.UUID | None = None) -> Box:
         """Write off an empty, stationary box while preserving its lifecycle history."""
-        if await self.session.scalar(text(
-            "SELECT to_regprocedure('public.medarchive_box_writeoff(uuid,uuid,uuid,uuid)') IS NOT NULL"
-        )):
-            command_id = command_id or uuid.uuid4()
-            result = await self.session.scalar(text(
-                "SELECT public.medarchive_box_writeoff(:actor,:box,:command,:correlation)"
-            ), {"actor":actor_id,"box":box_id,"command":command_id,
-                "correlation":correlation_id or command_id})
-            if result["result_code"] != "success":
-                raise ShipmentWorkflowError("Коробка недоступна для списания")
-            return await self.session.get(Box, box_id, populate_existing=True)
-        actor = await self._active_user(actor_id)
-        box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
-        if box is None or box.status != "active":
-            raise ShipmentWorkflowError("Активная коробка не найдена или уже списана")
-        if box.current_location_id is None or box.current_shipment_id is not None:
-            raise ShipmentWorkflowError("Нельзя списать коробку, находящуюся в пути")
-        location = await self._location(box.current_location_id)
-        await self._authorize_location(actor, location)
-        if await self._has_active_manifest_box(box.id):
-            raise ShipmentWorkflowError("Нельзя списать коробку, включённую в активное отправление")
-        cycle = await self.session.scalar(select(BoxCycle).where(
-            BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None)
-        ).with_for_update())
-        membership_query = (
-            select(BoxCardMembership.id)
-            .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
-            .where(
-                BoxCycle.box_id == box.id,
-                BoxCardMembership.removed_at.is_(None),
-            )
-            .limit(1)
-        )
-        if await self.session.scalar(membership_query) is not None:
-            raise ShipmentWorkflowError("Списать можно только пустую коробку")
-        placement = await self.session.scalar(select(BoxPlacement).where(
-            BoxPlacement.box_id == box.id, BoxPlacement.removed_at.is_(None)
-        ).with_for_update())
-        if placement is not None:
-            raise ShipmentWorkflowError("Сначала снимите коробку с архивной полки")
-        now = datetime.now(timezone.utc)
-        if cycle is not None:
-            cycle.ended_at = now
-            cycle.ended_by = actor.id
-        box.status = "written_off"
-        box.updated_at = now
-        await self.session.flush()
-        await self._event("box.written_off", "box", box.id, actor.id, {
-            "box_number": box.box_number, "location_id": str(location.id),
-            "cycle_id": str(cycle.id) if cycle is not None else None,
-            "cycle_number": cycle.cycle_number if cycle is not None else None,
-        })
-        return box
+        command_id = command_id or uuid.uuid4()
+        result = await self.session.scalar(text(
+            "SELECT public.medarchive_box_writeoff(:actor,:box,:command,:correlation)"
+        ), {"actor": actor_id, "box": box_id, "command": command_id,
+            "correlation": correlation_id or command_id})
+        if result["result_code"] != "success":
+            raise ShipmentWorkflowError("Коробка недоступна для списания")
+        return await self.session.get(Box, box_id, populate_existing=True)
 
-    async def add_card_to_box(
-        self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID,
-        grouped_request_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> None:
-        if grouped_request_id is None:
-            protected = await self._protected_pack(actor_id=actor_id, action="add", box_id=box_id, card_ids=[card_id], command_id=command_id)
-            if protected is not None:
-                return
-        actor = await self._active_user(actor_id)
-        box = await self.session.scalar(
-            select(Box).where(Box.id == box_id).with_for_update()
-        )
-        if box is None or box.status != "active" or box.current_location_id is None:
-            raise ShipmentWorkflowError("Коробка не найдена или не находится в постоянной локации")
-        location = await self._location(box.current_location_id)
-        await self._authorize_location(actor, location)
-        placement = await self.session.scalar(select(BoxPlacement.id).where(
-            BoxPlacement.box_id == box.id, BoxPlacement.removed_at.is_(None)
-        ).limit(1))
-        if placement is not None and location.kind != "archive":
-            raise ShipmentWorkflowError("Сначала снимите коробку с архивной полки")
-        if await self._has_active_manifest_box(box.id):
-            raise ShipmentWorkflowError("Коробка уже включена в активное отправление")
-        card = await self.session.scalar(
-            select(Card).where(Card.id == card_id).with_for_update()
-        )
-        if (
-            card is None or card.status != "active" or card.custody_status != "available"
-            or card.current_location_id != location.id
-            or card.current_shipment_id is not None
-        ):
-            raise ShipmentWorkflowError("Карта не найдена в месте хранения коробки или недоступна")
-        if await has_writeoff_request(self.session, card.id):
-            raise ShipmentWorkflowError("На карту есть незавершённый запрос на списание")
-        if await has_grouped_reservation(self.session, card.id, grouped_request_id):
-            raise ShipmentWorkflowError("На карту есть незавершённая заявка")
-        if await self._active_membership(card.id) is not None:
-            raise ShipmentWorkflowError("Карта уже находится в активной коробке")
-        if await self._active_card_placement(card.id):
-            raise ShipmentWorkflowError("Сначала снимите карту с архивной полки")
-        if await self._has_active_manifest_card(card.id):
-            raise ShipmentWorkflowError("Карта уже включена в активное отправление")
-        # Archive staff may repack cards for internal storage. The separate
-        # archive -> central-office route is kept unboxed by add_box(),
-        # hand_over(), and PostgreSQL manifest guards.
-        cycle = await self.session.scalar(
-            select(BoxCycle)
-            .where(BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None))
-            .with_for_update()
-        )
-        if cycle is None:
-            last_number = await self.session.scalar(
-                select(func.max(BoxCycle.cycle_number)).where(BoxCycle.box_id == box.id)
-            )
-            cycle = BoxCycle(
-                box_id=box.id, cycle_number=(last_number or 0) + 1,
-                started_by=actor.id,
-            )
-            self.session.add(cycle)
-            await self.session.flush()
-            await self._event("box.cycle_started", "box", box.id, actor.id, {
-                "cycle_id": str(cycle.id), "cycle_number": cycle.cycle_number,
-            })
-        self.session.add(BoxCardMembership(
-            box_cycle_id=cycle.id, card_id=card.id, added_by=actor.id,
-        ))
-        await self.session.flush()
-        await self._event("card.added_to_box", "card", card.id, actor.id, {
-            "box_id": str(box.id), "location_id": str(location.id),
-        })
+    async def add_card_to_box(self, *, box_id, card_id, actor_id, command_id=None):
+        await self._protected_pack(actor_id=actor_id, action="add", box_id=box_id,
+                                   card_ids=[card_id], command_id=command_id)
 
-    async def remove_card_from_box(
-        self, *, box_id: uuid.UUID, card_id: uuid.UUID, actor_id: uuid.UUID,
-        preserve_archive_placement: bool = False,
-        grouped_request_id: uuid.UUID | None = None, command_id: uuid.UUID | None = None) -> None:
-        """Remove a card from the current box cycle without deleting history."""
-        if grouped_request_id is None:
-            protected = await self._protected_pack(actor_id=actor_id, action="remove", box_id=box_id, card_ids=[card_id], preserve=preserve_archive_placement, command_id=command_id)
-            if protected is not None:
-                return
-        actor = await self._active_user(actor_id)
-        box = await self.session.scalar(
-            select(Box).where(Box.id == box_id).with_for_update()
-        )
-        if box is None or box.status != "active" or box.current_location_id is None:
-            raise ShipmentWorkflowError("Коробка не найдена или недоступна")
-        location = await self._location(box.current_location_id)
-        await self._authorize_location(actor, location)
-        placement = await self.session.scalar(select(BoxPlacement.id).where(
-            BoxPlacement.box_id == box.id, BoxPlacement.removed_at.is_(None)
-        ).limit(1))
-        if placement is not None and not (preserve_archive_placement and location.kind == "archive"):
-            raise ShipmentWorkflowError("Сначала снимите коробку с архивной полки")
-        if await self._has_active_manifest_box(box.id):
-            raise ShipmentWorkflowError("Нельзя менять состав коробки в активном отправлении")
-        cycle = await self.session.scalar(
-            select(BoxCycle).where(
-                BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None)
-            ).with_for_update()
-        )
-        if cycle is None:
-            raise ShipmentWorkflowError("У коробки нет открытого цикла")
-        membership = await self.session.scalar(
-            select(BoxCardMembership).where(
-                BoxCardMembership.box_cycle_id == cycle.id,
-                BoxCardMembership.card_id == card_id,
-                BoxCardMembership.removed_at.is_(None),
-            ).with_for_update()
-        )
-        if membership is None:
-            raise ShipmentWorkflowError("Карта не числится в этой коробке")
-        card = await self.session.scalar(
-            select(Card).where(Card.id == card_id).with_for_update()
-        )
-        if card is None or card.current_location_id != location.id or card.current_shipment_id is not None:
-            raise ShipmentWorkflowError("Местонахождение карты не совпадает с коробкой")
-        if await has_writeoff_request(self.session, card.id):
-            raise ShipmentWorkflowError("На карту есть незавершённый запрос на списание")
-        if await has_grouped_reservation(self.session, card.id, grouped_request_id):
-            raise ShipmentWorkflowError("На карту есть незавершённая заявка")
-        now = datetime.now(timezone.utc)
-        membership.removed_at = now
-        membership.removed_by = actor.id
-        await self.session.flush()
-        remaining = await self.session.scalar(
-            select(BoxCardMembership.id).where(
-                BoxCardMembership.box_cycle_id == cycle.id,
-                BoxCardMembership.removed_at.is_(None),
-            ).limit(1)
-        )
-        if remaining is None:
-            cycle.ended_at = now
-            cycle.ended_by = actor.id
-            await self.session.flush()
-            await self._event("box.cycle_closed", "box", box.id, actor.id, {
-                "cycle_id": str(cycle.id), "cycle_number": cycle.cycle_number,
-            })
-        await self._event("card.removed_from_box", "card", card.id, actor.id, {
-            "box_id": str(box.id), "location_id": str(location.id),
-        })
+    async def remove_card_from_box(self, *, box_id, card_id, actor_id,
+                                   preserve_archive_placement=False, command_id=None):
+        await self._protected_pack(actor_id=actor_id, action="remove", box_id=box_id, card_ids=[card_id],
+                                   preserve=preserve_archive_placement, command_id=command_id)
 
     async def repack_archive_cards(
         self, *, source_box_id: uuid.UUID, target_box_id: uuid.UUID | None,
@@ -389,48 +157,7 @@ class PostgreSQLShipmentWorkflow:
                     raise ShipmentWorkflowError(next((v for k,v in reasons.items() if k in message), "Перегруппировка заблокирована")) from exc
                 raise
             return
-        # New target creation and all transfers share the existing savepoint.
-        if target_box_id is None:
-            if not card_ids or len(card_ids) != len(set(card_ids)):
-                raise ShipmentWorkflowError("Выберите карты без повторов")
-            async with self.session.begin_nested():
-                actor = await self._active_user(actor_id)
-                if actor.role != "archive":
-                    raise ShipmentWorkflowError("Перегруппировка доступна сотруднику архива")
-                source = await self.session.scalar(select(Box).where(
-                    Box.id == source_box_id).with_for_update())
-                if source is None or source.status != "active" or source.current_location_id is None or source.current_shipment_id is not None:
-                    raise ShipmentWorkflowError("Коробка недоступна")
-                location = await self._location(source.current_location_id)
-                await self._authorize_location(actor, location)
-                target = await self.create_box(location_id=location.id, actor_id=actor_id)
-                await self.repack_archive_cards(source_box_id=source_box_id,
-                    target_box_id=target.id, card_ids=card_ids, actor_id=actor_id)
-            return
-        actor = await self._active_user(actor_id)
-        if actor.role != "archive" or source_box_id == target_box_id:
-            raise ShipmentWorkflowError("Выберите две разные архивные коробки")
-        if not card_ids or len(card_ids) != len(set(card_ids)):
-            raise ShipmentWorkflowError("Выберите карты без повторов")
-        async with self.session.begin_nested():
-            for box_id in sorted((source_box_id, target_box_id), key=str):
-                box = await self.session.scalar(select(Box).where(Box.id == box_id).with_for_update())
-                if box is None or box.status != "active" or box.current_location_id is None or box.current_shipment_id is not None:
-                    raise ShipmentWorkflowError("Коробка недоступна")
-                location = await self._location(box.current_location_id)
-                await self._authorize_location(actor, location)
-            for card_id in sorted(card_ids, key=str):
-                await self.session.scalar(select(Card.id).where(Card.id == card_id).with_for_update())
-                if await self.session.scalar(select(ArchiveRequest.id).where(
-                    ArchiveRequest.card_id == card_id,
-                    ArchiveRequest.status.in_(("new", "in_progress")),
-                ).limit(1)) is not None:
-                    raise ShipmentWorkflowError("На карту есть незавершённая заявка")
-                await self.remove_card_from_box(
-                    box_id=source_box_id, card_id=card_id, actor_id=actor.id,
-                    preserve_archive_placement=True,
-                )
-                await self.add_card_to_box(box_id=target_box_id, card_id=card_id, actor_id=actor.id)
+        raise ShipmentWorkflowError("Защищённая команда перегруппировки недоступна")
 
     async def _protected_draft(self, *, actor_id, action, shipment_id=None, source=None, target=None, courier=None, boxes=None, command_id=None, correlation_id=None):
         if not await self.session.scalar(text(
@@ -639,14 +366,9 @@ class PostgreSQLShipmentWorkflow:
         )
         if existing is not None:
             raise ShipmentWorkflowError("Коробка уже включена в другое активное отправление")
-        cycle = await self.session.scalar(
-            select(BoxCycle).where(BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None))
-        )
-        if cycle is None:
-            raise ShipmentWorkflowError("У коробки нет открытого цикла")
         members = list((await self.session.scalars(
             select(BoxCardMembership).where(
-                BoxCardMembership.box_cycle_id == cycle.id,
+                BoxCardMembership.box_id == box.id,
                 BoxCardMembership.removed_at.is_(None),
             )
         )).all())
@@ -772,14 +494,9 @@ class PostgreSQLShipmentWorkflow:
                 raise ShipmentWorkflowError("Коробка изменила местонахождение или недоступна")
             if await self._active_box_placement(box.id):
                 raise ShipmentWorkflowError("Нельзя отправить коробку, пока она размещена на архивной полке")
-            cycle = await self.session.scalar(
-                select(BoxCycle).where(BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None)).with_for_update()
-            )
-            if cycle is None:
-                raise ShipmentWorkflowError(f"У коробки {box.box_number} нет открытого цикла")
             memberships = list((await self.session.scalars(
                 select(BoxCardMembership)
-                .where(BoxCardMembership.box_cycle_id == cycle.id, BoxCardMembership.removed_at.is_(None))
+                .where(BoxCardMembership.box_id == box.id, BoxCardMembership.removed_at.is_(None))
                 .order_by(BoxCardMembership.card_id)
                 .with_for_update()
             )).all())
@@ -1162,8 +879,8 @@ class PostgreSQLShipmentWorkflow:
         if await self._target_box_manifest():
             cards = list((await self.session.scalars(select(Card).join(
                 BoxCardMembership, BoxCardMembership.card_id == Card.id
-            ).join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id).where(
-                BoxCycle.box_id == box_id, BoxCycle.ended_at.is_(None),
+            ).where(
+                BoxCardMembership.box_id == box_id,
                 BoxCardMembership.removed_at.is_(None),
             ).order_by(Card.id).with_for_update())).all())
         else:
@@ -1314,14 +1031,9 @@ class PostgreSQLShipmentWorkflow:
         for box in boxes:
             if box.current_shipment_id != shipment.id or box.current_location_id is not None:
                 raise ShipmentWorkflowError("Состояние коробки не соответствует отправлению")
-            cycle = await self.session.scalar(
-                select(BoxCycle).where(BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None)).with_for_update()
-            )
-            if cycle is None:
-                raise ShipmentWorkflowError("У отправляемой коробки отсутствует открытый цикл")
             members = list((await self.session.scalars(
                 select(BoxCardMembership).where(
-                    BoxCardMembership.box_cycle_id == cycle.id,
+                    BoxCardMembership.box_id == box.id,
                     BoxCardMembership.removed_at.is_(None),
                 )
             )).all())
@@ -1517,11 +1229,9 @@ class PostgreSQLShipmentWorkflow:
     async def _active_membership(self, card_id: uuid.UUID) -> BoxCardMembership | None:
         return await self.session.scalar(
             select(BoxCardMembership)
-            .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
             .where(
                 BoxCardMembership.card_id == card_id,
                 BoxCardMembership.removed_at.is_(None),
-                BoxCycle.ended_at.is_(None),
             )
             .with_for_update()
         )

@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from medarchive.adapters.postgresql.models import (
     Box,
     BoxCardMembership,
-    BoxCycle,
     Card,
     Courier,
     Location,
@@ -240,11 +239,9 @@ async def central_packing_page(
         ).all())
         active_membership = (
             select(BoxCardMembership.id)
-            .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
             .where(
                 BoxCardMembership.card_id == Card.id,
                 BoxCardMembership.removed_at.is_(None),
-                BoxCycle.ended_at.is_(None),
             )
             .exists()
         )
@@ -264,10 +261,8 @@ async def central_packing_page(
                 await session.scalars(
                     select(Card)
                     .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
-                    .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
                     .where(
-                        BoxCycle.box_id == box.id,
-                        BoxCycle.ended_at.is_(None),
+                        BoxCardMembership.box_id == box.id,
                         BoxCardMembership.removed_at.is_(None),
                     ).order_by(Card.card_number)
                 )
@@ -404,12 +399,10 @@ async def central_transfer_page(
         )
         rows = await session.execute(
             select(Box, func.count(BoxCardMembership.id))
-            .join(BoxCycle, BoxCycle.box_id == Box.id)
-            .join(BoxCardMembership, BoxCardMembership.box_cycle_id == BoxCycle.id)
+            .join(BoxCardMembership, BoxCardMembership.box_id == Box.id)
             .where(
                 Box.current_location_id == location.id,
                 Box.status == "active",
-                BoxCycle.ended_at.is_(None),
                 BoxCardMembership.removed_at.is_(None),
                 ~active_shipment_box,
             )
@@ -584,9 +577,8 @@ async def central_custody_page(
             LEFT JOIN shipments outgoing ON outgoing.id=c.current_shipment_id
             LEFT JOIN LATERAL (
                 SELECT b.box_number, EXISTS (SELECT 1 FROM shipment_boxes sb JOIN shipments sh ON sh.id=sb.shipment_id WHERE sb.box_id=b.id AND sh.status='draft') AS in_draft FROM box_card_memberships m
-                JOIN box_cycles bc ON bc.id=m.box_cycle_id
-                JOIN boxes b ON b.id=bc.box_id
-                WHERE m.card_id=c.id AND m.removed_at IS NULL AND bc.ended_at IS NULL
+                JOIN boxes b ON b.id=m.box_id
+                WHERE m.card_id=c.id AND m.removed_at IS NULL
                 LIMIT 1
             ) b ON true
             WHERE c.status='active' AND

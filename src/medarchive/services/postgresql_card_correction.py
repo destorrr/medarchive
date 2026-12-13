@@ -87,6 +87,7 @@ class PostgreSQLCardCorrection:
                     await self.session.refresh(loaded)
                 return
             errors = {
+                "conflict": "Карта с такими данными уже зарегистрирована",
                 "invalid": "Укажите ФИО и причину исправления",
                 "forbidden": "Недостаточно прав",
                 "no_grant": "Нет полномочия на исправление данных карты",

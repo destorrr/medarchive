@@ -6,7 +6,6 @@ owns the transaction boundary through Database.transaction().
 from __future__ import annotations
 
 import uuid
-from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,47 +20,22 @@ class CardRepository:
     async def get_by_id(self, card_id: uuid.UUID) -> Card | None:
         return await self.session.get(Card, card_id)
 
-    async def get_by_number(self, card_number: str) -> Card | None:
+    async def list_by_number(self, card_number: str) -> list[Card]:
         result = await self.session.execute(
-            select(Card).where(Card.card_number == card_number)
+            select(Card).where(Card.card_number == card_number).order_by(Card.service_year, Card.id)
         )
-        return result.scalar_one_or_none()
+        return list(result.scalars())
 
     async def search(self, query: str, *, limit: int = 50) -> list[Card]:
         """Search by card number or name; callers must still disambiguate results."""
         statement = (
             select(Card)
             .where(Card.card_number.ilike(f"%{query}%") | Card.full_name.ilike(f"%{query}%"))
-            .order_by(Card.card_number)
+            .order_by(Card.card_number, Card.service_year, Card.id)
             .limit(max(1, min(limit, 200)))
         )
         result = await self.session.execute(statement)
         return list(result.scalars().all())
-
-    async def create(
-        self,
-        *,
-        card_number: str,
-        full_name: str,
-        date_of_birth: date,
-        origin_branch_id: uuid.UUID,
-        current_location_id: uuid.UUID,
-        phone: str | None = None,
-        created_by: uuid.UUID | None = None,
-    ) -> Card:
-        card = Card(
-            card_number=card_number,
-            full_name=full_name,
-            date_of_birth=date_of_birth,
-            phone=phone,
-            origin_branch_id=origin_branch_id,
-            current_location_id=current_location_id,
-            current_shipment_id=None,
-            created_by=created_by,
-        )
-        self.session.add(card)
-        await self.session.flush()
-        return card
 
 
 class UserRepository:

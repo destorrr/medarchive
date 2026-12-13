@@ -83,7 +83,6 @@ def _dashboard_context(request: Request, user: User, branch_name: str | None) ->
             {"url": "/search", "label": "Поиск"},
             {"url": "/history", "label": "Журнал движений"},
             {"url": "/branch/receive", "label": "Приёмка"},
-            {"url": "/cards/register", "label": "Регистрация карт"},
             {"url": "/packing", "label": "Упаковка коробки"},
         ])
         menu_items.append({"url": "/transfer", "label": "Передача курьеру"})
@@ -428,7 +427,7 @@ async def _search_context(
             )
         )
     matched_cards = list((await session.scalars(
-        card_statement.order_by(normalized_name, Card.card_number)
+        card_statement.order_by(normalized_name, Card.card_number, Card.service_year, Card.id)
     )).all())
     card_ids = [card.id for card in matched_cards]
     locations_by_id = {
@@ -454,8 +453,7 @@ async def _search_context(
         membership_rows = (
             await session.execute(
                 select(BoxCardMembership, Box, BoxPlacement, ArchiveShelf)
-                .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
-                .join(Box, Box.id == BoxCycle.box_id)
+                .join(Box, Box.id == BoxCardMembership.box_id)
                 .outerjoin(
                     BoxPlacement,
                     (BoxPlacement.box_id == Box.id) & BoxPlacement.removed_at.is_(None),
@@ -464,7 +462,6 @@ async def _search_context(
                 .where(
                     BoxCardMembership.card_id.in_(card_ids),
                     BoxCardMembership.removed_at.is_(None),
-                    BoxCycle.ended_at.is_(None),
                 )
             )
         ).all()
@@ -509,6 +506,7 @@ async def _search_context(
             "can_correct": can_correct,
             "full_name": _highlight_patient_name(card.full_name, [] if object_search and card.card_number.lower() == query.lower() else parts),
             "card_number": card.card_number,
+            "service_year": card.service_year, "origin_branch": card.origin_branch_name,
             "birth_date": card.date_of_birth,
             "phone": card.phone,
             "status_label": status_label,
@@ -525,7 +523,7 @@ async def _search_context(
 
 
 ADMIN_OBJECT_HEADS = {
-    "cards": ["ФИО", "Номер карты", "Дата рождения", "Телефон", "Местонахождение"],
+    "cards": ["ФИО", "Номер карты", "Дата рождения", "Телефон", "Местонахождение", "Год", "Филиал происхождения"],
     "boxes": ["Номер коробки", "Размещение", "Статус"],
     "shipments": ["Номер отправления", "Маршрут", "Статус", "Дата и время создания"],
     "requests": ["Номер заявки", "Инициатор", "Статус", "Дата и время создания"],
@@ -554,13 +552,12 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
         "cards": """SELECT c.id,c.full_name,c.card_number,to_char(c.date_of_birth,'DD.MM.YYYY'),coalesce(c.phone,'—'),
             CASE WHEN c.custody_status <> 'available' THEN coalesce(c.external_organization,'Внешняя организация')
             WHEN c.current_shipment_id IS NOT NULL THEN 'В пути'
-            ELSE coalesce(bs.section_name || ' / ' || bs.shelf_name, ds.section_name || ' / ' || ds.shelf_name,l.name,'—') END
-            FROM public.cards c LEFT JOIN public.locations l ON l.id=c.current_location_id
+            ELSE coalesce(bs.section_name || ' / ' || bs.shelf_name, ds.section_name || ' / ' || ds.shelf_name,l.name,'—') END, c.service_year,
+            (SELECT name FROM public.branches WHERE id=c.origin_branch_id) FROM public.cards c LEFT JOIN public.locations l ON l.id=c.current_location_id
             LEFT JOIN public.card_placements cp ON cp.card_id=c.id AND cp.removed_at IS NULL
             LEFT JOIN public.archive_shelves ds ON ds.id=cp.shelf_id
             LEFT JOIN public.box_card_memberships m ON m.card_id=c.id AND m.removed_at IS NULL
-            LEFT JOIN public.box_cycles cy ON cy.id=m.box_cycle_id AND cy.ended_at IS NULL
-            LEFT JOIN public.box_placements bp ON bp.box_id=cy.box_id AND bp.removed_at IS NULL
+            LEFT JOIN public.box_placements bp ON bp.box_id=m.box_id AND bp.removed_at IS NULL
             LEFT JOIN public.archive_shelves bs ON bs.id=bp.shelf_id""",
         "boxes": """SELECT b.id,b.box_number,CASE WHEN b.current_shipment_id IS NOT NULL THEN 'В пути'
             ELSE coalesce(s.section_name || ' / ' || s.shelf_name,l.name,'—') END,
@@ -596,8 +593,8 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             raise HTTPException(404)
         compositions = {
             "boxes": """SELECT 'Медицинская карта',c.card_number FROM public.box_card_memberships m
-                JOIN public.box_cycles cy ON cy.id=m.box_cycle_id JOIN public.cards c ON c.id=m.card_id
-                WHERE cy.box_id=:selected AND cy.ended_at IS NULL AND m.removed_at IS NULL""",
+                JOIN public.cards c ON c.id=m.card_id
+                WHERE m.box_id=:selected AND m.removed_at IS NULL""",
             "shipments": """SELECT 'Коробка',b.box_number FROM public.shipment_boxes sb JOIN public.boxes b ON b.id=sb.box_id WHERE sb.shipment_id=:selected""",
             "requests": """SELECT 'Медицинская карта · ' || CASE i.status WHEN 'pending' THEN 'Ожидает обработки' WHEN 'extracted' THEN 'Извлечена' WHEN 'removed_by_central_office' THEN 'Исключена ЦО' WHEN 'removed_by_archive' THEN 'Исключена архивом' WHEN 'not_found' THEN 'Не найдена' WHEN 'issued_pending_receipt' THEN 'Ожидает получения' WHEN 'completed' THEN 'Получена' WHEN 'cancelled' THEN 'Отменена' ELSE i.status END,c.card_number FROM public.archive_request_items i JOIN public.cards c ON c.id=i.card_id WHERE i.request_id=:selected""" if grouped else
                 """SELECT 'Медицинская карта',c.card_number FROM public.archive_requests r JOIN public.cards c ON c.id=r.card_id WHERE r.id=:selected""",
@@ -618,6 +615,8 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
                 for box_id, card in packed_cards
             )
         if registry == "boxes":
+            from medarchive.services.postgresql_dashboard_read import box_membership_history
+            ctx["membership"] = await box_membership_history(session, selected)
             ctx["cycles"] = (await session.execute(text("""
                 SELECT cy.id, cy.started_at, cy.ended_at, count(DISTINCT m.card_id)
                 FROM public.box_cycles cy
@@ -632,6 +631,8 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             .where(DomainEvent.aggregate_type == kind, DomainEvent.aggregate_id == selected)
             .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc()))).all()
         admin_event_labels = {
+            "card.service_year_corrected": "Исправлен год оказания услуг",
+            "box.service_year_changed": "Изменён год коробки",
             "archive_request.cancelled": "Заявка отменена",
             "shipment.cancelled": "Отправление отменено",
             "card.registered_manually": "Карта зарегистрирована вручную",

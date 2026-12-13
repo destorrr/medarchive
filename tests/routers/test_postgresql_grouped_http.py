@@ -23,7 +23,7 @@ async def test_p09_grouped_http_lifecycle(pg_session):
         pytest.skip("Final target schema required")
     branch, _, archive, central, _, archivist, requester, courier = await seed_locations(pg_session)
     name = "P09 " + uuid4().hex
-    cards = [Card(card_number=uuid4().hex, full_name=name,
+    cards = [Card(service_year=2024, card_number=uuid4().hex, full_name=name,
                   date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
                   current_location_id=archive.id, status="active", custody_status="available")
              for _ in range(3)]

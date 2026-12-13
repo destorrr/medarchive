@@ -49,7 +49,7 @@
             {% if item.cards %}
             <div class="placement-members">
                 {% for card in item.cards %}
-                <div class="placement-member"><div><strong>{{ card.card_number }}</strong><span>{{ card.full_name }}</span></div>
+                <div class="placement-member"><div><strong>{{ card.card_number }}</strong><span>{{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</span></div>
                     <form method="post" action="/placement/remove-card-from-box">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-ghost" type="submit">Извлечь</button></form>
                 </div>
@@ -60,8 +60,9 @@
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><button class="btn btn-danger-ghost" type="submit">Списать пустую коробку</button></form></div>
             {% endif %}
             {% if cards %}
-            <form method="post" action="/placement/add-card" class="placement-inline-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><label class="sr-only" for="add-card-{{ item.box.id }}">Добавить карту в коробку</label><select id="add-card-{{ item.box.id }}" name="card_id" required><option value="">— Добавить отдельную карту —</option>{% for card in cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }}</option>{% endfor %}</select><button class="btn btn-secondary" type="submit">Добавить</button></form>
+            {% with target=item.box, scan_class="placement-inline-form" %}{% include "components/packing_scan.html" %}{% endwith %}
+    <form method="post" action="/placement/add-card" class="placement-inline-form">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><label class="sr-only" for="add-card-{{ item.box.id }}">Добавить карту в коробку</label><select id="add-card-{{ item.box.id }}" name="card_id" required><option value="">— Добавить отдельную карту —</option>{% for card in cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</option>{% endfor %}</select><button class="btn btn-secondary" type="submit">Добавить</button></form>
             {% endif %}
             <form method="post" action="/placement/box" class="placement-inline-form">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><label class="sr-only" for="box-shelf-{{ item.box.id }}">Полка для коробки</label><select id="box-shelf-{{ item.box.id }}" name="shelf_id" required><option value="">— Выберите полку —</option>{% for shelf in shelves %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit">Разместить коробку</button></form>
@@ -79,7 +80,7 @@
     {% if cards %}
     <div class="placement-selection-form">
         <div class="table-wrap"><table class="data operation-data-table placement-table"><thead><tr><th>В коробку</th><th>Номер карты</th><th>Пациент</th>{% if not target_storage %}<th>Размещение</th>{% endif %}</tr></thead><tbody>
-        {% for card in cards %}<tr><td><input type="checkbox" name="card_ids" value="{{ card.id }}" aria-label="Выбрать карту {{ card.card_number }} для внутренней коробки"></td><td class="operation-card-number">{{ card.card_number }}</td><td>{{ card.full_name }}</td>{% if not target_storage %}<td>{% if shelves %}<form method="post" action="/placement/card" class="placement-inline-form"><input type="hidden" name="card_id" value="{{ card.id }}"><label class="sr-only" for="card-shelf-{{ card.id }}">Полка для карты {{ card.card_number }}</label><select id="card-shelf-{{ card.id }}" name="shelf_id" required><option value="">— Полка —</option>{% for shelf in shelves %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit">На полку</button></form>{% else %}<span class="text-muted">Полки не настроены</span>{% endif %}</td>{% endif %}</tr>{% endfor %}
+        {% for card in cards %}<tr><td><input type="checkbox" name="card_ids" value="{{ card.id }}" aria-label="Выбрать карту {{ card.card_number }} для внутренней коробки"></td><td class="operation-card-number">{{ card.card_number }}</td><td>{{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</td>{% if not target_storage %}<td>{% if shelves %}<form method="post" action="/placement/card" class="placement-inline-form"><input type="hidden" name="card_id" value="{{ card.id }}"><label class="sr-only" for="card-shelf-{{ card.id }}">Полка для карты {{ card.card_number }}</label><select id="card-shelf-{{ card.id }}" name="shelf_id" required><option value="">— Полка —</option>{% for shelf in shelves %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit">На полку</button></form>{% else %}<span class="text-muted">Полки не настроены</span>{% endif %}</td>{% endif %}</tr>{% endfor %}
         </tbody></table></div>
         <div class="operation-form-footer"><p class="form-help">Отмеченные карты будут объединены в одну внутреннюю коробку хранения. Пустой выбор создаёт пустую коробку.</p><form id="internal-box-form" method="post" action="/placement/new-internal-box">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><button class="btn btn-primary" type="submit">Создать коробку из выбранных карт</button></form></div>
@@ -101,7 +102,7 @@
 {% if not focused_box and not target_storage %}
 <section class="card operation-panel placement-panel">
     <div class="panel-heading"><div><p class="eyebrow">Поштучное хранение</p><h2>Отдельные карты на полках</h2></div><span class="badge badge-neutral">{{ placed_cards|length }} размещено</span></div>
-    {% if placed_cards %}<div class="table-wrap"><table class="data operation-data-table"><thead><tr><th>Номер карты</th><th>Пациент</th><th>Место хранения</th><th>Действие</th></tr></thead><tbody>{% for card, placement, shelf in placed_cards %}<tr><td class="operation-card-number">{{ card.card_number }}</td><td>{{ card.full_name }}</td><td>{{ shelf.section_name }} / {{ shelf.shelf_name }}</td><td><form method="post" action="/placement/remove-card"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary" type="submit">Снять с полки</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state compact-empty"><strong>Отдельных карт на полках пока нет</strong></div>{% endif %}
+    {% if placed_cards %}<div class="table-wrap"><table class="data operation-data-table"><thead><tr><th>Номер карты</th><th>Пациент</th><th>Место хранения</th><th>Действие</th></tr></thead><tbody>{% for card, placement, shelf in placed_cards %}<tr><td class="operation-card-number">{{ card.card_number }}</td><td>{{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</td><td>{{ shelf.section_name }} / {{ shelf.shelf_name }}</td><td><form method="post" action="/placement/remove-card"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary" type="submit">Снять с полки</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state compact-empty"><strong>Отдельных карт на полках пока нет</strong></div>{% endif %}
 </section>
 {% endif %}
 <section class="card operation-panel placement-panel">
@@ -113,7 +114,7 @@
         <input type="hidden" name="box_id" value="{{ item.box.id }}">
         <select name="card_id" aria-label="Карта для наполнения" required>
             <option value="">— Выберите карту —</option>
-            {% for card in cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }}</option>{% endfor %}
+            {% for card in cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</option>{% endfor %}
         </select>
         <button class="btn btn-secondary" type="submit">Наполнить пустую коробку</button>
     </form>
@@ -123,7 +124,7 @@
         <strong>{{ item.box.box_number }}</strong>
         <input type="hidden" name="source_box_id" value="{{ item.box.id }}">
         {% for card in item.cards %}
-        <label><input type="checkbox" name="card_ids" value="{{ card.id }}"> {{ card.card_number }} · {{ card.full_name }}</label>
+        <label><input type="checkbox" name="card_ids" value="{{ card.id }}"> {{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</label>
         {% endfor %}
         <select name="target_box_id" aria-label="Целевая коробка">
             <option value="">Создать новую коробку</option>

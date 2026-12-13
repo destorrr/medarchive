@@ -9,7 +9,7 @@ from datetime import date
 from sqlalchemy import select, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from medarchive.adapters.postgresql.models import Card, DomainEvent, Location, Shipment, User
+from medarchive.adapters.postgresql.models import Card, Location, Shipment, User
 
 
 class CardIntakeError(ValueError):
@@ -58,195 +58,66 @@ class PostgreSQLCardIntakeService:
             "phone": phone,
         }
 
-    async def _actor_and_location(self, actor_id: uuid.UUID) -> tuple[User, Location]:
-        actor = await self.session.get(User, actor_id)
-        if actor is None or not actor.is_active or actor.role != "branch":
-            raise CardIntakeError(
-                "Регистрировать медицинские карты может только сотрудник филиала"
-            )
-        if actor.branch_id is None:
-            raise CardIntakeError("К учётной записи не привязан филиал")
-        # Serialize card registration with branch deactivation and all
-        # logistics workflows that mutate this location's inventory.
-        location = await self.session.scalar(
-            select(Location).where(
-                Location.kind == "branch",
-                Location.branch_id == actor.branch_id,
-                Location.is_active.is_(True),
-            ).with_for_update()
-        )
-        if location is None:
-            raise CardIntakeError("Для филиала не настроено активное место хранения")
-        return actor, location
+    async def _register(self, *, actor_id, box_id, data, source, confirmed, command_id):
+        if not box_id:
+            raise CardIntakeError("Сначала выберите первоначальную коробку")
+        result = await self.session.scalar(text("""
+            SELECT public.medarchive_register_card_command(:actor,:box,:card_number,:full_name,
+                :birth_date,:phone,:source,:confirmed,:key,:key)
+        """), {**data, "actor": actor_id, "box": box_id, "source": source, "confirmed": confirmed,
+               "key": command_id or uuid.uuid4()})
+        code = result["result_code"]
+        if code == "confirm":
+            return None, code
+        if code != "success":
+            message = {
+                "box": "Нужна первоначальная коробка вашего филиала",
+                "box_manifest": "Коробка уже включена в отправление",
+                "unavailable": "Эта карта недоступна для добавления",
+                "reserved": "Карта зарезервирована",
+                "membership": "Карта уже находится в другой коробке",
+                "conflict": "Карта с такими данными уже зарегистрирована. Повторите поиск.",
+                "writeoff": "Есть незавершённый запрос на списание",
+            }.get(code, "Регистрация отклонена")
+            place = result["result_payload"].get("location")
+            if place:
+                message += ". Местонахождение: " + place
+            raise CardIntakeError(message)
+        payload = result["result_payload"]
+        card = await self.session.get(Card, uuid.UUID(payload["card_id"]), populate_existing=True)
+        return card, payload["registration_code"]
 
-    async def inspect_from_qr(
-        self, *, payload: str, actor_id: uuid.UUID
-    ) -> tuple[dict, Card | None]:
-        """Validate and preview a QR without creating a new medical-card row."""
-        _actor, location = await self._actor_and_location(actor_id)
-        data = self.parse_payload(payload)
-        existing = await self.session.scalar(
-            select(Card).where(Card.card_number == data["card_number"]).with_for_update()
-        )
-        if existing is not None:
-            if (
-                existing.full_name != data["full_name"]
-                or existing.date_of_birth != data["birth_date"]
-            ):
-                raise CardIntakeError(
-                    "Номер карты уже зарегистрирован с другими персональными данными"
-                )
-            if (
-                existing.status != "active"
-                or existing.current_location_id != location.id
-                or existing.current_shipment_id is not None
-                or existing.custody_status != "available"
-            ):
-                raise CardIntakeError(
-                    "Карта с таким номером уже зарегистрирована и не находится на балансе этого филиала"
-                )
-        return data, existing
+    async def register_from_qr(self, *, payload, actor_id, box_id, command_id=None):
+        card, code = await self._register(data=self.parse_payload(payload), actor_id=actor_id,
+                                          box_id=box_id, source="medical_system_qr",
+                                          confirmed=False, command_id=command_id)
+        self.registration_code = code
+        return card, code == "created"
 
-    async def _protected_registration(self, data: dict, actor_id: uuid.UUID, source: str, confirmed: bool = False, command_id=None):
-        if not await self.session.scalar(text(
-            "SELECT to_regprocedure('public.medarchive_register_card(uuid,text,text,date,text,text,boolean)') IS NOT NULL"
-        )):
-            if await self.session.scalar(text(
-                "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL"
-            )):
-                raise RuntimeError("I10 intake command migration is required")
-            return None
-        params = {"actor":actor_id,"number":data["card_number"],"name":data["full_name"],
-                  "birth":data["birth_date"],"phone":data["phone"],"source":source,"confirmed":confirmed}
-        if await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_register_card_command(uuid,text,text,date,text,text,boolean,uuid,uuid)') IS NOT NULL")):
-            key = command_id or uuid.uuid4()
-            result = await self.session.scalar(text("SELECT public.medarchive_register_card_command(:actor,:number,:name,:birth,:phone,:source,:confirmed,:key,:key)"),{**params,"key":key})
-            code = result["result_code"]
-            if code == "success":
-                payload = result["result_payload"]
-                return await self.session.get(Card,uuid.UUID(payload["card_id"]),populate_existing=True), payload["registration_code"] == "created"
-        else:
-            row = (await self.session.execute(text("SELECT * FROM public.medarchive_register_card(:actor,:number,:name,:birth,:phone,:source,:confirmed)"),params)).one()
-            code = row.result_code
-            if code in ("created", "existing"):
-                return await self.session.get(Card,row.card_id,populate_existing=True), code == "created"
-        errors = {
-            "invalid": "Укажите номер карты и ФИО пациента",
-            "forbidden": "Регистрировать медицинские карты может только сотрудник филиала",
-            "location": "Для филиала не настроено активное место хранения",
-            "duplicate": "Карта с таким номером уже зарегистрирована",
-            "conflict": "Номер карты уже зарегистрирован с другими персональными данными",
-            "unavailable": "Карта с таким номером уже зарегистрирована и не находится на балансе этого филиала",
-            "confirm": "Подтвердите создание отдельной медицинской карты",
-        }
-        raise CardIntakeError(errors.get(code, "Регистрация отклонена"))
-
-    async def register_from_qr(
-        self, *, payload: str, actor_id: uuid.UUID, command_id: uuid.UUID | None = None
-    ) -> tuple[Card, bool]:
-        """Register a QR card or return an existing available card."""
-        data = self.parse_payload(payload)
-        protected = await self._protected_registration(data, actor_id, "medical_system_qr", command_id=command_id)
-        if protected is not None:
-            return protected
-        actor, location = await self._actor_and_location(actor_id)
-        existing = await self.session.scalar(
-            select(Card).where(Card.card_number == data["card_number"]).with_for_update()
-        )
-        if existing is not None:
-            if (
-                existing.full_name != data["full_name"]
-                or existing.date_of_birth != data["birth_date"]
-            ):
-                raise CardIntakeError(
-                    "Номер карты уже зарегистрирован с другими персональными данными"
-                )
-            if (
-                existing.status != "active"
-                or existing.current_location_id != location.id
-                or existing.current_shipment_id is not None
-                or existing.custody_status != "available"
-            ):
-                raise CardIntakeError(
-                    "Карта с таким номером уже зарегистрирована и не находится на балансе этого филиала"
-                )
-            return existing, False
-
-        return await self._create_card(data, actor, location, "medical_system_qr"), True
-
-    async def register_manual(
-        self, *, actor_id: uuid.UUID, card_number: str, full_name: str,
-        birth_date: str, phone: str = "", confirmed: bool = False, command_id: uuid.UUID | None = None,
-    ) -> tuple[Card | None, list[Card]]:
-        """Check visible name matches before creating a separate medical card."""
-        target_ledger = await self.session.scalar(text("SELECT to_regprocedure('public.medarchive_register_card_command(uuid,text,text,date,text,text,boolean,uuid,uuid)') IS NOT NULL"))
-        if target_ledger:
-            actor = await self.session.get(User, actor_id)
-            if actor is None or not actor.is_active or actor.role != "branch":
-                raise CardIntakeError("Регистрировать медицинские карты может только сотрудник филиала")
-            location = await self.session.scalar(select(Location).where(Location.kind=="branch",Location.branch_id==actor.branch_id,Location.is_active.is_(True)))
-            if location is None:
-                raise CardIntakeError("Для филиала не настроено активное место хранения")
-        else:
-            actor, location = await self._actor_and_location(actor_id)
-        card_number, full_name = card_number.strip(), full_name.strip()
-        if not card_number or not full_name:
-            raise CardIntakeError("Укажите номер карты и ФИО пациента")
+    async def register_manual(self, *, actor_id, box_id, card_number, full_name, birth_date,
+                              phone="", confirmed=False, command_id=None):
         try:
             birthday = date.fromisoformat(birth_date.strip())
         except ValueError as exc:
             raise CardIntakeError("Укажите корректную дату рождения") from exc
-        if not target_ledger and await self.session.scalar(select(Card.id).where(Card.card_number == card_number)):
-            raise CardIntakeError("Карта с таким номером уже зарегистрирована")
-        visible_shipments = select(Shipment.id).where(
-            Shipment.status == "in_transit",
-            or_(Shipment.from_location_id == location.id, Shipment.to_location_id == location.id),
-        )
-        candidates = (await self.session.scalars(select(Card).where(
-            or_(Card.current_location_id == location.id,
-                Card.current_shipment_id.in_(visible_shipments))
-        ).order_by(Card.full_name, Card.card_number))).all()
-        def normalized(value: str) -> str:
-            return " ".join(value.casefold().replace("ё", "е").split())
-        matches = [card for card in candidates if normalized(card.full_name) == normalized(full_name)]
-        if matches and not confirmed and not target_ledger:
-            return None, matches
-        data = {"card_number": card_number, "full_name": full_name,
-                "birth_date": birthday, "phone": phone.strip() or None}
-        try:
-            protected = await self._protected_registration(data, actor_id, "manual", confirmed, command_id=command_id)
-        except CardIntakeError as exc:
-            if target_ledger and not confirmed and str(exc) == "Подтвердите создание отдельной медицинской карты":
-                return None, matches
-            raise
-        if protected is not None:
-            return protected[0], []
-        return await self._create_card(data, actor, location, "manual"), []
+        data = dict(card_number=card_number.strip(), full_name=full_name.strip(),
+                    birth_date=birthday, phone=phone.strip() or None)
+        card, code = await self._register(data=data, actor_id=actor_id, box_id=box_id,
+                                          source="manual", confirmed=confirmed, command_id=command_id)
+        if code != "confirm":
+            return card, []
+        # Suggestions only. The command uses exact equality for the physical key.
+        actor = await self.session.get(User, actor_id)
+        location = select(Location.id).where(Location.kind == "branch",
+            Location.branch_id == actor.branch_id, Location.is_active.is_(True)).scalar_subquery()
+        transit = select(Shipment.id).where(Shipment.status == "in_transit",
+            or_(Shipment.from_location_id == location, Shipment.to_location_id == location))
+        visible = await self.session.scalars(select(Card).where(
+            Card.origin_branch_id == actor.branch_id,
+            or_(Card.current_location_id == location, Card.current_shipment_id.in_(transit))
+        ).order_by(Card.full_name, Card.card_number, Card.id))
 
-    async def _create_card(self, data: dict, actor: User, location: Location, source: str) -> Card:
-        card = Card(
-            card_number=data["card_number"],
-            full_name=data["full_name"],
-            date_of_birth=data["birth_date"],
-            phone=data["phone"],
-            origin_branch_id=actor.branch_id,
-            current_location_id=location.id,
-            current_shipment_id=None,
-            status="active",
-            custody_status="available",
-            created_by=actor.id,
-        )
-        self.session.add(card)
-        await self.session.flush()
-        self.session.add(DomainEvent(
-            event_type=("card.registered_from_medical_system_qr" if source == "medical_system_qr" else "card.registered_manually"),
-            aggregate_type="card",
-            aggregate_id=card.id,
-            actor_user_id=actor.id,
-            payload={
-                "source": source,
-                "location_id": str(location.id),
-            },
-        ))
-        await self.session.flush()
-        return card
+        def normalized(value):
+            return " ".join(value.casefold().replace("ё", "е").split())
+
+        return None, [c for c in visible if normalized(c.full_name) == normalized(data["full_name"])]
