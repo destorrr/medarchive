@@ -2,7 +2,9 @@ name: I01 dedicated Alembic principal integration
 
 on:
   push:
-    branches: [feature/ux-implementation, feature/ux-frontend-redesign]
+    branches: [feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**']
+  pull_request:
+    branches: [feature/uat-refinement]
   workflow_dispatch:
 
 permissions:
