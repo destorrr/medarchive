@@ -4,7 +4,7 @@
 
 ## Документация и продолжение разработки
 
-Начните с [AGENTS.md](AGENTS.md) и [PROJECT-STATUS.md](PROJECT-STATUS.md). [Универсальный промпт для нового чата](docs/CONTINUE.md).
+Начните с [AGENTS.md](AGENTS.md) и [PROJECT-STATUS.md](PROJECT-STATUS.md). [Универсальный промпт для нового чата](docs/CONTINUE.md). [Стратегия веток и синхронизации документации](docs/BRANCH-STRATEGY.md).
 
 [Архитектура](ARCHITECTURE.md) · [Требования](REQUIREMENTS.md) · [База данных](DATABASE.md) · [План](ROADMAP.md) · [История](CHANGELOG.md) · [Безопасность](SECURITY.md) · [Тестирование](TESTING.md) · [UAT](docs/uat/README.md).
 
