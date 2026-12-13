@@ -93,7 +93,9 @@ jobs:
             exit 1
           fi
           grep -q 'Dedicated migration connection must use medarchive_migrator' "$RUNNER_TEMP/wrong-migrator.log"
-      - name: Verify scoped backup grants and encrypted restore
+      - name: Verify scoped backup grants, P00 preflight and encrypted restore
+        env:
+          P00_RUNTIME_PASSWORD: ci-runtime-only
         run: |
           psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1 <<'SQL'
           ALTER ROLE medarchive_backup PASSWORD 'ci-backup-only';
@@ -130,12 +132,28 @@ jobs:
           export MEDARCHIVE_BACKUP_DIR="$RUNNER_TEMP/i01-backups"
           export MEDARCHIVE_BACKUP_DATABASE_URL=postgresql+asyncpg://medarchive_backup:ci-backup-only@localhost:5432/medarchive_i01
           unset MEDARCHIVE_DATABASE_URL
+          python -m tests.migrations.check_p00 seed
+          # Capture before the dump. Replay the source schema's effective runtime privileges, not PUBLIC defaults.
+          psql "$ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -At <<'SQL' > "$RUNNER_TEMP/runtime-restore.sql"
+          SELECT 'GRANT USAGE ON SCHEMA public TO medarchive_runtime;';
+          SELECT 'REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, medarchive_runtime;';
+          SELECT format('GRANT SELECT ON %I.%I TO medarchive_runtime;', schemaname, tablename)
+            FROM pg_tables WHERE schemaname='public'
+            AND has_table_privilege('medarchive_runtime', format('%I.%I',schemaname,tablename),'SELECT');
+          SELECT format('GRANT EXECUTE ON FUNCTION %I.%I(%s) TO medarchive_runtime;',
+            n.nspname,p.proname,pg_get_function_identity_arguments(p.oid))
+            FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='public' AND p.prokind='f'
+            AND has_function_privilege('medarchive_runtime',p.oid,'EXECUTE');
+          SQL
           scripts/backup.sh
           archive="$(find "$MEDARCHIVE_BACKUP_DIR" -name '*.dump.age' -print -quit)"
           test -n "$archive"
           age --decrypt -i "$RUNNER_TEMP/i01.agekey" -o "$MEDARCHIVE_BACKUP_DIR/i01-restore.dump" "$archive"
           psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE medarchive_i01_restore'
           restore=postgresql://postgres:ci-admin-only@localhost:5432/medarchive_i01_restore
+          # Roles and memberships are cluster-wide. CONNECT and object grants are database-local.
+          psql "$restore" -X -v ON_ERROR_STOP=1 -c 'GRANT CONNECT ON DATABASE medarchive_i01_restore TO medarchive_migrator, medarchive_runtime, medarchive_backup'
           psql "$restore" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE, CREATE ON SCHEMA public TO medarchive_owner'
           PGPASSWORD=ci-admin-only pg_restore --role=medarchive_owner --no-owner --no-acl --exit-on-error --host=localhost --username=postgres --dbname=medarchive_i01_restore "$MEDARCHIVE_BACKUP_DIR/i01-restore.dump"
           psql postgresql://postgres:ci-admin-only@localhost:5432/medarchive_i01_restore -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM public.alembic_version" | grep -Fxq "$EXPECTED_ALEMBIC_HEAD"
@@ -165,19 +183,6 @@ jobs:
           SQL
           done
           diff -u "$RUNNER_TEMP/counts-${ADMIN_URL##*/}.txt" "$RUNNER_TEMP/counts-${restore##*/}.txt"
-          # Replay the source schema's effective runtime privileges, not PUBLIC defaults.
-          psql "$ADMIN_URL" -X -q -v ON_ERROR_STOP=1 -At <<'SQL' > "$RUNNER_TEMP/runtime-restore.sql"
-          SELECT 'GRANT USAGE ON SCHEMA public TO medarchive_runtime;';
-          SELECT 'REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, medarchive_runtime;';
-          SELECT format('GRANT SELECT ON %I.%I TO medarchive_runtime;', schemaname, tablename)
-            FROM pg_tables WHERE schemaname='public'
-            AND has_table_privilege('medarchive_runtime', format('%I.%I',schemaname,tablename),'SELECT');
-          SELECT format('GRANT EXECUTE ON FUNCTION %I.%I(%s) TO medarchive_runtime;',
-            n.nspname,p.proname,pg_get_function_identity_arguments(p.oid))
-            FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-            WHERE n.nspname='public' AND p.prokind='f'
-            AND has_function_privilege('medarchive_runtime',p.oid,'EXECUTE');
-          SQL
           psql "$restore" -X -v ON_ERROR_STOP=1 -c 'SET ROLE medarchive_owner' -f "$RUNNER_TEMP/runtime-restore.sql"
           for target in "$ADMIN_URL" "$restore"; do
             psql "$target" -X -q -v ON_ERROR_STOP=1 -At <<'SQL' > "$RUNNER_TEMP/runtime-acl-${target##*/}.txt"
@@ -216,6 +221,14 @@ jobs:
           fi
           grep -q 'permission denied' "$RUNNER_TEMP/restore-denial.log"
           rm -f "$MEDARCHIVE_BACKUP_DIR/i01-restore.dump" "$RUNNER_TEMP/i01.agekey"
+          python -m tests.migrations.check_p00 verify
+      - name: Upload P00 catalog and aggregate checks only
+        uses: actions/upload-artifact@v4
+        with:
+          name: p00-postgresql
+          path: ${{ runner.temp }}/p00-report.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify dedicated offline rejection and legacy fallback
         run: |
           if alembic upgrade head --sql >"$RUNNER_TEMP/i01-offline.log" 2>&1; then
