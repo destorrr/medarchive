@@ -23,7 +23,7 @@ async def test_writeoff_execution_requires_grant_and_preserves_card(pg_session):
     branch, _, _, central, _, archivist, requester, _ = await seed_locations(pg_session)
     admin = User(username=uuid4().hex, password_hash="x", full_name="Admin",
                  role="admin", is_active=True)
-    card = Card(card_number=uuid4().hex, full_name="Synthetic patient",
+    card = Card(service_year=2024, card_number=uuid4().hex, full_name="Synthetic patient",
                 date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
                 current_location_id=central.id, status="active")
     pg_session.add_all([admin, card])
@@ -92,7 +92,7 @@ async def test_writeoff_blocks_packing_and_grouped_reservation(pg_session):
     if await pg_session.scalar(text("SELECT version_num FROM alembic_version")) == "0024i_archive_repack":
         pytest.skip("Target integration runs in active schema CI step")
     branch, _, archive, central, _, archivist, requester, _ = await seed_locations(pg_session)
-    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient",
+    cards = [Card(service_year=2024, card_number=uuid4().hex, full_name="Synthetic patient",
                   date_of_birth=date(1980, 1, 1), origin_branch_id=branch.id,
                   current_location_id=loc.id, status="active") for loc in (central, archive)]
     pg_session.add_all(cards)
@@ -121,7 +121,7 @@ async def test_protected_writeoff_runtime(pg_session):
         pytest.skip("Target schema required")
     branch, _, _, central, _, archivist, requester, _ = await seed_locations(pg_session)
     admin=User(username=uuid4().hex,password_hash="x",full_name="Admin",role="admin",is_active=True)
-    card=Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+    card=Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
               origin_branch_id=branch.id,current_location_id=central.id,status="active")
     pg_session.add_all([admin,card])
     await pg_session.flush()

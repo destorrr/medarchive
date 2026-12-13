@@ -11,7 +11,7 @@ from medarchive.services.postgresql_reservations import box_has_grouped_reservat
 
 from medarchive.adapters.postgresql.models import (
     ArchiveRequest, ArchiveShelf, Box, BoxPlacement, Card, CardPlacement,
-    BoxCardMembership, BoxCycle, DomainEvent, Location, Shipment, ShipmentCard, User,
+    BoxCardMembership, DomainEvent, Location, Shipment, ShipmentCard, User,
 )
 
 
@@ -260,8 +260,8 @@ class PostgreSQLArchiveWorkflow:
             raise ArchiveWorkflowError("Выберите другую полку")
         request_id = await self.session.scalar(select(ArchiveRequest.id).join(
             BoxCardMembership, BoxCardMembership.card_id == ArchiveRequest.card_id
-        ).join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id).where(
-            BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None),
+        ).where(
+            BoxCardMembership.box_id == box.id,
             BoxCardMembership.removed_at.is_(None),
             ArchiveRequest.status.in_(("new", "in_progress")),
         ).limit(1))
@@ -334,11 +334,9 @@ class PostgreSQLArchiveWorkflow:
             raise ArchiveWorkflowError("Размещать отдельно можно только принятую активную карту из архива")
         membership = await self.session.scalar(
             select(BoxCardMembership.id)
-            .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
             .where(
                 BoxCardMembership.card_id == card.id,
                 BoxCardMembership.removed_at.is_(None),
-                BoxCycle.ended_at.is_(None),
             ).limit(1)
         )
         if membership is not None:
@@ -429,8 +427,8 @@ class PostgreSQLArchiveWorkflow:
             raise ArchiveWorkflowError("Коробка больше не находится в архиве")
         if box.status != "active" or box.current_shipment_id is not None:
             raise ArchiveWorkflowError("Коробка недоступна для снятия")
-        if await self.session.scalar(select(BoxCycle.id).where(
-            BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None)
+        if await self.session.scalar(select(BoxCardMembership.id).where(
+            BoxCardMembership.box_id == box.id, BoxCardMembership.removed_at.is_(None)
         ).limit(1)) is not None:
             raise ArchiveWorkflowError("Снять с полки можно только пустую коробку")
         now = datetime.now(timezone.utc)

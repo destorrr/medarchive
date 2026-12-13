@@ -16,7 +16,7 @@ async def test_card_correction_requires_grant_and_scope(pg_session):
     branch, _, _, central, branch_user, _, requester, _ = await seed_locations(pg_session)
     admin = User(username=uuid4().hex, password_hash="x", full_name="Admin",
                  role="admin", is_active=True)
-    card = Card(card_number=uuid4().hex, full_name="Original patient",
+    card = Card(service_year=2024, card_number=uuid4().hex, full_name="Original patient",
                 date_of_birth=date(1980, 1, 1), phone="123",
                 origin_branch_id=branch.id, current_location_id=central.id, status="active")
     pg_session.add_all([admin, card])
@@ -59,7 +59,7 @@ async def test_protected_correction_without_direct_dml(pg_session):
     branch, _, _, central, branch_user, _, requester, _ = await seed_locations(pg_session)
     admin = User(username=uuid4().hex,password_hash="x",full_name="Synthetic admin",
                  role="admin",is_active=True)
-    card = Card(card_number=uuid4().hex,full_name="Before",date_of_birth=date(1980,1,1),
+    card = Card(service_year=2024, card_number=uuid4().hex,full_name="Before",date_of_birth=date(1980,1,1),
                 origin_branch_id=branch.id,current_location_id=central.id,status="active")
     pg_session.add_all([admin,card])
     await pg_session.flush()

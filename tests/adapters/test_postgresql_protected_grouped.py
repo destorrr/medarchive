@@ -15,7 +15,7 @@ async def test_protected_grouped_draft(pg_session):
     if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_draft(uuid,text,uuid,uuid[])') IS NOT NULL")):
         pytest.skip("Target schema required")
     branch, _, archive, _, _, archivist, requester, _ = await seed_locations(pg_session)
-    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient",
+    cards = [Card(service_year=2024, card_number=uuid4().hex, full_name="Synthetic patient",
                   date_of_birth=date(1980,1,1), origin_branch_id=branch.id,
                   current_location_id=archive.id, status="active") for _ in range(2)]
     pg_session.add_all(cards)
@@ -52,7 +52,7 @@ async def test_protected_grouped_processing(pg_session):
         pytest.skip("Target schema required")
     from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
     branch, _, archive, _, _, archivist, requester, _ = await seed_locations(pg_session)
-    cards=[Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+    cards=[Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
                 origin_branch_id=branch.id,current_location_id=archive.id,status="active") for _ in range(2)]
     pg_session.add_all(cards)
     await pg_session.flush()
@@ -101,7 +101,7 @@ async def test_protected_grouped_fulfillment(pg_session):
     if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_fulfill(uuid,text,uuid,uuid,uuid,uuid[])') IS NOT NULL")):
         pytest.skip("Target schema required")
     branch, _, archive, _, _, archivist, requester, courier = await seed_locations(pg_session)
-    cards=[Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+    cards=[Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
                 origin_branch_id=branch.id,current_location_id=archive.id,status="active") for _ in range(2)]
     pg_session.add_all(cards)
     await pg_session.flush()
@@ -142,7 +142,7 @@ async def test_protected_grouped_cancel(pg_session):
         pytest.skip("Target schema required")
     from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
     branch, _, archive, _, _, archivist, requester, courier = await seed_locations(pg_session)
-    card=Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+    card=Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
               origin_branch_id=branch.id,current_location_id=archive.id,status="active")
     pg_session.add(card)
     await pg_session.flush()
@@ -170,7 +170,7 @@ async def test_protected_grouped_cancel(pg_session):
         assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="cancelled"
         assert await pg_session.scalar(text("SELECT status FROM public.shipments WHERE id=:id"),{"id":sid})=="cancelled"
         assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.archive_request_items WHERE request_id=:id AND reservation_active)"),{"id":parent})
-        assert await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_card_memberships m JOIN public.box_cycles c ON c.id=m.box_cycle_id WHERE c.box_id=:box AND m.card_id=:card AND m.removed_at IS NULL)"),{"box":bid,"card":cid})
+        assert await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_card_memberships m WHERE m.box_id=:box AND m.card_id=:card AND m.removed_at IS NULL)"),{"box":bid,"card":cid})
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
 
@@ -180,7 +180,7 @@ async def test_grouped_draft_ledger_replay(pg_session):
     if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_draft_command(uuid,text,uuid,uuid[],uuid,uuid)') IS NOT NULL")):
         pytest.skip("Target ledger required")
     branch, _, archive, _, _, _, requester, _ = await seed_locations(pg_session)
-    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    card = Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
     pg_session.add(card)
     await pg_session.flush()
     uid,cid = requester.id,card.id

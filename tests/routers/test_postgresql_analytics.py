@@ -115,7 +115,8 @@ async def test_storage_projection_filters_and_empty_boxes(pg_session):
     _, branch, archive, _, branch_user, archive_user, _, _ = await seed_locations(pg_session)
     prefix = uuid4().hex
     shelf = ArchiveShelf(section_name=prefix,shelf_name="01",is_active=True)
-    boxes = [Box(box_number=prefix+suffix,current_location_id=loc.id,created_by=actor.id)
+    boxes = [Box(packing_mode="mixed", origin_location_id=loc.id, origin_branch_id=loc.branch_id,
+                 box_number=prefix+suffix,current_location_id=loc.id,created_by=actor.id)
              for suffix,loc,actor in (("-placed",archive,archive_user),
                                       ("-empty",archive,archive_user),
                                       ("-branch",branch,branch_user))]
@@ -140,7 +141,7 @@ async def test_context_history_scope(pg_session):
     if await pg_session.scalar(text("SELECT version_num FROM alembic_version")) == "0024i_archive_repack":
         pytest.skip("Target context history runs on committed target schema")
     branch, branch_loc, archive_loc, _, branch_user, archive_user, co_user, _ = await seed_locations(pg_session)
-    card = Card(card_number=uuid4().hex, full_name="Synthetic history patient",
+    card = Card(service_year=2024, card_number=uuid4().hex, full_name="Synthetic history patient",
                 date_of_birth=date(1980,1,1), origin_branch_id=branch.id,
                 current_location_id=archive_loc.id, status="active")
     pg_session.add(card)

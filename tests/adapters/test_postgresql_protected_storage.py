@@ -14,7 +14,7 @@ async def test_protected_storage(pg_session):
     if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_storage(uuid,text,uuid[],uuid)') IS NOT NULL")):
         pytest.skip("Target schema required")
     branch, _, archive, _, _, actor, other, _ = await seed_locations(pg_session)
-    card=Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+    card=Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
               origin_branch_id=branch.id,current_location_id=archive.id,status="active")
     shelves=[ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True) for _ in range(2)]
     pg_session.add_all([card,*shelves])
@@ -72,7 +72,7 @@ async def test_placement_correction_requires_permission_and_reservation(pg_sessi
     if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_correct_placement(uuid,uuid,uuid,text)') IS NOT NULL")):
         pytest.skip("Target correction migration required")
     branch, _, archive, _, _, actor, other, _ = await seed_locations(pg_session)
-    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    card = Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
     shelves = [ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True) for _ in range(2)]
     pg_session.add_all([card,*shelves])
     await pg_session.flush()
@@ -100,7 +100,7 @@ async def test_placement_correction_with_active_reservation(pg_session):
     from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
     branch, _, archive, _, _, actor, requester, _ = await seed_locations(pg_session)
     admin = User(username=uuid4().hex,password_hash="x",full_name="Test admin",role="admin",is_active=True)
-    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    card = Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
     shelves = [ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True) for _ in range(2)]
     pg_session.add_all([admin,card,*shelves])
     await pg_session.flush()
@@ -130,7 +130,7 @@ async def test_placement_correction_with_active_reservation(pg_session):
         assert await pg_session.scalar(text("SELECT removed_at IS NOT NULL FROM public.box_placements WHERE id=:id"),{"id":old_id})
         assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent}) == "submitted"
         assert await pg_session.scalar(text("SELECT reservation_active FROM public.archive_request_items WHERE request_id=:id"),{"id":parent})
-        assert await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_card_memberships m JOIN public.box_cycles c ON c.id=m.box_cycle_id WHERE c.box_id=:b AND m.card_id=:c AND m.removed_at IS NULL AND c.ended_at IS NULL)"),{"b":bid,"c":cid})
+        assert await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_card_memberships m WHERE m.box_id=:b AND m.card_id=:c AND m.removed_at IS NULL)"),{"b":bid,"c":cid})
         assert await pg_session.scalar(text("SELECT current_location_id FROM public.cards WHERE id=:id"),{"id":cid}) == loc
         assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:b AND event_type='box.placement_corrected' AND payload->>'reason_code'='wrong_shelf'"),{"b":bid}) == 1
         await pg_session.execute(text("RESET ROLE"))
@@ -139,10 +139,10 @@ async def test_placement_correction_with_active_reservation(pg_session):
 
 @pytest.mark.asyncio
 async def test_repack_into_new_box_atomic(pg_session):
-    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_pack(uuid,uuid,uuid,uuid[],text,boolean)') IS NOT NULL")):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_pack(uuid,uuid,uuid,uuid[],text,boolean,integer,uuid)') IS NOT NULL")):
         pytest.skip("Target schema required")
     branch, _, archive, _, _, actor, _, _ = await seed_locations(pg_session)
-    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    card = Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
     shelf = ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True)
     pg_session.add_all([card,shelf])
     await pg_session.flush()
@@ -170,7 +170,7 @@ async def test_repack_into_new_box_atomic(pg_session):
     else:
         await workflow.repack_archive_cards(source_box_id=bid,target_box_id=None,card_ids=[cid],actor_id=uid)
     assert await pg_session.scalar(text("SELECT count(*) FROM public.boxes")) == count+1
-    target = await pg_session.scalar(text("SELECT c.box_id FROM public.box_cycles c JOIN public.box_card_memberships m ON m.box_cycle_id=c.id WHERE m.card_id=:cid AND m.removed_at IS NULL AND c.ended_at IS NULL"),{"cid":cid})
+    target = await pg_session.scalar(text("SELECT m.box_id FROM public.box_card_memberships m WHERE m.card_id=:cid AND m.removed_at IS NULL"),{"cid":cid})
     assert target is not None and target != bid
     assert await pg_session.scalar(text("SELECT removed_at IS NULL FROM public.box_placements WHERE id=:id"),{"id":pid})
     assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_cycles WHERE box_id=:b AND ended_at IS NULL)"),{"b":bid})
@@ -183,7 +183,7 @@ async def test_retired_individual_placement_database_guard(pg_session):
         pytest.skip("Target retirement migration required")
     from sqlalchemy.exc import IntegrityError
     branch, _, archive, _, _, actor, _, _ = await seed_locations(pg_session)
-    card = Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
+    card = Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),origin_branch_id=branch.id,current_location_id=archive.id,status="active")
     shelf = ArchiveShelf(section_name="Test",shelf_name=uuid4().hex,is_active=True)
     pg_session.add_all([card,shelf])
     await pg_session.flush()

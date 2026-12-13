@@ -1,0 +1,10 @@
+{% if rows|length > 1 %}<p role="status">Найдено несколько карт. Выберите нужный экземпляр.</p>{% endif %}
+{% for row in rows %}
+<form method="post" action="{{ action }}" class="branch-actions">
+  <input type="hidden" name="command_id" value="{{ command_key() }}">
+  <input type="hidden" name="box_id" value="{{ box_id }}">
+  <input type="hidden" name="card_id" value="{{ row.id }}">
+  <span>{{ row.service_year }} · {{ row.branch }} · Сейчас — {{ row.location }}</span>
+  <button class="btn btn-primary" type="submit">Добавить в коробку</button>
+</form>
+{% else %}<p role="alert">{{ error or 'Доступные карты не найдены.' }}</p>{% endfor %}

@@ -12,13 +12,13 @@ async def test_protected_draft_lifecycle(pg_session):
     if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_shipment_draft(uuid,text,uuid,uuid,uuid,uuid,uuid[])') IS NOT NULL")):
         pytest.skip("Target schema required")
     branch, loc, archive, _, actor, _, co, courier = await seed_locations(pg_session)
-    card=Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+    card=Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
               origin_branch_id=branch.id,current_location_id=loc.id,status="active")
     pg_session.add(card)
     await pg_session.flush()
     uid,other,src,dst,cr=actor.id,co.id,loc.id,archive.id,courier.id
     service=PostgreSQLShipmentWorkflow(pg_session)
-    box=await service.create_box(location_id=src,actor_id=uid,card_ids=[card.id])
+    box=await service.create_box(service_year=2024, location_id=src,actor_id=uid,card_ids=[card.id])
     bid=box.id
     await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
     await pg_session.execute(text("GRANT SELECT ON public.shipments,public.shipment_boxes,public.domain_events TO medarchive_runtime"))
@@ -49,11 +49,11 @@ async def test_protected_ordinary_transport(pg_session):
     uid,rid,src,dst,cr=actor.id,receiver.id,loc.id,archive.id,courier.id
     bids=[]
     for _ in range(2):
-        card=Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+        card=Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
                   origin_branch_id=branch.id,current_location_id=src,status="active")
         pg_session.add(card)
         await pg_session.flush()
-        box=await service.create_box(location_id=src,actor_id=uid,card_ids=[card.id])
+        box=await service.create_box(service_year=2024, location_id=src,actor_id=uid,card_ids=[card.id])
         bids.append(box.id)
     draft=await service.create_draft(from_location_id=src,to_location_id=dst,courier_id=cr,issued_by=uid)
     sid=draft.id
@@ -92,11 +92,11 @@ async def test_protected_shipment_discrepancy(pg_session):
     branch, loc, archive, _, actor, receiver, _, courier = await seed_locations(pg_session)
     service=PostgreSQLShipmentWorkflow(pg_session)
     uid,rid,src,dst,cr=actor.id,receiver.id,loc.id,archive.id,courier.id
-    card=Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+    card=Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
               origin_branch_id=branch.id,current_location_id=src,status="active")
     pg_session.add(card)
     await pg_session.flush()
-    box=await service.create_box(location_id=src,actor_id=uid,card_ids=[card.id])
+    box=await service.create_box(service_year=2024, location_id=src,actor_id=uid,card_ids=[card.id])
     bid=box.id
     draft=await service.create_draft(from_location_id=src,to_location_id=dst,courier_id=cr,issued_by=uid)
     sid=draft.id
@@ -141,13 +141,13 @@ async def test_protected_courier_batch_rolls_back_and_replays(pg_session):
         pytest.skip("Protected shipment ledger required")
     branch, loc, archive, _, actor, _, _, courier = await seed_locations(pg_session)
     another = Courier(full_name=f"Batch courier {uuid4().hex}", is_active=True)
-    cards = [Card(card_number=uuid4().hex, full_name="Synthetic patient", date_of_birth=date(1980, 1, 1),
+    cards = [Card(service_year=2024, card_number=uuid4().hex, full_name="Synthetic patient", date_of_birth=date(1980, 1, 1),
                   origin_branch_id=branch.id, current_location_id=loc.id, status="active") for _ in range(3)]
     pg_session.add_all([another, *cards])
     await pg_session.flush()
     service = PostgreSQLShipmentWorkflow(pg_session)
-    boxes = [await service.create_box(location_id=loc.id, actor_id=actor.id, card_ids=[card.id]) for card in cards]
-    empty = await service.create_box(location_id=loc.id, actor_id=actor.id)
+    boxes = [await service.create_box(service_year=2024, location_id=loc.id, actor_id=actor.id, card_ids=[card.id]) for card in cards]
+    empty = await service.create_box(service_year=2024, location_id=loc.id, actor_id=actor.id)
     first, second = sorted([courier.id, another.id])
     key = uuid4()
     args = dict(from_location_id=loc.id, to_location_id=archive.id, actor_id=actor.id, command_id=key)

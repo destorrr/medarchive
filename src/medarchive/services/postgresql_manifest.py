@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
-    Box, BoxCardMembership, BoxCycle, Card, DomainEvent, Shipment, ShipmentBox, ShipmentCard,
+    BoxCardMembership, Card, DomainEvent, Shipment, ShipmentBox, ShipmentCard,
 )
 
 
@@ -22,12 +22,11 @@ async def manifest_cards(session: AsyncSession, shipment: Shipment):
         return legacy
     if shipment.handed_over_at is None:
         return (await session.execute(
-            select(BoxCycle.box_id, Card)
+            select(BoxCardMembership.box_id, Card).select_from(Card)
             .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
-            .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
-            .join(ShipmentBox, ShipmentBox.box_id == BoxCycle.box_id)
+            .join(ShipmentBox, ShipmentBox.box_id == BoxCardMembership.box_id)
             .where(ShipmentBox.shipment_id == shipment.id,
-                   BoxCycle.ended_at.is_(None), BoxCardMembership.removed_at.is_(None))
+                    BoxCardMembership.removed_at.is_(None))
             .order_by(Card.card_number)
         )).all()
     events = (await session.execute(

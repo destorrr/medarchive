@@ -12,10 +12,10 @@ from typing import Any
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey,
     ForeignKeyConstraint, Identity, Index, Integer, String, Text, UniqueConstraint,
-    func, text,
+    func, select, text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, column_property
 
 
 class Base(DeclarativeBase):
@@ -111,6 +111,9 @@ class Courier(Base):
 class Card(Base):
     __tablename__ = "cards"
     __table_args__ = (
+        UniqueConstraint("card_number", "full_name", "date_of_birth", "service_year", "origin_branch_id",
+                         name="uq_card_identity"),
+        CheckConstraint("service_year BETWEEN 1 AND 9999", name="ck_card_year"),
         CheckConstraint("status IN ('active', 'inactive', 'under_review', 'written_off')", name="cards_status_check"),
         CheckConstraint(
             "custody_status IN ('available', 'at_court', 'at_insurance', 'at_external_organization')",
@@ -137,11 +140,15 @@ class Card(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
-    card_number: Mapped[str] = mapped_column(Text, unique=True)
+    card_number: Mapped[str] = mapped_column(Text)
+    service_year: Mapped[int] = mapped_column(Integer)
     full_name: Mapped[str] = mapped_column(Text)
     date_of_birth: Mapped[date] = mapped_column(Date)
     phone: Mapped[str | None] = mapped_column(Text)
     origin_branch_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("branches.id", ondelete="RESTRICT"))
+    origin_branch_name = column_property(
+        select(Branch.name).where(Branch.id == origin_branch_id).correlate_except(Branch).scalar_subquery()
+    )
     current_location_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("locations.id", ondelete="RESTRICT"))
     current_shipment_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("shipments.id", ondelete="RESTRICT", deferrable=True, initially="DEFERRED"))
     status: Mapped[str] = mapped_column(Text, server_default=text("'active'"))
@@ -158,6 +165,9 @@ class Box(Base):
     __tablename__ = "boxes"
     __table_args__ = (
         CheckConstraint("status IN ('active', 'written_off', 'under_review')", name="boxes_status_check"),
+        CheckConstraint("(packing_mode='initial' AND origin_branch_id IS NOT NULL AND service_year IS NOT NULL "
+                        "AND service_year BETWEEN 1 AND 9999) OR (packing_mode='mixed' AND service_year IS NULL)",
+                        name="ck_box_mode"),
         CheckConstraint(
             "(current_location_id IS NOT NULL AND current_shipment_id IS NULL) OR "
             "(current_location_id IS NULL AND current_shipment_id IS NOT NULL)",
@@ -175,6 +185,10 @@ class Box(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
+    origin_location_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("locations.id"))
+    origin_branch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("branches.id"))
+    packing_mode: Mapped[str] = mapped_column(Text)
+    service_year: Mapped[int | None] = mapped_column(Integer)
     box_number: Mapped[str] = mapped_column(Text, unique=True)
     current_location_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("locations.id", ondelete="RESTRICT"))
     current_shipment_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("shipments.id", ondelete="RESTRICT", deferrable=True, initially="DEFERRED"))
@@ -207,11 +221,13 @@ class BoxCardMembership(Base):
     __table_args__ = (
         CheckConstraint("removed_at IS NULL OR removed_at >= added_at", name="ck_box_membership_dates"),
         Index("uq_card_one_active_box", "card_id", unique=True, postgresql_where=text("removed_at IS NULL")),
+        Index("ix_memberships_box", "box_id", "removed_at"),
         Index("ix_box_memberships_cycle", "box_cycle_id", "added_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
-    box_cycle_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("box_cycles.id", ondelete="RESTRICT"))
+    box_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("boxes.id", ondelete="RESTRICT"))
+    box_cycle_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("box_cycles.id", ondelete="RESTRICT"))
     card_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("cards.id", ondelete="RESTRICT"))
     added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     added_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))

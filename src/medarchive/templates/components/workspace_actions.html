@@ -9,8 +9,6 @@
 {% if workspace == 'branch' %}
     {% if path.startswith('/shipments') %}
         {{ section_links('Работа с отправлениями', [('/transfer', 'Распределение и черновики'), ('/shipments', 'Реестр отправлений')]) }}
-    {% elif path == '/cards/register' %}
-        {{ section_links('Работа с коробками', [('/packing', 'Ко всем коробкам')]) }}
     {% endif %}
 {% elif workspace == 'central' %}
     {% if path in ['/search', '/writeoff', '/history'] %}

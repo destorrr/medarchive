@@ -9,10 +9,10 @@ from tests.adapters.test_postgresql_shipment_workflow import pg_session, seed_lo
 
 @pytest.mark.asyncio
 async def test_protected_packing(pg_session):
-    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_pack(uuid,uuid,uuid,uuid[],text,boolean)') IS NOT NULL")):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_pack(uuid,uuid,uuid,uuid[],text,boolean,integer,uuid)') IS NOT NULL")):
         pytest.skip("Target schema required")
     branch, loc, _, _, actor, _, co, _ = await seed_locations(pg_session)
-    card=Card(card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
+    card=Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
               origin_branch_id=branch.id,current_location_id=loc.id,status="active")
     pg_session.add(card)
     await pg_session.flush()
@@ -27,7 +27,7 @@ async def test_protected_packing(pg_session):
             await service.create_box(location_id=lid,actor_id=other,card_ids=[cid])
         key=uuid4()
         box=await service.create_box(location_id=lid,actor_id=uid,card_ids=[cid],command_id=key)
-        if await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_pack_command(uuid,uuid,uuid,uuid[],text,boolean,uuid,uuid)') IS NOT NULL")):
+        if await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_pack_command(uuid,uuid,uuid,uuid[],text,boolean,uuid,uuid,integer)') IS NOT NULL")):
             replay=await service.create_box(location_id=lid,actor_id=uid,card_ids=[cid],command_id=key)
             assert replay.id == box.id
             with pytest.raises(ShipmentWorkflowError):
@@ -42,7 +42,7 @@ async def test_protected_packing(pg_session):
             await service.add_card_to_box(box_id=bid,card_id=cid,actor_id=uid)
         await service.remove_card_from_box(box_id=bid,card_id=cid,actor_id=uid)
         await service.add_card_to_box(box_id=bid,card_id=cid,actor_id=uid)
-        assert await pg_session.scalar(text("SELECT count(*) FROM public.box_cycles WHERE box_id=:id"),{"id":bid})==2
+        assert await pg_session.scalar(text("SELECT count(*) FROM public.box_cycles WHERE box_id=:id"),{"id":bid})==0
         assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:id AND event_type='card.added_to_box'"),{"id":cid})==2
         await pg_session.execute(text("RESET ROLE"))
 

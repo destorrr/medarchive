@@ -543,7 +543,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         page.wait_for_url("**/packing")
         assert page.locator(".sidebar nav a").all_inner_texts() == ["Коробки", "Отправления"]
         assert page.get_by_role("link", name="Зарегистрировать карту отдельно").count() == 0
-        page.goto(f"{base_url}/cards/register")
+        assert page.request.get(f"{base_url}/cards/register").status == 404
         number = "QR-" + uuid.uuid4().hex
         payload = json.dumps(dict(version=1, card_number=number,
                                   full_name=f"Synthetic QR patient {suffix}", birth_date="1980-01-01"))
@@ -554,13 +554,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             # Arm the navigation listener before submitting, including same-URL reloads.
             with page.expect_navigation(wait_until="domcontentloaded"):
                 page.keyboard.press("Enter")
-        scan(payload)
-        page.locator(".flash-success").wait_for()
-        assert "Карта зарегистрирована" in page.locator(".flash-success").inner_text()
-        scan(payload)
-        page.locator(".flash-success").wait_for()
-        assert "уже зарегистрирована" in page.locator(".flash-success").inner_text()
         page.goto(f"{base_url}/packing")
+        page.locator('input[name="service_year"]').fill("2024")
         page.get_by_role("button", name="Создать коробку").click()
         page.locator("#qr_payload").wait_for()
         assert page.locator("input#qr_payload").count() == 1
@@ -581,6 +576,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         assert page.locator("#manual-number").input_value() == ""
         scan(payload)
         page.locator(".flash-success").wait_for()
+        assert "Карта зарегистрирована" in page.locator(".flash-success").inner_text()
         assert page.locator(".operation-card-number").count() == 1
         scan(payload)
         page.locator(".flash-success").wait_for()
@@ -605,6 +601,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         reference.screenshot(path=artifact_dir / "branch-packed-reference.png", full_page=True)
         reference.close()
         page.goto(f"{base_url}/packing")
+        page.locator('input[name="service_year"]').fill("2024")
         page.get_by_role("button", name="Создать коробку").click()
         another_payload = json.dumps(dict(version=1, card_number="QR-" + uuid.uuid4().hex,
                                           full_name=f"Second synthetic patient {suffix}", birth_date="1980-01-01"))
@@ -848,25 +845,15 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert box_number.strip()
             assert composition.get_by_role("cell", name=number, exact=True).is_visible(), composition.inner_text()
             open_object("boxes", box_number, box_number)
-            admin_page.locator("summary").filter(has_text="История циклов хранения").click()
-            cycle_list = admin_page.get_by_role("region", name="История циклов хранения")
-            assert number not in cycle_list.inner_text()
-            cycle_list.get_by_role("link", name="Открыть", exact=True).click()
-            assert admin_page.get_by_role("region", name="Исторический состав").get_by_role("cell", name=number, exact=True).is_visible()
-            assert admin_page.get_by_role("cell", name="Начат цикл коробки", exact=True).is_visible()
-            assert admin_page.get_by_role("cell", name="Цикл коробки завершён", exact=True).is_visible()
-            assert admin_page.get_by_role("cell", name="Карта добавлена в коробку: " + number, exact=True).is_visible()
-            assert admin_page.get_by_role("cell", name="Карта извлечена из коробки: " + number, exact=True).is_visible()
-            for event_name in ("Начат цикл коробки", "Цикл коробки завершён",
-                               "Карта добавлена в коробку: " + number,
-                               "Карта извлечена из коробки: " + number):
-                row = admin_page.get_by_role("row").filter(has=admin_page.get_by_role("cell", name=event_name, exact=True))
-                assert row.get_by_role("cell").count() == 3
-                assert row.get_by_role("cell").nth(2).inner_text().strip() not in ("", "Не указан")
-            cycle_url = admin_page.url
-            import uuid as cycle_uuid
-            wrong_box_url = cycle_url.replace(cycle_url.split("/")[-3], str(cycle_uuid.uuid4()))
-            assert admin_page.goto(wrong_box_url).status == 404
+            assert admin_page.locator("summary").filter(has_text="История циклов хранения").count() == 0
+            admin_page.locator("summary").filter(has_text="История состава").click()
+            history = admin_page.get_by_role("region", name="История состава")
+            row = history.get_by_role("row").filter(has=admin_page.get_by_role("cell", name=number, exact=True)).first
+            assert row.get_by_role("cell", name="2024", exact=True).is_visible()
+            for column in (2, 3, 4, 5, 6):
+                assert row.get_by_role("cell").nth(column).inner_text().strip() not in ("", "—")
+            cycle_url = f"{base_url}/admin/objects/boxes/{uuid.uuid4()}/cycles/{uuid.uuid4()}"
+            assert admin_page.goto(cycle_url).status == 404
             with postgres_chromium.new_context() as unauthorized:
                 unauthorized_page = unauthorized.new_page()
                 _login(unauthorized_page, base_url, f"browser-archive-{suffix}")

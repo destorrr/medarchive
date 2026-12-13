@@ -20,7 +20,7 @@ async def test_writeoff_http_role_actions(pg_session):
         pytest.skip("Target HTTP test runs in active schema CI step")
     branch, _, _, central, branch_user, archivist, requester, _ = await seed_locations(pg_session)
     name = "Writeoff " + uuid4().hex
-    card = Card(card_number=uuid4().hex, full_name=name, date_of_birth=date(1980, 1, 1),
+    card = Card(service_year=2024, card_number=uuid4().hex, full_name=name, date_of_birth=date(1980, 1, 1),
                 origin_branch_id=branch.id, current_location_id=central.id,
                 status="active", custody_status="available")
     pg_session.add(card)

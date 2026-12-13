@@ -21,16 +21,14 @@ async def box_has_grouped_reservation(session: AsyncSession, box_id: UUID) -> bo
     # as grouped reservation creation.
     await session.execute(text("""
         SELECT c.id FROM cards c JOIN box_card_memberships m ON m.card_id=c.id
-        JOIN box_cycles bc ON bc.id=m.box_cycle_id
-        WHERE bc.box_id=:box AND bc.ended_at IS NULL AND m.removed_at IS NULL
+        WHERE m.box_id=:box  AND m.removed_at IS NULL
         ORDER BY c.id FOR UPDATE OF c
     """), {"box": box_id})
     return bool(await session.scalar(text("""
         SELECT EXISTS (
             SELECT 1 FROM archive_request_items i
             JOIN box_card_memberships m ON m.card_id=i.card_id
-            JOIN box_cycles bc ON bc.id=m.box_cycle_id
-            WHERE bc.box_id=:box AND bc.ended_at IS NULL
+            WHERE m.box_id=:box
             AND m.removed_at IS NULL AND i.reservation_active
         )
     """), {"box": box_id}))

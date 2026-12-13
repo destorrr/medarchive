@@ -7,20 +7,20 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.adapters.postgresql.models import (
     Box,
     BoxCardMembership,
-    BoxCycle,
     Card,
     Location,
     Shipment,
     ShipmentBox,
     ShipmentCard,
     User,
+    UserPermission,
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.postgresql_card_intake import PostgreSQLCardIntakeService
@@ -63,11 +63,10 @@ async def _packing_context(
             )).all())
             if boxes:
                 counts = await session.execute(
-                    select(BoxCycle.box_id, func.count(BoxCardMembership.id))
-                    .join(BoxCardMembership, BoxCardMembership.box_cycle_id == BoxCycle.id)
-                    .where(BoxCycle.box_id.in_([item.id for item in boxes]),
-                           BoxCycle.ended_at.is_(None), BoxCardMembership.removed_at.is_(None))
-                    .group_by(BoxCycle.box_id)
+                    select(BoxCardMembership.box_id, func.count(BoxCardMembership.id))
+                    .where(BoxCardMembership.box_id.in_([item.id for item in boxes]),
+                            BoxCardMembership.removed_at.is_(None))
+                    .group_by(BoxCardMembership.box_id)
                 )
                 box_counts = dict(counts.all())
         else:
@@ -86,10 +85,8 @@ async def _packing_context(
                 await session.scalars(
                     select(Card)
                     .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
-                    .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
                     .where(
-                        BoxCycle.box_id == box.id,
-                        BoxCycle.ended_at.is_(None),
+                        BoxCardMembership.box_id == box.id,
                         BoxCardMembership.removed_at.is_(None),
                     )
                     .order_by(Card.card_number)
@@ -115,7 +112,6 @@ async def _packing_context(
             {"url": "/search", "label": "Поиск"},
             {"url": "/history", "label": "Журнал движений"},
             {"url": "/branch/receive", "label": "Приёмка"},
-            {"url": "/cards/register", "label": "Регистрация карт"},
             {"url": "/packing", "label": "Упаковка коробки"},
             {"url": "/transfer", "label": "Передача курьеру"},
         ],
@@ -124,6 +120,8 @@ async def _packing_context(
         "boxes": boxes,
         "box_counts": box_counts,
         "box_states": box_states,
+        "can_correct": bool(box and await session.scalar(select(UserPermission.user_id).where(
+            UserPermission.user_id == user.id, UserPermission.permission_code == "card_correct"))),
         "box_locked": box is not None and box.id in box_states,
         "cards": cards,
         "error": error,
@@ -164,6 +162,8 @@ async def _render_packing(
             conditions.append(func.regexp_replace(Card.phone, "[^0-9]", "", "g").contains(digits, autoescape=True))
         lookup = list((await session.scalars(select(Card).where(
             Card.current_location_id == context["location"].id,
+            Card.origin_branch_id == user.branch_id,
+            Card.service_year == context["box"].service_year if context["box"].packing_mode == "initial" else True,
             Card.status == "active",
             Card.custody_status == "available",
             Card.current_shipment_id.is_(None),
@@ -193,6 +193,8 @@ async def packing_page(
 @router.post("/packing/new-box")
 async def create_box(
     request: Request,
+    packing_mode: str = Form("initial"),
+    service_year: int | None = Form(None, ge=1, le=9999),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -207,7 +209,10 @@ async def create_box(
         )
         if location is None:
             raise ValueError("Для филиала не настроено активное место хранения")
+        if packing_mode not in ("initial", "mixed") or (packing_mode == "initial") != (service_year is not None):
+            raise ValueError("Для первоначальной коробки укажите год, для смешанной оставьте поле пустым")
         box = await PostgreSQLShipmentWorkflow(session).create_box(
+            service_year=service_year,
             location_id=location.id, actor_id=user.id, command_id=command_id
         )
         box_id = box.id
@@ -254,20 +259,10 @@ async def scan_card(
         packing = await _packing_context(request, user, session, box_id=box_id)
         if packing["box_locked"]:
             raise ValueError("Коробка недоступна для изменения")
-        card, created = await PostgreSQLCardIntakeService(session).register_from_qr(
-            payload=qr_payload, actor_id=user.id, command_id=uuid.uuid5(command_id, "register:" + str(box_id)) if command_id else None
+        intake = PostgreSQLCardIntakeService(session)
+        card, created = await intake.register_from_qr(
+            payload=qr_payload, actor_id=user.id, box_id=box_id, command_id=command_id
         )
-        membership_box = await session.scalar(
-            select(BoxCycle.box_id)
-            .join(BoxCardMembership, BoxCardMembership.box_cycle_id == BoxCycle.id)
-            .where(BoxCardMembership.card_id == card.id,
-                   BoxCardMembership.removed_at.is_(None), BoxCycle.ended_at.is_(None))
-        )
-        already_packed = membership_box == box_id
-        if not already_packed:
-            await PostgreSQLShipmentWorkflow(session).add_card_to_box(
-                box_id=box_id, card_id=card.id, actor_id=user.id, command_id=command_id
-            )
         await session.commit()
     except ValueError as exc:
         await session.rollback()
@@ -282,8 +277,8 @@ async def scan_card(
             request, user, session, box_id=box_id,
             error="Карта уже обрабатывается или нарушено ограничение БД.",
         )
-    message = ("Карта уже находится в этой коробке." if already_packed else
-               "Карта зарегистрирована и добавлена в коробку." if created else
+    message = ("Карта зарегистрирована и добавлена в коробку." if created else
+               "Карта уже находится в этой коробке." if intake.registration_code == "already_packed" else
                "Карта добавлена в коробку.")
     return RedirectResponse(
         url=f"/packing?box_id={box_id}&message={quote(message, safe='')}", status_code=303
@@ -314,14 +309,11 @@ async def manual_card(
         if context["box"] is None or context["box_locked"]:
             raise ValueError("Коробка недоступна для изменения")
         card, matches = await PostgreSQLCardIntakeService(session).register_manual(
-            actor_id=user.id, confirmed=confirmed, command_id=uuid.uuid5(command_id, "register:" + str(box_id)) if command_id else None, **manual
+            actor_id=user.id, confirmed=confirmed, box_id=box_id, command_id=command_id, **manual
         )
         if card is None:
             return await _render_packing(request, user, session, box_id=box_id,
                                          manual=manual, matches=matches)
-        await PostgreSQLShipmentWorkflow(session).add_card_to_box(
-            box_id=box_id, card_id=card.id, actor_id=user.id, command_id=command_id
-        )
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
@@ -331,7 +323,7 @@ async def manual_card(
             error=str(exc) if isinstance(exc, ValueError) else "Конфликт данных. Карта не создана.",
         )
     return RedirectResponse(
-        url=f"/packing?box_id={box_id}&message={quote('Карта создана и добавлена в коробку.', safe='')}",
+        url=f"/packing?box_id={box_id}&message={quote('Карта находится в коробке.', safe='')}",
         status_code=303,
     )
 
@@ -428,77 +420,53 @@ async def write_off_box(
     return RedirectResponse(url=f"/packing?message={quote(message, safe='')}", status_code=303)
 
 
-async def _render_registration(request, user, session, *, error=None, success=None,
-                               manual=None, matches=None):
-    context = await _packing_context(request, user, session, error=error, success=success)
-    context.update(manual=manual, matches=matches or [])
-    return request.app.state.templates.TemplateResponse(
-        request=request, name="postgresql_card_intake.html", context=context
-    )
-
-
-@router.get("/cards/register")
-async def registration_page(
-    request: Request,
-    message: str | None = None,
-    user: User = Depends(branch_only),
-    session: AsyncSession = Depends(get_pg_session),
-):
-    return await _render_registration(request, user, session, success=message)
-
-
-@router.post("/cards/register/qr")
-async def register_qr(
-    request: Request,
-    qr_payload: str = Form(...),
-    command_id: uuid.UUID | None = Form(None),
-    user: User = Depends(branch_only),
-    session: AsyncSession = Depends(get_pg_session),
-):
+@router.post("/packing/year")
+async def change_year(request: Request, box_id: uuid.UUID = Form(...),
+                      service_year: int = Form(..., ge=1, le=9999),
+                      reason: str = Form(""), command_id: uuid.UUID = Form(...),
+                      user: User = Depends(branch_only), session: AsyncSession = Depends(get_pg_session)):
     try:
-        card, created = await PostgreSQLCardIntakeService(session).register_from_qr(
-            payload=qr_payload, actor_id=user.id, command_id=command_id
-        )
+        await PostgreSQLShipmentWorkflow(session).change_box_year(
+            actor_id=user.id, box_id=box_id, service_year=service_year, reason=reason, command_id=command_id)
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
-        return await _render_registration(
-            request, user, session,
-            error=str(exc) if isinstance(exc, ValueError) else "Конфликт данных. Карта не создана.",
-        )
-    message = "Карта зарегистрирована." if created else "Карта уже зарегистрирована."
-    return RedirectResponse(url=f"/cards/register?message={quote(message, safe='')}", status_code=303)
+        return await _render_packing(request, user, session, box_id=box_id,
+                                     error=str(exc) if isinstance(exc, ValueError) else "Год не изменён")
+    return RedirectResponse(url=f"/packing?box_id={box_id}", status_code=303)
 
 
-@router.post("/cards/register/manual")
-async def register_manual(
-    request: Request,
-    card_number: str = Form(...),
-    full_name: str = Form(...),
-    birth_date: str = Form(...),
-    phone: str = Form(""),
-    confirmed: bool = Form(False),
-    command_id: uuid.UUID | None = Form(None),
-    user: User = Depends(branch_only),
-    session: AsyncSession = Depends(get_pg_session),
-):
-    manual = dict(card_number=card_number, full_name=full_name,
-                  birth_date=birth_date, phone=phone)
+@router.post("/packing/resolve-qr")
+async def resolve_qr(request: Request, box_id: uuid.UUID = Form(...), qr_payload: str = Form(...),
+                     user: User = Depends(require_pg_role("archive", "branch", "central_office")),
+                     session: AsyncSession = Depends(get_pg_session)):
+    """Present all eligible UUIDs. The write command rechecks availability under locks."""
+    actions = {"branch": "/packing/add-existing", "archive": "/placement/add-card",
+               "central_office": "/central/packing/add-card"}
+    rows, error = [], None
     try:
-        card, matches = await PostgreSQLCardIntakeService(session).register_manual(
-            actor_id=user.id, confirmed=confirmed, command_id=command_id, **manual
-        )
-        if card is None:
-            return await _render_registration(request, user, session, manual=manual, matches=matches)
-        await session.commit()
-    except (ValueError, IntegrityError) as exc:
-        await session.rollback()
-        await session.refresh(user)
-        return await _render_registration(
-            request, user, session, manual=manual,
-            error=str(exc) if isinstance(exc, ValueError) else "Конфликт данных. Карта не создана.",
-        )
-    return RedirectResponse(
-        url=f"/cards/register?message={quote('Карта зарегистрирована.', safe='')}", status_code=303
-    )
+        data = PostgreSQLCardIntakeService.parse_payload(qr_payload)
+        rows = (await session.execute(text("""
+            SELECT c.id,c.service_year,br.name AS branch,l.name AS location
+            FROM boxes b JOIN locations l ON l.id=b.current_location_id
+            JOIN cards c ON c.current_location_id=l.id JOIN branches br ON br.id=c.origin_branch_id
+            WHERE b.id=:box AND b.status='active' AND l.is_active AND l.kind=:role
+              AND (l.kind<>'branch' OR (b.packing_mode='mixed' AND l.branch_id=:branch AND c.origin_branch_id=l.branch_id))
+              AND (b.service_year IS NULL OR c.service_year=b.service_year)
+              AND c.card_number=:card_number AND c.full_name=:full_name AND c.date_of_birth=:birth_date
+              AND c.status='active' AND c.custody_status='available' AND c.current_shipment_id IS NULL
+              AND NOT EXISTS (SELECT FROM card_placements WHERE card_id=c.id AND removed_at IS NULL)
+              AND NOT EXISTS (SELECT FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id
+                  WHERE sb.box_id=b.id AND s.status IN ('draft','in_transit','partially_received','exception') AND sb.received_at IS NULL)
+              AND NOT EXISTS (SELECT FROM box_card_memberships WHERE card_id=c.id AND removed_at IS NULL)
+              AND NOT EXISTS (SELECT FROM archive_request_items WHERE card_id=c.id AND reservation_active)
+              AND NOT EXISTS (SELECT FROM card_writeoff_requests WHERE card_id=c.id AND status IN ('submitted','processing'))
+              AND NOT EXISTS (SELECT FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
+                  WHERE sc.card_id=c.id AND s.status IN ('draft','in_transit','partially_received') AND sc.received_at IS NULL)
+            ORDER BY c.service_year,br.name,c.id
+        """), {**data, "box": box_id, "role": user.role, "branch": user.branch_id})).mappings().all()
+    except ValueError as exc:
+        error = str(exc)
+    return request.app.state.templates.TemplateResponse(request=request, name="components/packing_matches.html",
+        context=dict(rows=rows, error=error, action=actions[user.role], box_id=box_id, command_key=uuid.uuid4))

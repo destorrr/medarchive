@@ -17,7 +17,6 @@ from medarchive.adapters.postgresql.models import (
     ArchiveShelf,
     Box,
     BoxCardMembership,
-    BoxCycle,
     BoxPlacement,
     Card,
     CardPlacement,
@@ -405,11 +404,9 @@ async def placement_page(
         ).exists()
         active_membership = (
             select(BoxCardMembership.id)
-            .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
             .where(
                 BoxCardMembership.card_id == Card.id,
                 BoxCardMembership.removed_at.is_(None),
-                BoxCycle.ended_at.is_(None),
             )
             .exists()
         )
@@ -435,10 +432,8 @@ async def placement_page(
                 await session.scalars(
                     select(Card)
                     .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
-                    .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
                     .where(
-                        BoxCycle.box_id == box.id,
-                        BoxCycle.ended_at.is_(None),
+                        BoxCardMembership.box_id == box.id,
                         BoxCardMembership.removed_at.is_(None),
                     ).order_by(Card.card_number)
                 )
@@ -488,8 +483,7 @@ async def placement_page(
     for box in storage_boxes if focused_box is None else [focused_box]:
         members = list((await session.scalars(select(Card)
             .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
-            .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
-            .where(BoxCycle.box_id == box.id, BoxCycle.ended_at.is_(None),
+            .where(BoxCardMembership.box_id == box.id,
                    BoxCardMembership.removed_at.is_(None))
             .order_by(Card.card_number))).all())
         storage_items.append({"box": box, "cards": members})
@@ -863,8 +857,7 @@ async def archive_requests_page(
     for archive_request, card, requester in rows:
         membership_row = await session.execute(
             select(BoxCardMembership, Box, BoxPlacement)
-            .join(BoxCycle, BoxCycle.id == BoxCardMembership.box_cycle_id)
-            .join(Box, Box.id == BoxCycle.box_id)
+            .join(Box, Box.id == BoxCardMembership.box_id)
             .outerjoin(
                 BoxPlacement,
                 (BoxPlacement.box_id == Box.id) & BoxPlacement.removed_at.is_(None),
@@ -872,7 +865,6 @@ async def archive_requests_page(
             .where(
                 BoxCardMembership.card_id == card.id,
                 BoxCardMembership.removed_at.is_(None),
-                BoxCycle.ended_at.is_(None),
             ).limit(1)
         )
         membership = membership_row.first()
@@ -1216,9 +1208,9 @@ async def grouped_requests_page(
         cards = (await session.execute(text("""
             SELECT c.id,c.card_number,c.full_name,c.date_of_birth,
                    latest.status AS previous_status, latest.resolution_reason_code AS previous_refusal,
-                   EXISTS (SELECT 1 FROM box_card_memberships m JOIN box_cycles bc ON bc.id=m.box_cycle_id
-                           JOIN box_placements bp ON bp.box_id=bc.box_id
-                           WHERE m.card_id=c.id AND m.removed_at IS NULL AND bc.ended_at IS NULL
+                   EXISTS (SELECT 1 FROM box_card_memberships m
+                           JOIN box_placements bp ON bp.box_id=m.box_id
+                           WHERE m.card_id=c.id AND m.removed_at IS NULL
                            AND bp.removed_at IS NULL) AS placed
             FROM cards c JOIN locations l ON l.id=c.current_location_id
             LEFT JOIN LATERAL (
@@ -1314,8 +1306,7 @@ async def grouped_archive_page(
             FROM archive_request_items i JOIN cards c ON c.id=i.card_id
             LEFT JOIN box_card_memberships m ON m.card_id=c.id AND m.removed_at IS NULL
             LEFT JOIN box_card_memberships original ON original.id=i.source_membership_id
-            LEFT JOIN box_cycles bc ON bc.id=coalesce(original.box_cycle_id,m.box_cycle_id)
-            LEFT JOIN boxes b ON b.id=bc.box_id
+            LEFT JOIN boxes b ON b.id=coalesce(original.box_id,m.box_id)
             LEFT JOIN LATERAL (
                 SELECT p.shelf_id FROM box_placements p WHERE p.box_id=b.id
                 AND ((original.id IS NULL AND p.removed_at IS NULL)

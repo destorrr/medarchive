@@ -6,6 +6,8 @@
 
 DB-SEC: application-authenticated actor (не независимое доказательство личности со стороны БД), защищённые команды, least privilege, раздельные технические principals, append-only DomainEvent и отдельный административный аудит. Сохранять атомарность и идемпотентность. Не ослаблять guards, не выдавать runtime owner/DML привилегии.
 
+В [0068](docs/uat/P01-P02-CARDS-BOXES.md) регистрация возможна только через команду с UUID первоначальной коробки. Год и происхождение определяются в PostgreSQL. При исправлении года наполненной коробки проверяются полномочие `card_correct`, подразделение, отсутствие передачи и причина. Данные подтверждения для мигратора хранятся вне репозитория и отчётов CI. Не передавать эти данные приложению.
+
 Эксплуатация: TLS, HTTP-only cookies, secure cookie в production, уникальный секрет, отдельный backup principal, зашифрованные age-копии, закрытый ключ вне сервера, отдельная проверка восстановления. Не объявлять соответствие нормативным требованиям или готовность production без отдельной проверки.
 
 Источники: [решения DB-SEC](docs/ux-audit/PRODUCT-DECISIONS-DB-SECURITY.md), [архитектура транзакций](docs/ux-audit/UX-06-DB-SECURITY-TRANSACTION-ARCHITECTURE.md), [ACL](docs/ux-audit/UX-03-target-role-permission-matrix.md), [матрица DB grants](docs/ux-audit/UX-06-DB-GRANTS-MATRIX.md), [контракт административного аудита](docs/ux-audit/UX-06-ADMIN-SECURITY-AUDIT-CONTRACT.md), [README](README.md). При обнаружении уязвимости фиксировать обезличенное описание и безопасный план устранения; не публиковать секреты.

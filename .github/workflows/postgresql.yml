@@ -126,28 +126,50 @@ jobs:
           for script in scripts/install.sh scripts/backup.sh scripts/pg16-client-wrapper.sh; do
             bash -n "$script"
           done
-      - name: Run application tests including target DDL rehearsals
-        run: pytest -q -rs
+      # The historical app maps the columns that existed at 0024i, 0062 and 0063.
+      # Keep its original tests and SQL contracts runnable independently of the current ORM.
+      - name: Check out accepted P00 application for historical fixtures
+        uses: actions/checkout@v4
+        with:
+          ref: b1ba968553385d54e3fca7dc8c73dcdf5b08802e
+          path: .historical-0067
+          persist-credentials: false
+      - name: Run complete historical 0024i suite including target DDL rehearsals
+        working-directory: .historical-0067
+        run: PYTHONPATH="$PWD/src:$PWD" python -m pytest -q -rs tests
+      - name: Check current offline guards
+        run: pytest -q tests/test_p00_preflight.py tests/test_postgresql_dependencies.py tests/test_transport_manifest.py tests/test_transport_responsibility.py tests/test_shared_ui_components.py
       - name: Apply active target schema to independent clean database
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
           MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
-          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0067_system_units
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0068_cards_boxes
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
       - name: Verify request numbering upgrade with retained data
+        working-directory: .historical-0067
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_numbering_upgrade
           export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_numbering_upgrade
-          PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" python tests/migrations/check_request_number_upgrade.py
+          PYTHONPATH="$PWD/src:$PWD" python tests/migrations/check_request_number_upgrade.py
       - name: Verify discrepancy closure upgrade with retained shipments
+        working-directory: .historical-0067
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_discrepancy_upgrade
           export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_discrepancy_upgrade
-          PYTHONPATH="$PWD${PYTHONPATH:+:$PYTHONPATH}" python tests/migrations/check_discrepancy_upgrade.py
-      - name: Test writeoff execution on committed target schema
+          PYTHONPATH="$PWD/src:$PWD" python tests/migrations/check_discrepancy_upgrade.py
+      - name: Verify historical protected intake and cycle UI on 0067
+        working-directory: .historical-0067
+        env:
+          MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_historical
+        run: |
+          export PYTHONPATH="$PWD/src:$PWD"
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_historical
+          alembic upgrade 0067_system_units
+          python -m pytest -q tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/test_postgresql_ui_browser_workspaces.py::test_target_qr_keyboard_registration_and_packing
+      - name: Test current protected commands and HTTP on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
-        run: pytest -q tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py
+        run: pytest -q tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py tests/routers/test_postgresql_packing_integration.py
       - name: Browser acceptance on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target

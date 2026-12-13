@@ -15,14 +15,15 @@ from tests.migrations.p00_catalog import catalog, compare_catalog, fingerprints,
 
 HEAD = "0067_system_units"
 SOURCE = "medarchive_i01"
-PREFLIGHT = Path(__file__).with_name("p00_preflight.sql").read_text(encoding="utf-8")
+PREFLIGHT = (Path(__file__).resolve().parents[2] / "migrations/sql/0068_preflight.sql").read_text(encoding="utf-8")
 
 
 @asynccontextmanager
-async def connect(phase, runtime=False):
+async def connect(phase, runtime=False, *, revision=HEAD):
     url = urlsplit(os.environ["ADMIN_URL"])
     require(os.getenv("GITHUB_ACTIONS") == "true" and phase in ("seed", "verify")
-            and os.environ["EXPECTED_ALEMBIC_HEAD"] == HEAD
+            and os.environ["EXPECTED_ALEMBIC_HEAD"] == revision
+            and revision in (HEAD, "0068_cards_boxes")
             and url.scheme == "postgresql" and url.hostname == "localhost" and url.port == 5432
             and url.username == "postgres" and url.path == "/" + SOURCE
             and not url.query and not url.fragment, "expected disposable I01 service at 0067")
@@ -38,7 +39,7 @@ async def connect(phase, runtime=False):
                 tuple(await db.fetchrow("SELECT current_database(),session_user,current_user"))
                 == (database, user, user), "unexpected I01 session")
         if not runtime:
-            require(await db.fetchval("SELECT array_agg(version_num) FROM public.alembic_version") == [HEAD]
+            require(await db.fetchval("SELECT array_agg(version_num) FROM public.alembic_version") == [revision]
                     and await db.fetchval("SELECT count(*) FROM public.i01_backup_probe") == 2,
                     "missing I01 revision or probe")
         yield db
@@ -252,6 +253,9 @@ async def main(phase):
                                         if r["kind"] in ("r", "p")},
                           restored_functions=cat["functions"], recovery="passed")
             (temp / "p00-report.json").write_text(json.dumps(report, indent=2))
+            (temp / "0068-evidence.json").write_text(json.dumps({
+                "years": evidence["years"], "origins": evidence["origins"],
+            }))
             private.unlink()
     print("P00 passed", phase)
 
