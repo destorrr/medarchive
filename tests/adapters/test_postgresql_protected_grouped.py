@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from medarchive.adapters.postgresql.models import Card
 from medarchive.services.postgresql_grouped_requests import GroupedRequestError, PostgreSQLGroupedRequests
+from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow, ShipmentWorkflowError
 from tests.adapters.test_postgresql_shipment_workflow import pg_session, seed_locations
 
 
@@ -98,7 +99,7 @@ async def test_protected_grouped_processing(pg_session):
 
 @pytest.mark.asyncio
 async def test_protected_grouped_fulfillment(pg_session):
-    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_fulfill(uuid,text,uuid,uuid,uuid,uuid[])') IS NOT NULL")):
+    if not await pg_session.scalar(text("SELECT to_regprocedure('public.medarchive_grouped_fulfill(uuid,text,uuid,uuid,uuid,jsonb)') IS NOT NULL")):
         pytest.skip("Target schema required")
     branch, _, archive, _, _, archivist, requester, courier = await seed_locations(pg_session)
     cards=[Card(service_year=2024, card_number=uuid4().hex,full_name="Synthetic patient",date_of_birth=date(1980,1,1),
@@ -117,19 +118,22 @@ async def test_protected_grouped_fulfillment(pg_session):
     await pg_session.execute(text("REVOKE INSERT,UPDATE,DELETE ON "+tables+" FROM medarchive_runtime"))
     async with pg_session.begin_nested():
         await pg_session.execute(text("SET LOCAL ROLE medarchive_runtime"))
+        flow=PostgreSQLShipmentWorkflow(pg_session)
+        keys=await pg_session.scalars(text("SELECT id FROM archive_request_items WHERE request_id=:id ORDER BY card_id"),{"id":parent})
+        mapping={key:(await flow.create_box(location_id=archive.id,actor_id=uid)).id for key in keys}
         with pytest.raises(GroupedRequestError):
-            await service.create_fulfillment_draft(request_id=parent,actor_id=rid,courier_id=courier_id)
-        sid=await service.create_fulfillment_draft(request_id=parent,actor_id=uid,courier_id=courier_id)
+            await service.create_fulfillment_draft(request_id=parent,actor_id=rid,courier_id=courier_id,boxes_by_item=mapping)
+        sid=await service.create_fulfillment_draft(request_id=parent,actor_id=uid,courier_id=courier_id,boxes_by_item=mapping)
         await service.change_fulfillment_courier(shipment_id=sid,actor_id=uid,courier_id=courier_id)
         await service.handover(shipment_id=sid,actor_id=uid)
         items=list((await pg_session.scalars(text("SELECT request_item_id FROM public.shipment_cards WHERE shipment_id=:sid ORDER BY card_id"),{"sid":sid})).all())
         assert len(items)==2
-        with pytest.raises(GroupedRequestError):
-            await service.confirm_item_receipt(shipment_id=sid,actor_id=uid,item_id=items[0])
-        await service.confirm_item_receipt(shipment_id=sid,actor_id=rid,item_id=items[0])
+        with pytest.raises(ShipmentWorkflowError):
+            await flow.receive_box(shipment_id=sid,actor_id=uid,box_id=mapping[items[0]],actual_count=1)
+        await flow.receive_box(shipment_id=sid,actor_id=rid,box_id=mapping[items[0]],actual_count=1)
         assert await pg_session.scalar(text("SELECT status FROM public.shipments WHERE id=:sid"),{"sid":sid})=="partially_received"
         assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="processing"
-        await service.confirm_bulk_receipt(shipment_id=sid,actor_id=rid,item_ids=items[1:])
+        await flow.receive_box(shipment_id=sid,actor_id=rid,box_id=mapping[items[1]],actual_count=1)
         assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="completed"
         assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.archive_request_items WHERE request_id=:id AND reservation_active)"),{"id":parent})
         await pg_session.execute(text("RESET ROLE"))
@@ -163,7 +167,9 @@ async def test_protected_grouped_cancel(pg_session):
         parent=await service.create_draft(actor_id=rid,card_ids=[cid])
         await service.submit(request_id=parent,actor_id=rid)
         await service.start_processing(request_id=parent,actor_id=uid)
-        sid=await service.create_fulfillment_draft(request_id=parent,actor_id=uid,courier_id=cr)
+        item=await pg_session.scalar(text("SELECT id FROM archive_request_items WHERE request_id=:r"),{"r":parent})
+        target=await PostgreSQLShipmentWorkflow(pg_session).create_box(location_id=archive.id,actor_id=uid)
+        sid=await service.create_fulfillment_draft(request_id=parent,actor_id=uid,courier_id=cr,boxes_by_item={item:target.id})
         with pytest.raises(GroupedRequestError):
             await service.cancel(request_id=parent,actor_id=uid)
         await service.cancel(request_id=parent,actor_id=uid,reason="Test")

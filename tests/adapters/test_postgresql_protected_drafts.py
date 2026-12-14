@@ -74,11 +74,14 @@ async def test_protected_ordinary_transport(pg_session):
             assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:sid AND event_type='shipment.handed_over'"),{"sid":sid})==1
         assert result.status=="in_transit"
         with pytest.raises(ShipmentWorkflowError):
-            await service.receive_box(shipment_id=sid,box_id=bids[0],actor_id=uid)
-        result=await service.receive_box(shipment_id=sid,box_id=bids[0],actor_id=rid)
+            await service.receive_box(actual_count=1,shipment_id=sid,box_id=bids[0],actor_id=uid)
+        count_key=uuid4()
+        await service.receive_box(actual_count=1,shipment_id=sid,box_id=bids[0],actor_id=rid,command_id=count_key)
+        await pg_session.refresh(result)
         assert result.status=="in_transit"
-        await service.receive_box(shipment_id=sid,box_id=bids[0],actor_id=rid)
-        result=await service.receive(shipment_id=sid,actor_id=rid)
+        await service.receive_box(actual_count=1,shipment_id=sid,box_id=bids[0],actor_id=rid,command_id=count_key)
+        await service.receive_box(actual_count=1,shipment_id=sid,box_id=bids[1],actor_id=rid)
+        await pg_session.refresh(result)
         assert result.status=="received"
         assert await pg_session.scalar(text("SELECT count(*) FROM public.shipment_boxes WHERE shipment_id=:sid AND received_at IS NOT NULL"),{"sid":sid})==2
         assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:sid AND event_type='shipment.box_received'"),{"sid":sid})==2
@@ -113,10 +116,11 @@ async def test_protected_shipment_discrepancy(pg_session):
         await service.record_box_discrepancy(shipment_id=sid,box_id=bid,kind="missing_box",actor_id=rid)
         did=await pg_session.scalar(text("SELECT id FROM public.shipment_discrepancies WHERE shipment_id=:sid"),{"sid":sid})
         with pytest.raises(ShipmentWorkflowError):
-            await service.receive_box(shipment_id=sid,box_id=bid,actor_id=rid)
+            await service.receive_box(actual_count=1,shipment_id=sid,box_id=bid,actor_id=rid)
         result=await service.resolve_box_discrepancy(shipment_id=sid,discrepancy_id=did,actor_id=rid)
         assert result.status=="in_transit"
-        result=await service.receive_box(shipment_id=sid,box_id=bid,actor_id=rid)
+        await service.receive_box(actual_count=1,shipment_id=sid,box_id=bid,actor_id=rid)
+        await pg_session.refresh(result)
         assert result.status=="received"
         eid=await pg_session.scalar(text("SELECT id FROM public.domain_events WHERE aggregate_id=:sid AND event_type='shipment.box_received'"),{"sid":sid})
         await service.correct_box_receipt(shipment_id=sid,box_id=bid,original_event_id=eid,reason_code="wrong_box",actor_id=rid)
@@ -124,7 +128,7 @@ async def test_protected_shipment_discrepancy(pg_session):
         assert result.status == 'in_transit'
         assert result.received_at is None and result.received_by is None
         assert await pg_session.scalar(text("SELECT count(*) FROM public.domain_events WHERE aggregate_id=:sid AND event_type='shipment.reopened'"),{"sid":sid}) == 1
-        await service.reconfirm_box_receipt(shipment_id=sid,box_id=bid,actor_id=rid)
+        await service.receive_box(actual_count=1,shipment_id=sid,box_id=bid,actor_id=rid)
         await pg_session.refresh(result)
         assert result.status == 'received'
         assert result.received_at is not None and result.received_by == rid

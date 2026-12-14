@@ -104,7 +104,7 @@ def _dashboard_context(request: Request, user: User, branch_name: str | None) ->
             {"url": "/receive", "label": "Приёмка"},
             {"url": "/placement", "label": "Размещение"},
             {"url": "/storage", "label": "Хранение"},
-            {"url": "/requests", "label": "Заявки ЦО"},
+            {"url": "/requests", "label": "Заявки"},
         ])
     if user.role == "admin":
         menu_items.append({"url": "/admin", "label": "Администрирование"})
@@ -570,7 +570,8 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
         "shipments": """SELECT sh.id,'№ ' || sh.shipment_number::text,src.name || ' → ' || dst.name,sh.status,
             to_char(sh.created_at,'DD.MM.YYYY HH24:MI') FROM public.shipments sh
             JOIN public.locations src ON src.id=sh.from_location_id JOIN public.locations dst ON dst.id=sh.to_location_id""",
-        "requests": f"""SELECT r.id,{request_number},'Центральный офис',r.status,to_char(r.created_at,'DD.MM.YYYY HH24:MI')
+        "requests": f"""SELECT r.id,{request_number},
+            coalesce((SELECT name FROM locations WHERE id=r.requester_location_id),'Центральный офис'),r.status,to_char(r.created_at,'DD.MM.YYYY HH24:MI')
             FROM public.archive_requests r""",
     }
     identifiers = {"cards": ("c.id", "c.full_name"), "boxes": ("b.id", "b.box_number"),
@@ -596,7 +597,7 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
                 JOIN public.cards c ON c.id=m.card_id
                 WHERE m.box_id=:selected AND m.removed_at IS NULL""",
             "shipments": """SELECT 'Коробка',b.box_number FROM public.shipment_boxes sb JOIN public.boxes b ON b.id=sb.box_id WHERE sb.shipment_id=:selected""",
-            "requests": """SELECT 'Медицинская карта · ' || CASE i.status WHEN 'pending' THEN 'Ожидает обработки' WHEN 'extracted' THEN 'Извлечена' WHEN 'removed_by_central_office' THEN 'Исключена ЦО' WHEN 'removed_by_archive' THEN 'Исключена архивом' WHEN 'not_found' THEN 'Не найдена' WHEN 'issued_pending_receipt' THEN 'Ожидает получения' WHEN 'completed' THEN 'Получена' WHEN 'cancelled' THEN 'Отменена' ELSE i.status END,c.card_number FROM public.archive_request_items i JOIN public.cards c ON c.id=i.card_id WHERE i.request_id=:selected""" if grouped else
+            "requests": """SELECT 'Медицинская карта · ' || CASE i.status WHEN 'pending' THEN 'Ожидает обработки' WHEN 'extracted' THEN 'Извлечена' WHEN 'removed_by_central_office' THEN 'Исключена заявителем' WHEN 'removed_by_archive' THEN 'Исключена архивом' WHEN 'not_found' THEN 'Не найдена' WHEN 'issued_pending_receipt' THEN 'Ожидает получения' WHEN 'completed' THEN 'Получена' WHEN 'cancelled' THEN 'Отменена' ELSE i.status END,c.card_number FROM public.archive_request_items i JOIN public.cards c ON c.id=i.card_id WHERE i.request_id=:selected""" if grouped else
                 """SELECT 'Медицинская карта',c.card_number FROM public.archive_requests r JOIN public.cards c ON c.id=r.card_id WHERE r.id=:selected""",
         }
         if registry in compositions:
@@ -637,10 +638,13 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             "shipment.cancelled": "Отправление отменено",
             "card.registered_manually": "Карта зарегистрирована вручную",
             "card.registered_from_medical_system_qr": "Карта зарегистрирована по QR-коду МИС",
+            "shipment.box_counted": "Сверка с реестром",
+            "shipment.box_receipt_corrected": "Приёмка исправлена",
+            "archive_request.receipt_corrected": "Приёмка выдачи исправлена",
             "shipment.box_received": "Коробка принята",
             "shipment.discrepancy_resolved": "Расхождение устранено",
             "archive_request.completed": "Заявка исполнена",
-            "archive_request.item_received": "Карта получена ЦО",
+            "archive_request.item_received": "Карта получена",
             "archive_request.processing_started": "Начата обработка заявки",
             "archive_request.item_extracted": "Карта извлечена по заявке",
             "archive_request.submitted": "Заявка отправлена в архив",
@@ -1004,7 +1008,7 @@ async def target_role_home(request, user, session):
         if user.role == "central_office":
             row = (await session.execute(text("""
                 SELECT
-                  (SELECT count(*) FROM archive_requests WHERE status IN ('submitted','processing')) AS requests,
+                  (SELECT count(*) FROM archive_requests WHERE requester_location_id=:loc AND status IN ('submitted','processing')) AS requests,
                   (SELECT count(*) FROM shipments WHERE to_location_id=:loc
                     AND status IN ('in_transit','partially_received')) AS incoming,
                   (SELECT count(*) FROM shipments WHERE from_location_id=:loc
@@ -1029,7 +1033,7 @@ async def target_role_home(request, user, session):
             ))
             tiles = [("Входящих отправлений", incoming, "/receive"),
                      ("Коробок без размещения", q["unplaced"], "/storage?placement=unplaced"),
-                     ("Новых заявок ЦО", requests.submitted, "/requests/archive/grouped"),
+                     ("Новых заявок", requests.submitted, "/requests/archive/grouped"),
                      ("Заявок в обработке", requests.processing, "/requests/archive/grouped")]
     ctx = _dashboard_context(request, user, location.name if location else None)
     ctx.update(tiles=tiles, analytics_allowed=await analytics_allowed(session, user))
@@ -1056,7 +1060,7 @@ async def analytics_page(
     q = await queue_summary(session)
     labels = {"incoming":"Коробки ожидают приёмки архивом",
               "unplaced":"Коробки без размещения",
-              "requests":"Заявки ЦО в работе",
+              "requests":"Заявки в работе",
               "awaiting_co":"Карты ожидают приёмки ЦО"}
     page = max(1,page)
     total, rows = 0, []

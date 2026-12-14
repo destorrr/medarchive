@@ -42,6 +42,7 @@
     <div class="panel-heading"><div><h2>Состав отправления</h2></div></div>
     {% for box in boxes %}
     <section class="shipment-manifest-group"><h3>Коробка {{ box.box_number }}</h3>
+      <p>Ответственность: {{ shipment.destination if box.received_at else 'Курьер — ' ~ shipment.courier if shipment.handed_over_at else shipment.source }}</p>
       {% if box.cards %}<ul>{% for card in box.cards %}<li><strong>{{ card.card_number }}</strong><span>{{ card.full_name }}</span></li>{% endfor %}</ul>
       {% else %}<p class="shipment-muted">Пустая коробка</p>{% endif %}
     </section>
@@ -56,16 +57,15 @@
     {% if timeline %}<ol class="shipment-timeline">
       {% for event in timeline %}<li><span class="shipment-timeline-dot"></span><div>
         <strong>{{ event.event_label }}</strong><p>{{ event.occurred_at.strftime("%d.%m.%Y %H:%M:%S") if event.occurred_at else "—" }} · {{ event.actor }}</p>
+        {% if event.payload and 'actual' in event.payload %}
+        <p>Ожидалось {{ event.payload.expected }}, фактически {{ event.payload.actual }}{% if event.payload.composition_mismatch %} · состав расходится{% endif %}</p>
+        {% endif %}
         {% if event.invalidated %}<p>Подтверждение аннулировано</p>{% endif %}
         {% if event.payload and event.payload.get("note") %}<p>{{ event.payload.get("note") }}</p>{% endif %}
         {% if event.payload and event.payload.get("resolution_note") %}<p>{{ event.payload.get("resolution_note") }}</p>{% endif %}
         {% if event.payload.get("reason_code") %}<p>Причина: {{ correction_reasons.get(event.payload.get("reason_code"), event.payload.get("reason_code")) }}</p>{% endif %}
         {% if event.can_reconfirm %}
-        <form method="post" action="/shipments/{{ shipment.id }}/reconfirm-receipt">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-          <input type="hidden" name="box_id" value="{{ event.payload.get('box_id') }}">
-          <button class="btn btn-primary" type="submit">Повторно подтвердить приёмку коробки</button>
-        </form>
+        <a class="btn btn-primary" href="/receive?selected_shipment={{ shipment.id }}">Повторная сверка коробки</a>
         {% endif %}
         {% if event.can_correct %}
         <details><summary>Исправить ошибочную приёмку</summary>

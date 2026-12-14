@@ -27,7 +27,6 @@ from medarchive.services.postgresql_shipment_workflow import (
 )
 
 router = APIRouter()
-archive_only = require_pg_role("archive")
 shipment_reader = require_pg_role("branch", "central_office", "archive")
 
 EVENT_LABELS = {
@@ -40,6 +39,7 @@ EVENT_LABELS = {
     "shipment.exception_registered": "Зарегистрировано расхождение",
     "shipment.received": "Отправление принято",
     "shipment.reopened": "Отправление повторно открыто",
+    "shipment.box_counted": "Сверка с реестром",
     "shipment.box_received": "Коробка принята",
     "shipment.box_receipt_corrected": "Приёмка коробки исправлена",
     "shipment.exception_resolved": "Инцидент разрешён",
@@ -103,7 +103,7 @@ def _context(request: Request, user: User, location: Location, **extra):
             ("/dashboard", "Панель управления"), ("/search", "Поиск"),
             ("/history", "Журнал движений"), ("/shipments", "Отправления"),
             ("/receive", "Приёмка"), ("/placement", "Размещение"),
-            ("/requests", "Заявки ЦО"),
+            ("/requests", "Заявки"),
         ]
     initials = "".join(part[0] for part in (user.full_name or "").split()[:2]).upper()
     return {
@@ -139,7 +139,7 @@ async def _manifest(session: AsyncSession, shipment: Shipment):
     )).all()
     card_rows = await manifest_cards(session, shipment)
     boxes = [{
-        "box_number": box.box_number, "received_at": received_at,
+        "box_number": box.box_number, "received_at": None if box.current_shipment_id == shipment.id else received_at,
         "cards": [{
             "card_number": card.card_number, "full_name": card.full_name,
         } for box_id, card in card_rows if box_id == box.id],
@@ -300,9 +300,9 @@ async def shipment_detail(
     corrected_ids = {event.correction_of_event_id for event, _ in timeline_rows if event.event_type == "shipment.box_receipt_corrected"}
     timeline = [{
         "id": event.id,
-        "can_reconfirm": user.role == "archive" and target.id == location.id and event.event_type == "shipment.box_receipt_corrected" and latest_box_events.get(event.payload.get("box_id")) == event.id,
+        "can_reconfirm": shipment.boxed and target.id == location.id and event.event_type == "shipment.box_receipt_corrected" and latest_box_events.get(event.payload.get("box_id")) == event.id,
         "invalidated": event.id in corrected_ids,
-        "can_correct": user.role == "archive" and target.id == location.id and event.event_type == "shipment.box_received" and event.id not in corrected_ids and latest_box_events.get(event.payload.get("box_id")) == event.id,
+        "can_correct": shipment.boxed and target.id == location.id and event.event_type == "shipment.box_received" and event.id not in corrected_ids and latest_box_events.get(event.payload.get("box_id")) == event.id,
         "event_type": event.event_type, "event_label": EVENT_LABELS.get(event.event_type, event.event_type),
         "occurred_at": event.occurred_at,
         "actor": actor.full_name if actor else "Система", "payload": event.payload or {},
@@ -337,7 +337,7 @@ async def correct_receipt(
     original_event_id: int = Form(...),
     reason_code: str = Form(...),
     command_id: uuid.UUID | None = Form(None),
-    user: User = Depends(archive_only),
+    user: User = Depends(shipment_reader),
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
@@ -353,25 +353,3 @@ async def correct_receipt(
             status_code=303)
     return RedirectResponse(url=f"/shipments/{shipment_id}?message=" +
         quote("Исправление приёмки зафиксировано.", safe=""), status_code=303)
-
-
-@router.post("/shipments/{shipment_id}/reconfirm-receipt")
-async def reconfirm_receipt(
-    shipment_id: uuid.UUID,
-    box_id: uuid.UUID = Form(...),
-    command_id: uuid.UUID | None = Form(None),
-    user: User = Depends(archive_only),
-    session: AsyncSession = Depends(get_pg_session),
-):
-    try:
-        await PostgreSQLShipmentWorkflow(session).reconfirm_box_receipt(
-            shipment_id=shipment_id, box_id=box_id, actor_id=user.id, command_id=command_id
-        )
-        await session.commit()
-    except (ValueError, IntegrityError) as exc:
-        await session.rollback()
-        return RedirectResponse(url=f"/shipments/{shipment_id}?error=" +
-            quote(str(exc) if isinstance(exc, ValueError) else "Подтверждение не сохранено", safe=""),
-            status_code=303)
-    return RedirectResponse(url=f"/shipments/{shipment_id}?message=" +
-        quote("Приёмка повторно подтверждена.", safe=""), status_code=303)

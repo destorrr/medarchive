@@ -7,11 +7,12 @@
 <div class="branch-section-heading"><h2>Распределение коробок</h2><span class="muted branch-small">Одна коробка — один курьер</span></div>
 {% if ready_boxes %}
 {% if batch_enabled %}
+<p class="muted">Перед отправкой в ЦО проверьте карты по бумажному реестру вне программы.</p>
 <form method="post" action="/transfer/drafts" id="box-distribution">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
-{% if destinations|length == 1 %}<input type="hidden" name="to_location_id" value="{{ destinations[0].id }}">{% else %}<label for="batch-destination">Получатель</label><select id="batch-destination" name="to_location_id" required>{% for location in destinations %}<option value="{{ location.id }}"{% if selected_destination == location.id %} selected{% endif %}>{{ location.name }}</option>{% endfor %}</select>{% endif %}
+{% if destinations|length == 1 %}<input type="hidden" name="to_location_id" value="{{ destinations[0].id }}">{% else %}<label for="batch-destination">Получатель</label><select id="batch-destination" name="to_location_id" required>{% for location in destinations %}<option value="{{ location.id }}" data-kind="{{ location.kind }}"{% if selected_destination == location.id %} selected{% endif %}>{{ location.name }}</option>{% endfor %}</select>{% endif %}
 {% for box in ready_boxes %}
-<div class="branch-shiprow"><label><input type="checkbox" data-assignment-choice aria-label="Выбрать коробку {{ box.box_number }}"><span>{{ box.box_number }} · {{ box.card_count }} карт<span data-assigned-name></span></span></label>
+<div class="branch-shiprow"><label><input type="checkbox" data-assignment-choice data-mode="{{ 'mixed' if box.mixed else 'initial' }}" aria-label="Выбрать коробку {{ box.box_number }}"><span>{{ box.box_number }} · {{ box.card_count }} карт{% if box.mixed %} · только в ЦО{% endif %}<span data-assigned-name></span></span></label>
 <input type="hidden" name="box_id" value="{{ box.id }}">
 <select name="box_courier" data-box-number="{{ box.box_number }}" aria-label="Курьер для коробки {{ box.box_number }}" hidden><option value="">Не назначен</option>{% for courier in couriers %}<option value="{{ courier.id }}"{% if assignments is defined and assignments.get(box.id) == courier.id|string %} selected{% endif %}>{{ courier.full_name }}</option>{% endfor %}</select></div>
 {% endfor %}
@@ -63,7 +64,7 @@
 <div class="branch-section-heading"><h2>Черновики</h2><span class="muted branch-small">{{ drafts|length }} активных</span></div>
 {% for draft in drafts %}
 <article class="branch-draft-card">
-<div class="branch-section-heading"><div><strong>Черновик № {{ draft.number }}</strong><p class="muted branch-small">Создано: {{ draft.created_at.strftime('%d.%m.%Y %H:%M') }} · <span>Курьер: {{ draft.courier }}</span> · {% for box in draft.boxes %}{{ box.box_number }}{% if not loop.last %}, {% endif %}{% endfor %}</p></div><span class="branch-chip">{{ draft.boxes|length }} кор.</span></div>
+<div class="branch-section-heading"><div><strong>Черновик № {{ draft.number }} → {{ draft.destination }}</strong><p class="muted branch-small">Создано: {{ draft.created_at.strftime('%d.%m.%Y %H:%M') }} · <span>Курьер: {{ draft.courier }}</span> · {% for box in draft.boxes %}{{ box.box_number }}{% if not loop.last %}, {% endif %}{% endfor %}</p></div><span class="branch-chip">{{ draft.boxes|length }} кор.</span></div>
 <div class="branch-actions"><button type="button" class="btn btn-secondary" data-edit-draft="{{ draft.id }}" aria-controls="edit-{{ draft.id }}" aria-expanded="false">Обновить черновик</button>
 <form method="post" action="/transfer/draft/{{ draft.id }}/cancel" onsubmit="return confirm('Отменить черновик? Коробки снова будут доступны.');"><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-secondary">Отменить черновик</button></form>
 <form method="post" action="/transfer/draft/{{ draft.id }}/handover" onsubmit="return confirm('Подтвердить фактическую передачу коробок курьеру?');"><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-primary">Передать курьеру</button></form></div>
@@ -98,8 +99,12 @@
             const groups = new Map();
             selections.forEach((selection, index) => {
                 const choice = choices[index];
-                choice.disabled = !!selection.value;
-                if (selection.value) choice.checked = false;
+                const target = form.querySelector("#batch-destination");
+                const incompatible = target && target.selectedOptions[0].dataset.kind === "archive"
+                    && choice.dataset.mode === "mixed";
+                if (incompatible) selection.value = "";
+                choice.disabled = incompatible || !!selection.value;
+                if (choice.disabled) choice.checked = false;
                 choice.closest("label").querySelector("[data-assigned-name]").textContent =
                     selection.value ? " · " + selection.selectedOptions[0].text : "";
                 if (!selection.value) return;

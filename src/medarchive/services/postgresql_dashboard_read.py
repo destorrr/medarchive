@@ -23,7 +23,7 @@ async def queue_summary(session):
           (SELECT count(*) FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id
             JOIN locations l ON l.id=s.to_location_id
             WHERE l.kind='archive' AND s.status IN ('in_transit','partially_received')
-              AND sb.received_at IS NULL) AS incoming,
+              AND EXISTS (SELECT FROM boxes x WHERE x.id=sb.box_id AND x.current_shipment_id=s.id)) AS incoming,
           (SELECT count(*) FROM boxes b JOIN locations l ON l.id=b.current_location_id
             WHERE l.kind='archive' AND b.status='active' AND b.current_shipment_id IS NULL
               AND NOT EXISTS (SELECT 1 FROM box_placements p WHERE p.box_id=b.id
@@ -33,7 +33,7 @@ async def queue_summary(session):
             JOIN locations f ON f.id=s.from_location_id JOIN locations t ON t.id=s.to_location_id
             WHERE f.kind='archive' AND t.kind='central_office'
               AND s.status IN ('in_transit','partially_received')
-              AND sc.received_at IS NULL) AS awaiting_co
+              AND EXISTS (SELECT FROM cards x WHERE x.id=sc.card_id AND x.current_shipment_id=s.id)) AS awaiting_co
     """))).mappings().one()
     return dict(row)
 
@@ -47,7 +47,12 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
     start = datetime.combine(today - timedelta(days=days - 1), datetime.min.time(), timezone.utc)
     rows = (await session.execute(text("""
         WITH facts AS (
-            SELECT sb.received_at AS happened, 'boxes' AS metric
+            SELECT CASE WHEN s.boxed THEN (
+                SELECT max(e.occurred_at) FROM domain_events e
+                WHERE e.aggregate_type='shipment' AND e.aggregate_id=s.id AND e.event_type='shipment.box_received'
+                  AND e.payload->>'box_id'=sb.box_id::text
+                  AND NOT EXISTS (SELECT FROM box_receipt_invalidations i WHERE i.receipt_event_id=e.id)
+            ) ELSE sb.received_at END AS happened, 'boxes' AS metric
             FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id
             JOIN locations f ON f.id=s.from_location_id
             JOIN locations t ON t.id=s.to_location_id
@@ -62,7 +67,12 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
             WHERE f.kind='archive' AND t.kind='central_office'
               AND sc.request_item_id IS NOT NULL AND :route<>'branch_archive'
             UNION ALL
-            SELECT sc.received_at, 'received'
+            SELECT CASE WHEN s.boxed THEN (
+                SELECT max(e.occurred_at) FROM domain_events e
+                WHERE e.aggregate_type='shipment' AND e.aggregate_id=s.id AND e.event_type='shipment.box_received'
+                  AND e.payload->>'box_id'=sc.box_id::text
+                  AND NOT EXISTS (SELECT FROM box_receipt_invalidations i WHERE i.receipt_event_id=e.id)
+            ) ELSE sc.received_at END, 'received'
             FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
             JOIN locations f ON f.id=s.from_location_id
             JOIN locations t ON t.id=s.to_location_id
@@ -141,7 +151,7 @@ async def storage_detail(session, box_id):
     box = (await session.execute(text("""
         SELECT b.id,b.box_number,p.id AS placement_id,sh.section_name,sh.shelf_name,
                (p.id IS NULL AND NOT EXISTS (SELECT 1 FROM box_card_memberships m WHERE m.box_id=b.id AND m.removed_at IS NULL)
-                AND NOT EXISTS (SELECT 1 FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id WHERE sb.box_id=b.id AND sb.received_at IS NULL AND s.status IN ('draft','in_transit','partially_received','exception'))) AS can_write_off
+                AND NOT EXISTS (SELECT 1 FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id WHERE sb.box_id=b.id AND EXISTS (SELECT FROM boxes x WHERE x.id=sb.box_id AND x.current_shipment_id=s.id) AND s.status IN ('draft','in_transit','partially_received','exception'))) AS can_write_off
         FROM boxes b JOIN locations l ON l.id=b.current_location_id
         LEFT JOIN box_placements p ON p.box_id=b.id AND p.removed_at IS NULL
         LEFT JOIN archive_shelves sh ON sh.id=p.shelf_id
@@ -177,7 +187,7 @@ QUEUE_SQL = {
         JOIN boxes b ON b.id=sb.box_id JOIN locations f ON f.id=s.from_location_id
         JOIN locations t ON t.id=s.to_location_id
         WHERE t.kind='archive' AND s.status IN ('in_transit','partially_received')
-          AND sb.received_at IS NULL
+          AND EXISTS (SELECT FROM boxes x WHERE x.id=sb.box_id AND x.current_shipment_id=s.id)
     """,
     "unplaced": """
         SELECT b.box_number AS reference, 'Без размещения' AS detail,
@@ -189,7 +199,7 @@ QUEUE_SQL = {
     """,
     "requests": """
         SELECT r.id::text AS reference, r.status AS detail,
-               'Центральный офис' AS source, 'Архив' AS destination
+               (SELECT name FROM locations WHERE id=r.requester_location_id) AS source, 'Архив' AS destination
         FROM archive_requests r WHERE r.status IN ('submitted','processing')
     """,
     "awaiting_co": """
@@ -198,7 +208,7 @@ QUEUE_SQL = {
         FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
         JOIN locations f ON f.id=s.from_location_id JOIN locations t ON t.id=s.to_location_id
         WHERE f.kind='archive' AND t.kind='central_office'
-          AND s.status IN ('in_transit','partially_received') AND sc.received_at IS NULL
+          AND s.status IN ('in_transit','partially_received') AND EXISTS (SELECT FROM cards x WHERE x.id=sc.card_id AND x.current_shipment_id=s.id)
     """,
 }
 

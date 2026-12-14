@@ -11,7 +11,8 @@ from medarchive.domain.transport_manifest import (
 
 @pytest.mark.parametrize("source", ["branch", "central_office"])
 def test_ordinary_box_only(source):
-    manifest = Manifest(source, "archive", None, (uuid4(), uuid4()), ())
+    boxes = (uuid4(), uuid4())
+    manifest = Manifest(source, "archive", None, boxes, tuple(ManifestCard(uuid4(), b) for b in boxes))
     validate_manifest(manifest)
     for invalid in (
         replace(manifest, box_ids=()),
@@ -27,17 +28,20 @@ def test_ordinary_box_only(source):
                                       "wrong_card", "duplicate_card", "duplicate_item",
                                       "box", "empty", "no_parent"])
 def test_p09_full_manifest(scenario):
-    parent = uuid4()
-    first = ManifestCard(uuid4(), uuid4(), parent)
-    second = ManifestCard(uuid4(), uuid4(), parent)
+    parent, box = uuid4(), uuid4()
+    first = ManifestCard(uuid4(), box, uuid4(), parent)
+    second = ManifestCard(uuid4(), box, uuid4(), parent)
     ready = (first, second)
-    manifest = Manifest("archive", "central_office", parent, (), ready[::-1])
+    manifest = Manifest("archive", "central_office", parent, (box,), ready[::-1])
     if scenario == "valid":
         validate_manifest(manifest, ready_items=ready)
+        other = uuid4()
+        validate_manifest(replace(manifest, destination_kind="branch", box_ids=(box, other),
+                                  cards=(first, replace(second, box_id=other))), ready_items=ready)
         return
     invalid = {
         "subset": replace(manifest, cards=(first,)),
-        "extra": replace(manifest, cards=ready + (ManifestCard(uuid4(), uuid4(), parent),)),
+        "extra": replace(manifest, cards=ready + (ManifestCard(uuid4(), box, uuid4(), parent),)),
         "wrong_parent": replace(manifest, cards=(first, replace(second, request_id=uuid4()))),
         "wrong_card": replace(manifest, cards=(first, replace(second, card_id=uuid4()))),
         "duplicate_card": replace(manifest, cards=(first, replace(second, card_id=first.card_id))),

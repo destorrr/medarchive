@@ -237,15 +237,17 @@ class BoxCardMembership(Base):
 
 class Shipment(Base):
     __tablename__ = "shipments"
+    request_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("archive_requests.id"))
+    boxed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     __table_args__ = (
         CheckConstraint(
-            "status IN ('draft', 'in_transit', 'received', 'exception', 'cancelled')",
+            "status IN ('draft', 'in_transit', 'partially_received', 'received', 'exception', 'cancelled')",
             name="shipments_status_check",
         ),
         CheckConstraint("from_location_id <> to_location_id", name="ck_shipment_distinct_locations"),
         CheckConstraint(
             "(status IN ('draft', 'cancelled') AND handed_over_at IS NULL) OR "
-            "(status IN ('in_transit', 'received', 'exception') AND handed_over_at IS NOT NULL)",
+            "(status IN ('in_transit', 'partially_received', 'received', 'exception') AND handed_over_at IS NOT NULL)",
             name="ck_shipment_handover_time",
         ),
         CheckConstraint(
@@ -311,6 +313,9 @@ class ShipmentBox(Base):
 
 class ShipmentCard(Base):
     __tablename__ = "shipment_cards"
+    request_item_id: Mapped[uuid.UUID | None]
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    received_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     __table_args__ = (
         ForeignKeyConstraint(["shipment_id"], ["shipments.id"], ondelete="RESTRICT"),
         ForeignKeyConstraint(["card_id"], ["cards.id"], ondelete="RESTRICT"),
@@ -328,21 +333,21 @@ class ShipmentCard(Base):
 
 class ArchiveRequest(Base):
     __tablename__ = "archive_requests"
+    requester_location_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("locations.id"))
     __table_args__ = (
-        CheckConstraint("status IN ('new', 'in_progress', 'completed', 'not_found', 'cancelled')", name="archive_requests_status_check"),
-        CheckConstraint(
-            "(status IN ('new', 'not_found', 'cancelled') AND fulfillment_shipment_id IS NULL) OR "
-            "(status IN ('in_progress', 'completed') AND fulfillment_shipment_id IS NOT NULL)",
-            name="ck_archive_request_fulfillment",
-        ),
-        Index("uq_card_one_active_archive_request", "card_id", unique=True, postgresql_where=text("status IN ('new', 'in_progress')")),
+        CheckConstraint("status IN ('draft','submitted','processing','completed','cancelled')",
+                        name="archive_requests_status_check"),
+        CheckConstraint("card_id IS NULL AND fulfillment_shipment_id IS NULL AND fulfilled_by IS NULL "
+                        "AND completed_at IS NULL AND result_note IS NULL", name="ck_rehearsal_grouped_parent"),
+        Index("ix_requester_unit", "requester_location_id", "status"),
         Index("ix_archive_requests_status_created", "status", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
-    card_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("cards.id", ondelete="RESTRICT"))
+    request_number: Mapped[int] = mapped_column(BigInteger, Identity(), unique=True)
+    card_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("cards.id", ondelete="RESTRICT"))
     requested_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
-    status: Mapped[str] = mapped_column(Text, server_default=text("'new'"))
+    status: Mapped[str] = mapped_column(Text, server_default=text("'draft'"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

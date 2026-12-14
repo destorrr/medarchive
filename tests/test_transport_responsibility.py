@@ -13,7 +13,9 @@ from medarchive.domain.transport_responsibility import (
 @pytest.mark.parametrize("source,destination,route", [
     ("branch", "archive", "ordinary_box"),
     ("central_office", "archive", "ordinary_box"),
-    ("archive", "central_office", "p09_card"),
+    ("archive", "central_office", "request_box"),
+    ("archive", "branch", "request_box"),
+    ("branch", "central_office", "ordinary_box"),
 ])
 def test_transport_responsibility_per_object(source, destination, route):
     source_id, destination_id, courier_id = uuid4(), uuid4(), uuid4()
@@ -35,8 +37,8 @@ def test_transport_responsibility_per_object(source, destination, route):
 
 
 @pytest.mark.parametrize("source,destination", [
-    ("branch", "central_office"), ("central_office", "branch"),
-    ("archive", "branch"), ("branch", "branch"),
+    ("unknown", "central_office"), ("central_office", "branch"),
+    ("archive", "unknown"), ("branch", "branch"),
     ("archive", "archive"), ("central_office", "central_office"),
 ])
 def test_excluded_routes(source, destination):

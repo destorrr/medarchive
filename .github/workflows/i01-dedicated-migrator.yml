@@ -43,7 +43,7 @@ jobs:
         run: |
           expected_head="$(python -c 'from alembic.config import Config; from alembic.script import ScriptDirectory; h=ScriptDirectory.from_config(Config("alembic.ini")).get_current_head(); assert h; print(h)')"
           test -n "$expected_head"
-          test "$expected_head" = 0068_cards_boxes
+          test "$expected_head" = 0069_box_logistics
           echo "CURRENT_HEAD=$expected_head" >> "$GITHUB_ENV"
           echo "EXPECTED_ALEMBIC_HEAD=0067_system_units" >> "$GITHUB_ENV"
       - name: Bootstrap isolated database principals
@@ -244,8 +244,23 @@ jobs:
           grep -q 'box_origin' "$RUNNER_TEMP/0068-blocked.log"
           test "$(psql "$ADMIN_URL" -XAtc 'SELECT version_num FROM alembic_version')" = "$EXPECTED_ALEMBIC_HEAD"
           export MEDARCHIVE_0068_EVIDENCE_FILE="$RUNNER_TEMP/0068-evidence.json"
-          alembic upgrade head
+          alembic upgrade 0068_cards_boxes
           python -m tests.migrations.check_cards_boxes
+      - name: Check 0068 blockers, populated 0069, ACL, history and competing reservations
+        env:
+          P00_RUNTIME_PASSWORD: ci-runtime-only
+        run: |
+          export EXPECTED_ALEMBIC_HEAD=0068_cards_boxes
+          python -m tests.migrations.check_box_logistics block
+          if alembic upgrade head >"$RUNNER_TEMP/0069-blocked.log" 2>&1; then
+            echo "Open grouped draft passed the 0069 barrier" >&2
+            exit 1
+          fi
+          grep -q '0069 preflight blocked' "$RUNNER_TEMP/0069-blocked.log"
+          python -m tests.migrations.check_box_logistics before
+          alembic upgrade head
+          export EXPECTED_ALEMBIC_HEAD="$CURRENT_HEAD"
+          python -m tests.migrations.check_box_logistics after
           echo "EXPECTED_ALEMBIC_HEAD=$CURRENT_HEAD" >> "$GITHUB_ENV"
       - name: Verify dedicated offline rejection and legacy fallback
         run: |
@@ -320,7 +335,7 @@ jobs:
           psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $cutover$
           BEGIN
-            IF (SELECT version_num FROM public.alembic_version) <> '0068_cards_boxes'
+            IF (SELECT version_num FROM public.alembic_version) <> '0069_box_logistics'
               OR to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
               OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard' AND tgenabled='O')
               OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace

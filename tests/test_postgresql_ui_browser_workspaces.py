@@ -510,6 +510,7 @@ def test_postgresql_role_workspaces_render_responsively_in_chromium(
     }
     if target:
         workspaces.pop("browser-viewer")
+        workspaces["browser-branch"] += ("/requests/grouped",)
         workspaces["browser-archive"] = tuple(
             path for path in workspaces["browser-archive"] if path != "/requests"
         ) + ("/requests/archive/grouped", "/writeoff", "/storage")
@@ -541,7 +542,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         page = context.new_page()
         _login(page, base_url, f"browser-branch-{suffix}")
         page.wait_for_url("**/packing")
-        assert page.locator(".sidebar nav a").all_inner_texts() == ["Коробки", "Отправления"]
+        assert page.locator(".sidebar nav a").all_inner_texts() == ["Коробки", "Отправления", "Заявки в архив", "Приёмка"]
         assert page.get_by_role("link", name="Зарегистрировать карту отдельно").count() == 0
         assert page.request.get(f"{base_url}/cards/register").status == 404
         number = "QR-" + uuid.uuid4().hex
@@ -708,6 +709,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             archive_page.get_by_role("button", name="Снять отметку").click()
             archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
             assert archive_page.locator('form[action="/receive/box"]').count() == 1
+            archive_page.get_by_label("Фактическое количество").fill("1")
             archive_page.locator('form[action="/receive/box"] button').click()
             archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
             archive_page.locator(".flash-success").wait_for()
@@ -768,7 +770,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             with postgres_chromium.new_context() as archive:
                 archive_page = archive.new_page()
                 _login(archive_page, base_url, f"browser-archive-{suffix}")
-                archive_page.locator(".sidebar nav").get_by_role("link", name="Заявки ЦО").click()
+                archive_page.locator(".sidebar nav").get_by_role("link", name="Заявки").click()
                 archive_page.locator(f'a[href$="selected_request={request_id}"]').click()
                 assert archive_page.locator("#archive-request-print").count() == 0
                 archive_page.evaluate("window.print = () => {}")
@@ -780,8 +782,10 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 archive_page.evaluate("window.dispatchEvent(new Event('afterprint'))")
                 archive_page.get_by_role("button", name="Начать обработку", exact=True).click()
                 archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
+                archive_page.get_by_role("button", name="Создать коробку для выдачи").click()
                 archive_page.get_by_role("button", name="Подготовить единое отправление", exact=False).click()
                 fulfillment = archive_page.locator('form[action="/requests/archive/grouped/draft"]')
+                fulfillment.locator('select[name^="issue_"]').select_option(index=1)
                 fulfillment.get_by_role("combobox", name="Курьер").select_option(label=courier_name)
                 fulfillment.get_by_role("button", name="Подтвердить", exact=True).click()
                 archive_page.get_by_role("button", name="Передать все карты курьеру").click()
@@ -792,11 +796,14 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page.get_by_role("row").filter(has=central_page.get_by_role("cell", name=request_number, exact=True)).get_by_role(
                 "link", name="Открыть отправление", exact=True
             ).click()
-            central_page.get_by_role("checkbox", name=f"Получена карта {number}").check()
+            central_page.get_by_label("Фактическое количество").fill("1")
+            issued_number = central_page.locator("article strong").first.inner_text()
             assert central_page.get_by_text(f"Ответственность: Курьер — {courier_name}", exact=False).is_visible()
-            central_page.get_by_role("button", name="Подтвердить получение выбранных (1)", exact=True).click()
+            central_page.locator('form[action="/receive/box"] button').click()
             central_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
-            central_page.get_by_text(f"Получена карта {number}", exact=True).wait_for()
+            central_page.get_by_text("Ответственность: ЦО", exact=True).wait_for()
+            central_page.locator("article summary").click()
+            central_page.locator("article details").get_by_text(number, exact=False).wait_for()
             central_page.locator(".sidebar nav").get_by_role("link", name="Карты ЦО").click()
             central_page.get_by_role("button", name="Найти карту по ФИО").click()
             central_page.get_by_placeholder("Введите фамилию").fill("no-match-"+suffix)
@@ -804,6 +811,9 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page.get_by_placeholder("Введите фамилию").fill(f"Synthetic QR patient {suffix}")
             central_page.get_by_role("link", name=number, exact=True).wait_for()
             central_page.locator(".sidebar nav").get_by_role("link", name="Отправка коробок").click()
+            central_page.locator(".packing-box-item").filter(has_text=issued_number).get_by_role("link", name="Открыть").click()
+            central_page.get_by_role("button", name="Убрать из коробки").click()
+            central_page.get_by_role("link", name="← Ко всем коробкам").click()
             central_page.get_by_role("button", name="Создать коробку", exact=True).click()
             central_page.get_by_role("heading", name="Наполнение коробки").wait_for()
             scanner = central_page.get_by_label("Сканируйте QR медицинской карты")
@@ -910,10 +920,10 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
     if not target:
         pytest.skip("The approved navigation uses the active PostgreSQL schema")
     cases = {
-        "branch": ("/packing", ["Коробки", "Отправления"]),
+        "branch": ("/packing", ["Коробки", "Отправления", "Заявки в архив", "Приёмка"]),
         "central": ("/dashboard", ["Главная", "Карты ЦО", "Заявки в архив", "Получение карт",
                                     "Отправка коробок", "Отправления"]),
-        "archive": ("/dashboard", ["Главная", "Приёмка", "Хранение", "Заявки ЦО",
+        "archive": ("/dashboard", ["Главная", "Приёмка", "Хранение", "Заявки",
                                     "Отправления", "Загрузка архива"]),
         "admin": ("/admin", ["Главная", "Пользователи", "Подразделения", "Курьеры",
                              "Структура архива", "Поиск объектов", "Аудит безопасности"]),
@@ -1213,7 +1223,7 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 assert page.locator(".admin-v6-home .workspace-tile").count() == 6
                 page.get_by_role("link", name="Аналитика", exact=True).click()
                 assert nav.get_by_role("link").all_inner_texts() == ["Аналитика движения", "Хранение"]
-                page.get_by_role("link", name="Заявки ЦО в работе", exact=False).click()
+                page.get_by_role("link", name="Заявки в работе", exact=False).click()
                 assert page.locator("#queue").is_visible()
                 page.screenshot(path=artifact_dir / "analytics-queue-application.png", full_page=True)
                 boxes_chart = page.locator("#boxes-chart")

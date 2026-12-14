@@ -149,7 +149,7 @@ async def test_year_batch_and_name_conflicts_rollback_then_handover(pg_session):
     await flow.hand_over(shipment_id=ship.id, actor_id=a.id)
     with pytest.raises(ShipmentWorkflowError):
         await flow.change_box_year(**args, service_year=2026, reason="P01")
-    await flow.receive_box(shipment_id=ship.id, box_id=b.id, actor_id=archivist.id)
+    await flow.receive_box(actual_count=2, shipment_id=ship.id, box_id=b.id, actor_id=archivist.id)
     with pytest.raises(CardIntakeError, match="Archive"):
         await intake.register_from_qr(actor_id=a.id, box_id=(await flow.create_box(
             actor_id=a.id, location_id=loc.id, service_year=2025)).id, payload=qr())
