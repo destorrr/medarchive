@@ -44,7 +44,7 @@ role_menus = {
         ("/history", "Журнал движений"),
         ("/receive", "Приёмка"),
         ("/placement", "Размещение"),
-        ("/requests", "Заявки ЦО"),
+        ("/requests", "Заявки"),
     ),
     "admin": (
         ("/dashboard", "Панель управления"),

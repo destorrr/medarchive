@@ -20,6 +20,8 @@
 
 ## Документы
 
+- [P03/P04](P03-P04-LOGISTICS-REQUESTS.md) — контракты логистики, приёмки и заявок, переход с 0068.
+
 - [FEEDBACK-REGISTER.md](FEEDBACK-REGISTER.md) — исходные замечания и жизненный цикл.
 - [DECISION-REGISTER.md](DECISION-REGISTER.md) — согласованные решения и связи.
 - [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md) — этапы и пакеты.

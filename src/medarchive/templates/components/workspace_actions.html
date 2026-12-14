@@ -20,7 +20,7 @@
     {% if path in ['/placement', '/search', '/history'] %}
         {{ section_links('Работа с хранилищем', [('/storage', 'Реестр коробок'), ('/placement', 'Размещение и перегруппировка'), ('/search', 'Поиск карт'), ('/history', 'История объектов')]) }}
     {% elif path == '/requests' or path == '/writeoff' %}
-        {{ section_links('Работа с заявками', [('/requests', 'Заявки ЦО'), ('/writeoff', 'Запросы на списание')]) }}
+        {{ section_links('Работа с заявками', [('/requests', 'Заявки'), ('/writeoff', 'Запросы на списание')]) }}
     {% endif %}
 {% elif workspace == 'admin' and path in ['/history', '/admin/card-restore'] %}
     {{ section_links('Работа с объектами', [('/search', 'Поиск объектов'), ('/history', 'История объектов'), ('/admin/card-restore', 'Восстановление карт')]) }}

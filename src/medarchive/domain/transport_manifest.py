@@ -9,8 +9,9 @@ from medarchive.domain.transport_responsibility import classify_transport_route
 @dataclass(frozen=True, slots=True)
 class ManifestCard:
     card_id: UUID
-    request_item_id: UUID
-    request_id: UUID
+    box_id: UUID
+    request_item_id: UUID | None = None
+    request_id: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,21 +34,26 @@ def validate_manifest(
     This check is for final ordinary handover or P09 draft creation.
     """
     route = classify_transport_route(manifest.source_kind, manifest.destination_kind)
+    if (not manifest.box_ids or None in manifest.box_ids
+            or len(set(manifest.box_ids)) != len(manifest.box_ids)
+            or set(manifest.box_ids) != {row.box_id for row in manifest.cards}
+            or len({row.card_id for row in manifest.cards}) != len(manifest.cards)):
+        raise ValueError("Every box needs cargo and every card exactly one box")
     if route == "ordinary_box":
-        if (manifest.request_id is not None or manifest.cards or ready_items
-                or not manifest.box_ids
-                or len(set(manifest.box_ids)) != len(manifest.box_ids)):
-            raise ValueError("Ordinary shipment requires a nonempty box-only manifest")
+        if manifest.request_id is not None or ready_items or any(
+                row.request_item_id or row.request_id for row in manifest.cards):
+            raise ValueError("Ordinary shipment cannot reference a request")
         return
-    if manifest.request_id is None or manifest.box_ids or not manifest.cards:
-        raise ValueError("P09 requires one parent and a nonempty card-only manifest")
+    if manifest.request_id is None:
+        raise ValueError("Archive issue needs a request")
     for rows in (manifest.cards, ready_items):
-        if (any(row.request_id != manifest.request_id for row in rows)
+        if (any(row.request_id != manifest.request_id or not row.request_item_id for row in rows)
                 or len({row.card_id for row in rows}) != len(rows)
                 or len({row.request_item_id for row in rows}) != len(rows)):
-            raise ValueError("P09 manifest contains conflicting positions")
-    if set(manifest.cards) != set(ready_items):
-        raise ValueError("P09 manifest must equal the complete ready set")
+            raise ValueError("Request manifest contains conflicting positions")
+    if {(r.card_id, r.request_item_id) for r in manifest.cards} != {
+            (r.card_id, r.request_item_id) for r in ready_items}:
+        raise ValueError("Manifest must equal the complete ready set")
 
 
 def receipt_progress(

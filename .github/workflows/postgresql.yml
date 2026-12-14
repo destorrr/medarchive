@@ -143,7 +143,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
           MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
-          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0068_cards_boxes
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0069_box_logistics
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
       - name: Verify request numbering upgrade with retained data
         working-directory: .historical-0067
@@ -166,10 +166,25 @@ jobs:
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_historical
           alembic upgrade 0067_system_units
           python -m pytest -q tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/test_postgresql_ui_browser_workspaces.py::test_target_qr_keyboard_registration_and_packing
+      - name: Check out accepted P01/P02 application for 0068 contracts
+        uses: actions/checkout@v4
+        with:
+          ref: 0e2ded25039c1ff62ac4f45266d74ae1fb409d79
+          path: .historical-0068
+          persist-credentials: false
+      - name: Reproduce accepted 0068 registration, packing and delivery
+        working-directory: .historical-0068
+        env:
+          MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_cards
+        run: |
+          export PYTHONPATH="$PWD/src:$PWD"
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_cards
+          alembic upgrade 0068_cards_boxes
+          python -m pytest -q tests/adapters/test_postgresql_protected_{intake,packing,drafts,grouped}.py tests/routers/test_postgresql_grouped_http.py tests/test_postgresql_ui_browser_workspaces.py::test_target_qr_keyboard_registration_and_packing
       - name: Test current protected commands and HTTP on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
-        run: pytest -q tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py tests/routers/test_postgresql_packing_integration.py
+        run: pytest -q tests/adapters/test_postgresql_box_logistics.py tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py tests/routers/test_postgresql_packing_integration.py
       - name: Browser acceptance on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target

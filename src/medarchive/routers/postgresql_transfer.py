@@ -76,20 +76,19 @@ async def _transfer_context(
                 Box.status == "active",
                 BoxCardMembership.removed_at.is_(None),
                 ~active_shipment_box,
-                Box.packing_mode == "initial" if source.kind == "branch" else True,
             )
             .group_by(Box.id)
             .order_by(Box.created_at.desc())
         )
         ready_boxes = [
-            {"id": box.id, "box_number": box.box_number, "card_count": int(count)}
+            {"id": box.id, "box_number": box.box_number, "card_count": int(count), "mixed": box.packing_mode == "mixed"}
             for box, count in rows.all()
         ]
         destinations = list((
             await session.scalars(
                 select(Location)
                 .where(
-                    Location.kind == "archive",
+                    Location.kind.in_(("archive", "central_office")),
                     Location.is_active.is_(True),
                 )
                 .order_by(Location.kind)
@@ -112,7 +111,8 @@ async def _transfer_context(
             boxes = list((await session.scalars(select(Box).join(ShipmentBox, ShipmentBox.box_id == Box.id).where(
                 ShipmentBox.shipment_id == shipment.id
             ).order_by(Box.box_number))).all())
-            drafts.append({"id": shipment.id, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes, "created_at": shipment.created_at})
+            destination = await session.get(Location, shipment.to_location_id)
+            drafts.append({"id": shipment.id, "destination": destination.name, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes, "created_at": shipment.created_at})
 
     if source is not None:
         from medarchive.routers.postgresql_shipments import _courier_names_at_assignment, _department_name, STATUS_LABELS
@@ -225,8 +225,8 @@ async def create_draft_batch(
             Location.is_active.is_(True),
         ))
         target = await session.get(Location, to_location_id)
-        if source is None or target is None or target.kind != "archive":
-            raise ValueError("Для отправления требуется активный филиал и архив.")
+        if source is None or target is None or target.kind not in ("archive", "central_office"):
+            raise ValueError("Проверьте активность филиала и получателя.")
         drafts = await PostgreSQLShipmentWorkflow(session).create_box_drafts(
             from_location_id=source, to_location_id=to_location_id,
             actor_id=user.id, assignments=assignments, command_id=command_id,
@@ -274,8 +274,8 @@ async def confirm_transfer(
         if not box_id:
             raise ValueError("Выберите хотя бы одну коробку")
         target = await session.get(Location, to_location_id)
-        if target is None or target.kind != "archive":
-            raise ValueError("Из филиала коробки отправляются только в архив")
+        if target is None or target.kind not in ("archive", "central_office"):
+            raise ValueError("Из филиала коробки отправляются в архив или ЦО")
         workflow = PostgreSQLShipmentWorkflow(session)
         root_key = command_id or uuid.uuid4()
         # Stable child keys keep the compound transaction replayable.

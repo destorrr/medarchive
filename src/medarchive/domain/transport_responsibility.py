@@ -1,6 +1,6 @@
 """Target E4 transport responsibility projection, independent of legacy ORM.
 
-UX-08-06 owner confirmation 2026-11-27 applies to all three routes.
+UAT-D-029 applies to each box and every card in its manifest.
 External storage and authorization are deliberately not inferred here.
 """
 from dataclasses import dataclass
@@ -9,7 +9,7 @@ from typing import Literal
 from uuid import UUID
 
 
-Route = Literal["ordinary_box", "p09_card"]
+Route = Literal["ordinary_box", "request_box"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,15 +33,17 @@ class TransportResponsibility:
 def classify_transport_route(source_kind: str, destination_kind: str) -> Route:
     if source_kind in {"branch", "central_office"} and destination_kind == "archive":
         return "ordinary_box"
-    if (source_kind, destination_kind) == ("archive", "central_office"):
-        return "p09_card"
+    if (source_kind, destination_kind) == ("branch", "central_office"):
+        return "ordinary_box"
+    if source_kind == "archive" and destination_kind in {"branch", "central_office"}:
+        return "request_box"
     raise ValueError("Unsupported transport route")
 
 
 def resolve_transport_responsibility(facts: TransportFacts) -> TransportResponsibility:
     """Resolve one manifest object's effective transport responsibility.
 
-    Ordinary input is a box, P09 input is a card. Receipt must be the
+    Receipt for a box and its cards must be the
     object's effective receipt, never a shipment-wide timestamp substitute.
     Caller must establish membership, actor/time pair and correction validity.
     This is a pure target rule, not a legacy data reader or access grant.
