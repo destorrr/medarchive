@@ -1,41 +1,14 @@
 # PostgreSQL development environment
 
-## Purpose
+## Current application
 
-The target application uses PostgreSQL only. SQLite remains temporarily while existing repositories and services are replaced; it is not a supported target database and no SQLite data is imported.
+Use PostgreSQL 16 and Python 3.12. The only current head is `0069_box_logistics`. See the [local UAT guide](../uat/LOCAL-UAT-GUIDE.md) for a disposable database, four roles and synthetic fixtures. Install the project with dev dependencies and run `python scripts/local_uat.py --check` from the repository root for automated verification. Run without the flag to serve the UI. Never point tests at an operational database.
 
-## Start PostgreSQL
+For a separate persistent test environment, provision [principals](../../db/postgresql/bootstrap-principals.sql) in a fresh cluster. Grant the owner USAGE and CREATE on public. Use the dedicated migrator with `MEDARCHIVE_MIGRATION_DATABASE_URL` and `alembic upgrade head`. Confirm `alembic current` matches `alembic heads`. Clear the migration URL before starting the application. Bootstrap the first admin once from an authorised writable session. The application uses only `MEDARCHIVE_DATABASE_URL` for medarchive_runtime. Keep its credentials separate. See [0068 evidence](../uat/P01-P02-CARDS-BOXES.md) and [0069 quiet cutover](../uat/P03-P04-LOGISTICS-REQUESTS.md) before any populated upgrade.
 
-```bash
-docker compose up -d postgres
-```
+## Historical implementation notes through P-09
 
-Local development connection string:
-
-```text
-postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive
-```
-
-Override it with `MEDARCHIVE_DATABASE_URL` elsewhere. These credentials are for local development only and must never be reused in production.
-
-## Install and create the schema
-
-```bash
-pip install -e '.[dev]'
-alembic upgrade head
-```
-
-Alembic owns schema transactions. The initial revision contains a frozen copy of the initial DDL and executes it one statement at a time. Do not edit historical Alembic revisions. The SQL file in `db/postgresql/` is the reviewable initial-schema reference; subsequent schema changes must be added as new Alembic revisions.
-
-## Application adapter
-
-`medarchive.adapters.postgresql.database.Database` owns an async SQLAlchemy engine, bounded connection pool, and async session factory. Use one session/transaction per application use case. Repositories must not commit; transaction ownership belongs to the service layer.
-
-The adapter is managed by the application startup/shutdown lifecycle. Set `MEDARCHIVE_POSTGRES_ENABLED=true` to create the PostgreSQL pool and run a startup health check; `get_pg_session` provides an `AsyncSession` to PostgreSQL routes and leaves transaction ownership to the service layer. Operational and administrative routers use this adapter when `MEDARCHIVE_AUTH_BACKEND=postgresql`; legacy SQLite routers are mounted only when the SQLite backend is selected. Do not enable PostgreSQL mode in an environment without a reachable PostgreSQL database.
-
-## Status
-
-PostgreSQL is the target runtime for the operational and administrative application. When `MEDARCHIVE_AUTH_BACKEND=postgresql`, FastAPI mounts the PostgreSQL dashboard, packing, branch, transfer, archive, central-office, and administration routers; the production systemd unit selects this backend explicitly. SQLite remains as a legacy compatibility backend for development and the older routes, but it is not the production target and no SQLite data import is part of this migration.
+The following design and parity notes refer to earlier revisions. Current behavior and verification are documented in [P06](../uat/P06-FINAL-VERIFICATION.md).
 
 ## ORM and repository foundation
 
@@ -99,7 +72,7 @@ The approved UX-06 target is documented in `docs/ux-audit/UX-06-TECHNICAL-DATA-M
 This section records the gap between current implementation and approved target; it does not claim the target is implemented. A future additive Alembic migration must preserve the existing per-card `archive_requests` table during compatibility (shadow parent table), add parent/item/single-shipment/receipt/custody relations, reconcile historical data and only cut over after read-only preflight. Do not edit historical Alembic revisions, run DDL, or enable autogenerate based only on this design. Runtime code, ORM mappings, SQL and tests remain unchanged until a separate implementation authorization.
 ## PostgreSQL authentication
 
-The login form can now authenticate against PostgreSQL when explicitly selected:
+PostgreSQL is the only supported backend. Example environment for HTTPS deployment after approval:
 
 ```bash
 export MEDARCHIVE_POSTGRES_ENABLED=true
@@ -113,7 +86,7 @@ export MEDARCHIVE_ENVIRONMENT=production
 
 The default `MEDARCHIVE_AUTH_BACKEND=sqlite` remains for legacy development compatibility. The production systemd unit sets `MEDARCHIVE_AUTH_BACKEND=postgresql`, `MEDARCHIVE_POSTGRES_ENABLED=true`, and `MEDARCHIVE_ENVIRONMENT=production`. In production, startup also requires `MEDARCHIVE_COOKIE_SECURE=true` and a `MEDARCHIVE_SECRET_KEY` of at least 32 characters. Development and test environments can use PostgreSQL without production-only cookie/secret constraints.
 
-For a completely empty PostgreSQL `users` table, create the first administrator once:
+For an empty users table, use a temporary authorised bootstrap connection, never the runtime account:
 
 ```bash
 medarchive-admin create-admin --username admin --full-name "Имя Фамилия"
@@ -134,7 +107,7 @@ age-keygen -y medarchive-backup.agekey
 
 Copy only the public `age1...` recipient printed by the second command into `MEDARCHIVE_BACKUP_AGE_RECIPIENT` in `/etc/medarchive/medarchive.env`. Keep the private identity file outside the server, separate from the backups, and maintain a tested recovery copy of it. The application server needs only the public recipient to encrypt backups.
 
-The installer creates `/etc/medarchive/medarchive.env` with mode 0640 (root:medarchive). Configure `MEDARCHIVE_DATABASE_URL`, a unique `MEDARCHIVE_SECRET_KEY`, and `MEDARCHIVE_BACKUP_AGE_RECIPIENT` there; URL-encode reserved characters in database credentials. Install the PostgreSQL client tools matching the server's major version and the `age` package. Then rerun `sudo bash scripts/install.sh`: the timer is enabled only when the database URL, secret, age recipient, and age executable are available. If any prerequisite is missing, the installer disables the backup timer.
+The installer creates `/etc/medarchive/medarchive.env` with mode 0640 (root:medarchive). Configure separate `MEDARCHIVE_DATABASE_URL` (runtime) and `MEDARCHIVE_BACKUP_DATABASE_URL` (backup), a unique `MEDARCHIVE_SECRET_KEY`, and `MEDARCHIVE_BACKUP_AGE_RECIPIENT` there; URL-encode reserved characters in database credentials. Install the PostgreSQL client tools matching the server's major version and the `age` package. Then rerun `sudo bash scripts/install.sh`: the timer is enabled only when the database URL, secret, age recipient, and age executable are available. If any prerequisite is missing, the installer disables the backup timer.
 
 ```bash
 sudo systemctl start medarchive-backup.service
@@ -142,19 +115,7 @@ sudo systemctl status medarchive-backup.service
 sudo ls -l /var/lib/medarchive/backups
 ```
 
-To restore, stop the application and decrypt the selected archive with the private age identity on a trusted recovery machine. Then restore the plaintext dump into a fresh or explicitly prepared PostgreSQL database. For example:
-
-```bash
-umask 077
-age --decrypt --identity /secure/offline/medarchive-backup.agekey \
-  --output /secure/restore/medarchive.dump \
-  /var/lib/medarchive/backups/medarchive-YYYYMMDDTHHMMSSZ.dump.age
-
-createdb medarchive_restore
-pg_restore --no-owner --no-acl --exit-on-error --dbname=medarchive_restore /secure/restore/medarchive.dump
-```
-
-Validate the restored schema and application data before directing the application to it. Do not restore over a live production database without a separately reviewed maintenance and rollback plan. CI generates a temporary age identity, creates an encrypted PostgreSQL dump, decrypts it with the private identity, and restores it into a second database on every workflow run.
+For recovery, work only in a separate isolated database. The operational backup excludes ACLs. Capture the effective grants for the **same schema revision** before taking the snapshot and keep that record protected. Follow the [dedicated CI recovery procedure](../../.github/workflows/i01-dedicated-migrator.yml) with the appropriate authorised credentials. Roles and memberships belong to the cluster. Recreate them separately on a new cluster. Decrypt with the offline identity in a private directory, check the archive, restore objects as medarchive_owner, replay the reviewed database, schema, runtime and backup grants and check for unintended PUBLIC access. Verify content, ownership, effective access, command signatures and search paths before considering a switch. Never import grants from 0067 into 0069. The P06 local rehearsal retains ACLs in its disposable unencrypted dump and does not replace operational recovery testing.
 
 New backups are encrypted before they are published. The backup script refuses to run while any legacy `medarchive-*.dump` plaintext archive remains in the backup directory. Encrypt and verify those old files, then securely retire the plaintext originals before restarting the timer. Maintain an additional encrypted off-host copy; a local hourly backup alone is not a disaster-recovery strategy.
 
@@ -172,7 +133,7 @@ PostgreSQL authentication uses the `auth_login_throttles` table. Failed attempts
 
 The counters use atomic PostgreSQL upserts and transaction-scoped advisory locks so concurrent requests from the same IP cannot all pass the check before the failure counter is updated. The throttle table is created by Alembic revision `0011_login_throttles`.
 
-The IP used by the limiter is the client address exposed by the ASGI server. When deploying behind a reverse proxy, configure Uvicorn to trust forwarded headers only from the exact proxy addresses; never trust arbitrary client-supplied `X-Forwarded-For` values. The legacy SQLite compatibility login does not use this PostgreSQL throttle; production must use `MEDARCHIVE_AUTH_BACKEND=postgresql`.
+The IP used by the limiter is the client address exposed by the ASGI server. When deploying behind a reverse proxy, configure Uvicorn to trust forwarded headers only from the exact proxy addresses; never trust arbitrary client-supplied `X-Forwarded-For` values. Production must use `MEDARCHIVE_AUTH_BACKEND=postgresql`.
 
 ### Cross-origin request protection
 

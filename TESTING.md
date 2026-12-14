@@ -19,3 +19,7 @@
 На изолированной тестовой 0069 с синтетическими данными выполнить
 `pytest -q tests/routers/test_postgresql_{analytics,packing_integration,grouped_http,writeoff}.py tests/adapters/test_postgresql_box_logistics.py`.
 Для Chromium использовать `tests/test_postgresql_ui_browser_workspaces.py::test_target_qr_keyboard_registration_and_packing` и `::test_p05_print` из того же файла. Указать пустой каталог в `MEDARCHIVE_UI_ARTIFACTS`. [Перечень материалов визуальной проверки](docs/uat/P05-UI-PRINT.md). Эти сценарии уже входят в PostgreSQL foundation.
+
+### UAT-P06
+
+[Локальный прогон](docs/uat/LOCAL-UAT-GUIDE.md) — `python scripts/local_uat.py --check` из корня с установленными dev-зависимостями и локальным Docker. Скрипт сам создаёт PG16 на свободном порту и останавливает свой контейнер. Использование существующей БД не требуется. Только текущие шаги 0069 подключают `python -m pytest -p tests.p06_required -q -rs` с перечнем модулей из workflow. Пропущенный тест завершает такой шаг ошибкой. Для [исторических наборов](docs/uat/P06-FINAL-VERIFICATION.md) сохранены отдельные версии приложения и схемы.
