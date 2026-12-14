@@ -31,7 +31,7 @@ async def queue_summary(session):
           (SELECT count(*) FROM archive_requests WHERE status IN ('submitted','processing')) AS requests,
           (SELECT count(*) FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
             JOIN locations f ON f.id=s.from_location_id JOIN locations t ON t.id=s.to_location_id
-            WHERE f.kind='archive' AND t.kind='central_office'
+            WHERE f.kind IN ('archive','branch') AND t.kind='central_office'
               AND s.status IN ('in_transit','partially_received')
               AND EXISTS (SELECT FROM cards x WHERE x.id=sc.card_id AND x.current_shipment_id=s.id)) AS awaiting_co
     """))).mappings().one()
@@ -40,44 +40,61 @@ async def queue_summary(session):
 
 async def movement_series(session, days=7, route="all", *, as_of=None):
     """Count effective manifest facts, not repeated events, in UTC calendar buckets."""
-    if days not in (7, 30) or route not in ("all", "branch_archive", "co_archive"):
+    if days not in (7, 30) or route not in ("all", "branch_archive", "co_archive", "co_to_archive", "archive_co", "archive_branch", "branch_co"):
         raise ValueError("Недопустимый фильтр аналитики")
     now = as_of or datetime.now(timezone.utc)
     today = now.astimezone(timezone.utc).date()
     start = datetime.combine(today - timedelta(days=days - 1), datetime.min.time(), timezone.utc)
     rows = (await session.execute(text("""
-        WITH facts AS (
-            SELECT CASE WHEN s.boxed THEN (
-                SELECT max(e.occurred_at) FROM domain_events e
-                WHERE e.aggregate_type='shipment' AND e.aggregate_id=s.id AND e.event_type='shipment.box_received'
-                  AND e.payload->>'box_id'=sb.box_id::text
-                  AND NOT EXISTS (SELECT FROM box_receipt_invalidations i WHERE i.receipt_event_id=e.id)
-            ) ELSE sb.received_at END AS happened, 'boxes' AS metric
-            FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id
-            JOIN locations f ON f.id=s.from_location_id
-            JOIN locations t ON t.id=s.to_location_id
-            WHERE t.kind='archive' AND f.kind IN ('branch','central_office')
-              AND (:route='all' OR (:route='branch_archive' AND f.kind='branch')
-                   OR (:route='co_archive' AND f.kind='central_office'))
+        WITH routes AS (
+            SELECT s.id,s.boxed,s.handed_over_at,
+                   CASE
+                     WHEN f.kind='branch' AND t.kind='archive' THEN 'branch_archive'
+                     WHEN f.kind='central_office' AND t.kind='archive' THEN 'co_to_archive'
+                     WHEN f.kind='archive' AND t.kind='central_office' THEN 'archive_co'
+                     WHEN f.kind='archive' AND t.kind='branch' THEN 'archive_branch'
+                     WHEN f.kind='branch' AND t.kind='central_office' THEN 'branch_co'
+                   END AS direction
+            FROM shipments s JOIN locations f ON f.id=s.from_location_id
+            JOIN locations t ON t.id=s.to_location_id WHERE s.handed_over_at IS NOT NULL
+        ), selected AS (
+            SELECT * FROM routes WHERE direction IS NOT NULL AND (:route='all' OR direction=:route
+                OR (:route='co_archive' AND direction IN ('co_to_archive','archive_co')))
+        ), receipts AS (
+            SELECT sb.shipment_id,sb.box_id,
+                   CASE WHEN s.boxed OR EXISTS (
+                       SELECT FROM box_receipt_invalidations i
+                       WHERE i.shipment_id=s.id AND i.box_id=sb.box_id
+                   ) THEN (
+                       SELECT max(e.occurred_at) FROM domain_events e
+                       WHERE e.aggregate_type='shipment' AND e.aggregate_id=s.id
+                         AND e.event_type='shipment.box_received' AND e.payload->>'box_id'=sb.box_id::text
+                         AND NOT EXISTS (SELECT FROM box_receipt_invalidations i WHERE i.receipt_event_id=e.id)
+                   ) ELSE sb.received_at END AS accepted
+            FROM selected s JOIN shipment_boxes sb ON sb.shipment_id=s.id
+        ), cargo AS (
+            SELECT s.id,sc.card_id,s.handed_over_at, CASE WHEN sc.box_id IS NULL THEN sc.received_at
+                                           ELSE r.accepted END AS accepted
+            FROM selected s JOIN shipment_cards sc ON sc.shipment_id=s.id
+            LEFT JOIN receipts r ON r.shipment_id=s.id AND r.box_id=sc.box_id
             UNION ALL
-            SELECT s.handed_over_at, 'issued'
-            FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
-            JOIN locations f ON f.id=s.from_location_id
-            JOIN locations t ON t.id=s.to_location_id
-            WHERE f.kind='archive' AND t.kind='central_office'
-              AND sc.request_item_id IS NOT NULL AND :route<>'branch_archive'
+            -- Ordinary 0068 handovers stored membership only in per-card events.
+            SELECT DISTINCT s.id,e.aggregate_id,s.handed_over_at, r.accepted
+            FROM selected s JOIN receipts r ON r.shipment_id=s.id
+            JOIN domain_events e ON e.aggregate_type='card' AND e.event_type='card.shipment_handed_over'
+              AND e.payload->>'shipment_id'=s.id::text AND e.payload->>'box_id'=r.box_id::text
+            WHERE NOT s.boxed AND NOT EXISTS (
+                SELECT FROM shipment_cards sc WHERE sc.shipment_id=s.id AND sc.card_id=e.aggregate_id)
+        ), facts AS (
+            SELECT accepted AS happened, 'boxes' AS metric FROM receipts
+            UNION ALL SELECT handed_over_at, 'issued' FROM cargo
+            UNION ALL SELECT accepted, 'received' FROM cargo
             UNION ALL
-            SELECT CASE WHEN s.boxed THEN (
-                SELECT max(e.occurred_at) FROM domain_events e
-                WHERE e.aggregate_type='shipment' AND e.aggregate_id=s.id AND e.event_type='shipment.box_received'
-                  AND e.payload->>'box_id'=sc.box_id::text
-                  AND NOT EXISTS (SELECT FROM box_receipt_invalidations i WHERE i.receipt_event_id=e.id)
-            ) ELSE sc.received_at END, 'received'
-            FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
-            JOIN locations f ON f.id=s.from_location_id
-            JOIN locations t ON t.id=s.to_location_id
-            WHERE f.kind='archive' AND t.kind='central_office'
-              AND sc.request_item_id IS NOT NULL AND :route<>'branch_archive'
+            SELECT e.occurred_at, CASE WHEN e.event_type='shipment.box_counted'
+                THEN 'mismatches' ELSE 'corrections' END
+            FROM selected s JOIN domain_events e ON e.aggregate_type='shipment' AND e.aggregate_id=s.id
+            WHERE e.event_type='shipment.box_receipt_corrected'
+               OR (e.event_type='shipment.box_counted' AND e.payload->>'accepted'='false')
         )
         SELECT (happened AT TIME ZONE 'UTC')::date AS day, metric, count(*) AS amount
         FROM facts WHERE happened >= :start AND happened <= :now
@@ -98,10 +115,11 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
             key: sum(counts.get((d, key), 0) for d in dates)
             for key in ("boxes", "issued", "received")
         }})
-    metrics = [("boxes", "Принято архивом, коробок")]
-    if route != "branch_archive":
-        metrics += [("issued", "Передано архивом, карт"),
-                    ("received", "Получено ЦО, карт")]
+    metrics = [
+        ("boxes", "Принято архивом, коробок" if route in ("branch_archive", "co_to_archive") else "Принято коробок"),
+        ("issued", "Передано архивом, карт" if route.startswith("archive_") else "Передано карт"),
+        ("received", "Получено карт"),
+    ]
     series = []
     for key, label in metrics:
         values = [b[key] for b in buckets]
@@ -110,6 +128,8 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
                        "points": [{"label": b["label"], "count": b[key],
                                    "height": round(100*b[key]/maximum)}
                                   for b in buckets]})
+    for metric in ("mismatches", "corrections"):
+        series[0][metric] = sum(value for (_, key), value in counts.items() if key == metric)
     return series
 
 
@@ -207,7 +227,7 @@ QUEUE_SQL = {
                f.name AS source,t.name AS destination
         FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
         JOIN locations f ON f.id=s.from_location_id JOIN locations t ON t.id=s.to_location_id
-        WHERE f.kind='archive' AND t.kind='central_office'
+        WHERE f.kind IN ('archive','branch') AND t.kind='central_office'
           AND s.status IN ('in_transit','partially_received') AND EXISTS (SELECT FROM cards x WHERE x.id=sc.card_id AND x.current_shipment_id=s.id)
     """,
 }

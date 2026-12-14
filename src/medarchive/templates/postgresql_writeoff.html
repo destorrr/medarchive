@@ -12,7 +12,7 @@
 {% for card in cards %}
 <form method="post" action="/writeoff/submit">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
-<p>{{ card.full_name }} · {{ card.card_number }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
+<p>{{ card.full_name }} · {{ card.card_number }} · {{ card.service_year }} · {{ card.origin_branch_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
 <input type="hidden" name="card_id" value="{{ card.id }}">
 <label>Причина <select name="reason_code" required><option value="">Выберите причину</option>{% for code in ['lost','damaged','other'] %}<option value="{{ code }}">{{ reasons[code] }}</option>{% endfor %}</select></label>
 <label>Комментарий <input name="comment"></label>
@@ -23,7 +23,7 @@
 {% endif %}</section>
 {% endif %}
 {% for row in rows %}
-<section class="card operation-panel"><h2>{{ row.full_name }} · {{ row.card_number }}</h2>
+<section class="card operation-panel"><h2>{{ row.full_name }} · {{ row.card_number }} · {{ row.service_year }} · {{ row.origin_branch_name }}</h2>
 <p>{{ states[row.status] }} · {{ row.requested_at.strftime('%d.%m.%Y %H:%M') }} · {{ row.initiator }}</p>
 <p>Причина: {{ reasons.get(row.reason_code,row.reason_code) }}{% if row.comment %} · {{ row.comment }}{% endif %}</p>
 {% if row.resolved_at %}<p>Результат: {{ row.resolved_at.strftime('%d.%m.%Y %H:%M') }} · {{ row.resolver or '—' }}{% if row.resolution_reason_code %} · {{ reasons.get(row.resolution_reason_code,row.resolution_reason_code) }}{% endif %}{% if row.resolution_comment %} · {{ row.resolution_comment }}{% endif %}</p>{% endif %}

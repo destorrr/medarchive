@@ -112,8 +112,17 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             await post("/requests/archive/grouped/draft", request_id=str(parent), courier_id=str(cid), **assignments)
             shipment = await session.scalar(text("SELECT id FROM shipments WHERE request_id=:id"), {"id": parent})
             assert shipment is not None and await status("shipments", shipment) == "draft"
+            print_url = f"/boxes/{boxes[0]}/register"
+            draft = await client.get("/requests/archive/grouped", params={"selected_request": str(parent)})
+            assert draft.status_code == 200 and print_url in draft.text
+            roster = await client.get(print_url)
+            assert roster.status_code == 200 and name in roster.text and branch.name not in roster.text
+            client.cookies.set("session", requester_token)
+            assert (await client.get(print_url)).status_code == 403
+            client.cookies.set("session", archive_token)
             await post("/requests/archive/grouped/handover", request_id=str(parent), shipment_id=str(shipment))
             assert await status("shipments", shipment) == "in_transit"
+            assert (await client.get(print_url)).status_code == 404
             items = list((await session.scalars(text(
                 "SELECT request_item_id FROM shipment_cards WHERE shipment_id=:id ORDER BY card_id"
             ), {"id": shipment})).all())
@@ -153,6 +162,10 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             await post("/receive/box", **params, actual_count=1)
             partial_page = await client.get(register_url, params={"selected_shipment": str(shipment)})
             assert partial_page.status_code == 200
+            assert name in (await client.get(print_url)).text
+            client.cookies.set("session", archive_token)
+            assert (await client.get(print_url)).status_code == 403
+            client.cookies.set("session", requester_token)
             recipient_label = "ЦО" if recipient == "central_office" else branch.name
             assert f"Ответственность: {recipient_label}" in partial_page.text and "Ответственность: Курьер — " in partial_page.text
             assert await status("shipments", shipment) == "partially_received"
@@ -163,6 +176,7 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
             await session.execute(text("SET CONSTRAINTS ALL DEFERRED"))
             detail = await client.get(f"/shipments/{shipment}")
+            assert branch.name in detail.text and "2024" in detail.text
             assert detail.status_code == 200 and "Исправить ошибочную приёмку" in detail.text
             eid = await session.scalar(text("""
                 SELECT id FROM domain_events WHERE aggregate_id=:sid AND event_type='shipment.box_received'

@@ -8,52 +8,14 @@ import uuid
 
 import qrcode
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import and_, case, func, literal, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from medarchive.adapters.postgresql.models import Box, Location, User
+from medarchive.adapters.postgresql.models import Box, BoxCardMembership, Branch, Card, Location, User
 from medarchive.dependencies import get_pg_current_user, get_pg_session
 
 router = APIRouter()
-
-# Keep the label page's shared shell navigation consistent with the
-# corresponding PostgreSQL role dashboard. The base template adds the
-# shipment-register link for the three operational roles.
-role_menus = {
-    "branch": (
-        ("/dashboard", "Панель управления"),
-        ("/search", "Поиск"),
-        ("/history", "Журнал движений"),
-        ("/branch/receive", "Приёмка"),
-        ("/packing", "Упаковка коробки"),
-        ("/transfer", "Передача курьеру"),
-    ),
-    "central_office": (
-        ("/dashboard", "Панель управления"),
-        ("/search", "Поиск"),
-        ("/history", "Журнал движений"),
-        ("/requests/new", "Запросить карты из архива"),
-        ("/central/receive", "Приёмка"),
-        ("/central/packing", "Упаковка"),
-        ("/central/transfer", "Отправка"),
-        ("/central/custody", "Внешнее хранение"),
-    ),
-    "archive": (
-        ("/dashboard", "Панель управления"),
-        ("/search", "Поиск"),
-        ("/history", "Журнал движений"),
-        ("/receive", "Приёмка"),
-        ("/placement", "Размещение"),
-        ("/requests", "Заявки"),
-    ),
-    "admin": (
-        ("/dashboard", "Панель управления"),
-        ("/search", "Поиск"),
-        ("/history", "Журнал движений"),
-        ("/admin", "Администрирование"),
-    ),
-}
-
 
 def _box_qr_data(box_id: uuid.UUID) -> str:
     """Stable, non-PII QR payload; reprinting always produces the same value."""
@@ -68,6 +30,7 @@ def _qr_data_uri(payload: str) -> str:
     return f"data:image/png;base64,{encoded}"
 
 
+@router.get("/boxes/{box_id}/register", name="box_register")
 @router.get("/boxes/{box_id}/label")
 async def box_label_page(
     box_id: uuid.UUID,
@@ -75,47 +38,47 @@ async def box_label_page(
     user: User = Depends(get_pg_current_user),
     session: AsyncSession = Depends(get_pg_session),
 ):
-    row = await session.execute(
-        select(Box, Location)
+    register = request.scope["route"].name == "box_register"
+    if user.role in ("archive", "central_office"):
+        scope = Location.kind == user.role
+    elif user.role == "branch" and user.branch_id:
+        scope = and_(Location.kind == "branch", Location.branch_id == user.branch_id)
+    elif user.role == "admin" and not register:
+        scope = literal(True)
+    else:
+        raise HTTPException(status_code=403, detail="Нет доступа к печатной форме")
+
+    # Read custody and active membership in one snapshot, without locking packing.
+    entries = literal(None)
+    if register:
+        entries = case((scope, (
+            select(func.jsonb_agg(aggregate_order_by(
+                func.jsonb_build_array(Card.card_number, Card.full_name),
+                Card.full_name, Card.card_number, Card.id,
+            )))
+            .select_from(BoxCardMembership)
+            .join(Card, Card.id == BoxCardMembership.card_id)
+            .where(BoxCardMembership.box_id == Box.id, BoxCardMembership.removed_at.is_(None))
+            .correlate(Box).scalar_subquery()
+        )))
+    result = (await session.execute(
+        select(Box, Branch.name, scope, entries)
         .join(Location, Location.id == Box.current_location_id)
-        .where(Box.id == box_id, Box.status == "active")
-    )
-    result = row.first()
+        .outerjoin(Branch, Branch.id == Box.origin_branch_id)
+        .where(Box.id == box_id, Box.status == "active", Location.is_active.is_(True),
+               Box.current_shipment_id.is_(None))
+    )).first()
     if result is None:
         raise HTTPException(status_code=404, detail="Активная коробка не найдена")
-
-    box, location = result
-    if user.role == "admin":
-        allowed = True
-    elif user.role == "branch":
-        allowed = location.kind == "branch" and location.branch_id == user.branch_id
-    elif user.role == "central_office":
-        allowed = location.kind == "central_office"
-    elif user.role == "archive":
-        allowed = location.kind == "archive"
-    else:
-        allowed = False
-
+    box, origin, allowed, cards = result
     if not allowed:
-        raise HTTPException(status_code=403, detail="Нет доступа к этикетке этой коробки")
-
+        raise HTTPException(status_code=403, detail="Нет доступа к печатной форме")
     payload = _box_qr_data(box.id)
     return request.app.state.templates.TemplateResponse(
-        request=request,
-        name="postgresql_box_label.html",
-        context={
-            "request": request,
-            "box": box,
-            "location": location,
-            "qr_data_uri": _qr_data_uri(payload),
-            "qr_payload": payload,
-            "username": user.username,
-            "user_login": user.username,
-            "user_full_name": user.full_name or user.username,
-            "user_initials": "".join(part[0] for part in (user.full_name or "").split()[:2]).upper() or user.username[:1].upper(),
-            "user_branch": location.name,
-            "user_role_pill": {"branch": "Филиал", "central_office": "Центральный офис", "archive": "Архив", "admin": "Администратор"}.get(user.role, user.role),
-            "role_label": {"branch": "Филиал", "central_office": "Центральный офис", "archive": "Архив", "admin": "Администратор"}.get(user.role, user.role),
-            "menu_items": [{"url": url, "label": label} for url, label in role_menus[user.role]],
-        },
+        request=request, name="postgresql_box_label.html",
+        headers={"Cache-Control": "private, no-store"},
+        context=dict(number=box.box_number, origin=origin, register=register, cards=cards or [],
+                     year=box.service_year if box.packing_mode == "initial" else None,
+                     qr_payload=None if register else payload,
+                     qr_data_uri=None if register else _qr_data_uri(payload)),
     )

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Хранение — МедАрхив{% endblock %}
+{% from "components/box_print.html" import print_actions %}
 {% block content %}
 {% macro ru_count(n,one,few,many) -%}{{ n }} {{ many if n % 100 in range(11,15) else one if n % 10 == 1 else few if n % 10 in range(2,5) else many }}{%- endmacro %}
 {% if archive_worklist %}
@@ -102,6 +103,7 @@ function archiveReportToggle(button,kind) {
 <p>Карт: {{ detail.cards|length }} · {% if detail.box.shelf_name %}Размещение: {{ detail.box.section_name }} / {{ detail.box.shelf_name }}{% else %}Без размещения{% endif %}</p>
 {% if workspace == 'archive' %}
 <div class="archive-v14-row">
+{{ print_actions(detail.box.id) }}
 {% if detail.box.can_write_off %}<form method="post" action="/placement/write-off-box" data-v14-title="Списание коробки {{ detail.box.box_number }}" data-v14-confirm="Списать пустую коробку? История хранения сохранится."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Списать коробку</button></form>{% endif %}
 <button type="button" class="btn btn-primary" onclick="document.getElementById('place-dialog').showModal()">{{ 'Переместить' if detail.box.shelf_name else 'Разместить' }}</button>
 {% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" data-v14-title="Снять с полки {{ detail.box.box_number }}" data-v14-confirm="Снять коробку с полки? История размещения сохраняется."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
@@ -129,7 +131,7 @@ function archiveReportToggle(button,kind) {
 <p class="muted">Полки не изменятся. Карты, связанные с незавершёнными заявками, выбирать нельзя.</p>
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog></div>{% endif %}
 {% with membership=detail.membership %}{% include "components/box_history.html" %}{% endwith %}
-{% if detail.cycles %}<h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Без даты завершения' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><ul class="object-timeline">{% for m in detail.membership if m.cycle_id == c.id %}<li>{{ m.added_at }} · {{ m.card_number }} — включена в цикл · {{ m.added_by or "—" }}</li>{% if m.removed_at %}<li>{{ m.removed_at }} · {{ m.card_number }} — извлечена из цикла · {{ m.removed_by or "—" }}</li>{% endif %}{% else %}<li>Записей состава нет.</li>{% endfor %}</ul></details>{% endfor %}{% endif %}
+{% if detail.cycles %}<h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Без даты завершения' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><ul class="object-timeline">{% for m in detail.membership if m.cycle_id == c.id %}<li>{{ m.added_at }} · {{ m.card_number }} · {{ m.service_year }} · {{ m.origin }} — включена в цикл · {{ m.added_by or "—" }}</li>{% if m.removed_at %}<li>{{ m.removed_at }} · {{ m.card_number }} · {{ m.service_year }} · {{ m.origin }} — извлечена из цикла · {{ m.removed_by or "—" }}</li>{% endif %}{% else %}<li>Записей состава нет.</li>{% endfor %}</ul></details>{% endfor %}{% endif %}
 <h3>Хронология</h3><div class="archive-v14-timeline">{% for event in detail.history %}<div class="archive-v14-event"><small>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.action }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div>
 </div>{% endif %}
 {% endblock %}

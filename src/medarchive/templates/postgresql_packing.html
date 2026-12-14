@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/box_print.html" import print_actions %}
 {% block content %}
 <div class="branch-v8">
 <h1>{{ "Наполнение коробки" if box else "Коробки" }}{% if not box %}<span class="sr-only"> филиала</span>{% endif %}</h1>
@@ -19,7 +20,7 @@
 <form method="post" action="/packing/write-off-box" onsubmit="return confirm('Списать пустую коробку?');"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.id }}"><button class="btn btn-secondary" type="submit"{% if box_counts.get(item.id, 0) or item.id in box_states %} disabled{% endif %}>Списать</button></form></div></div>
 {% else %}<p class="muted">Коробок пока нет.</p>{% endfor %}
 {% else %}
-<div class="branch-actions"><a class="btn btn-secondary" href="/packing">← Ко всем коробкам</a><strong>{{ box.box_number }}</strong> · {{ box.service_year or "Смешанная" }}<span class="branch-chip">{{ cards|length }} карт</span><a class="btn btn-secondary branch-print" href="/boxes/{{ box.id }}/label" target="_blank" rel="noopener">Печать этикетки</a></div>
+<div class="branch-actions"><a class="btn btn-secondary" href="/packing">← Ко всем коробкам</a><strong>{{ box.box_number }}</strong> · {{ box.service_year or "Смешанная" }}<span class="branch-chip">{{ cards|length }} карт</span>{% if box.current_location_id and not box.current_shipment_id %}{{ print_actions(box.id) }}{% endif %}</div>
 {% if box.packing_mode == "initial" and (not cards or can_correct) and box.current_location_id %}
 <details><summary>{{ "Исправить год коробки и карт" if cards else "Изменить год" }}</summary>
 <form method="post" class="branch-actions" action="/packing/year">

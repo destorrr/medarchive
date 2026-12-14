@@ -591,6 +591,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         assert page.locator(".operation-card-number").count() == 1
         artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
         artifact_dir.mkdir(parents=True, exist_ok=True)
+        assert page.get_by_role("link", name="Печать маркировки").count() == 1
+        assert page.get_by_role("link", name="Печать реестра").count() == 1
         page.screenshot(path=artifact_dir / "branch-packed-application.png", full_page=True)
         reference = context.new_page()
         prototype = Path(__file__).resolve().parents[1] / (
@@ -788,6 +790,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 fulfillment.locator('select[name^="issue_"]').select_option(index=1)
                 fulfillment.get_by_role("combobox", name="Курьер").select_option(label=courier_name)
                 fulfillment.get_by_role("button", name="Подтвердить", exact=True).click()
+                archive_page.get_by_role("link", name="Печать реестра", exact=True).wait_for()
+                archive_page.screenshot(path=artifact_dir / "p05-archive-issue.png", full_page=True)
                 archive_page.get_by_role("button", name="Передать все карты курьеру").click()
                 archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
                 archive_page.locator(".flash-success").wait_for()
@@ -799,6 +803,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page.get_by_label("Фактическое количество").fill("1")
             issued_number = central_page.locator("article strong").first.inner_text()
             assert central_page.get_by_text(f"Ответственность: Курьер — {courier_name}", exact=False).is_visible()
+            central_page.screenshot(path=artifact_dir / "p05-central-receipt.png", full_page=True)
             central_page.locator('form[action="/receive/box"] button').click()
             central_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
             central_page.get_by_text("Ответственность: ЦО", exact=True).wait_for()
@@ -1244,3 +1249,93 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                 nav.get_by_role("link", name="Аналитика движения", exact=True).click()
                 page.get_by_role("link", name="Коробки без размещения", exact=False).click()
                 assert page.locator('#v5-storage-filters select[name="placement"]').input_value() == "unplaced"
+
+
+async def _print_examples(suffix):
+    from datetime import date
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+    from medarchive.adapters.postgresql.models import Card
+    from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
+
+    engine = create_async_engine(DATABASE_URL)
+    examples = []
+    try:
+        async with AsyncSession(engine) as session:
+            flow = PostgreSQLShipmentWorkflow(session)
+            for role, size, year in (("branch", 1, 2024), ("branch", 72, None),
+                                     ("archive", 2, None), ("central", 2, None)):
+                actor, location, branch = (await session.execute(text("""
+                    SELECT u.id,l.id,u.branch_id FROM users u JOIN locations l
+                    ON l.kind=u.role AND l.branch_id IS NOT DISTINCT FROM u.branch_id
+                    WHERE u.username=:username AND l.is_active
+                """), {"username": f"browser-{role}-{suffix}"})).one()
+                if branch:
+                    origin = branch
+                cards = [Card(service_year=year or 2021 + i % 2, card_number=uuid.uuid4().hex,
+                              full_name="Синтетический Пациент " + "А" * 115,
+                              date_of_birth=date(1983, 5, 23), phone="+79999990000",
+                              origin_branch_id=origin, current_location_id=location, status="active")
+                         for i in range(size)]
+                session.add_all(cards)
+                await session.flush()
+                box = await flow.create_box(location_id=location, actor_id=actor,
+                                            card_ids=[c.id for c in cards], service_year=year)
+                examples.append((role, size, year, box.id, box.box_number))
+            await session.commit()
+    finally:
+        await engine.dispose()
+    return examples
+
+
+@pytest.fixture
+async def print_examples(postgres_browser_server):
+    if not postgres_browser_server[2]:
+        pytest.skip("P05 requires the active schema")
+    return await _print_examples(postgres_browser_server[1])
+
+
+def test_p05_print(postgres_browser_server, print_examples, postgres_chromium, tmp_path):
+    import re
+
+    base_url, suffix, _ = postgres_browser_server
+    examples = print_examples
+    directory = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
+    directory.mkdir(parents=True, exist_ok=True)
+    for role, size, year, bid, number in examples:
+        page = postgres_chromium.new_page(locale="ru-RU")
+        try:
+            _login(page, base_url, f"browser-{role}-{suffix}")
+            page.emulate_media(media="print")
+            for form in ("label", "register"):
+                name = f"p05-{role}-{year or 'mixed'}-{form}"
+                response = page.goto(f"{base_url}/boxes/{bid}/{form}")
+                assert response.status == 200 and "no-store" in response.headers["cache-control"]
+                main = page.locator("main")
+                assert main.locator("h1").inner_text() == str(number)
+                assert ("Browser Test Branch" in main.locator("p").all_inner_texts()) == (role == "branch")
+                assert ("2024" in main.locator("p").all_inner_texts()) == bool(year)
+                assert "+79999990000" not in page.content() and "1983-05-23" not in page.content()
+                assert "23.05.1983" not in page.content()
+                if form == "label":
+                    assert main.locator("img").get_attribute("data-payload") == f"MEDARCHIVE:BOX:{bid}"
+                    assert "Синтетический" not in page.content()
+                else:
+                    assert main.locator("th").all_inner_texts() == ["№", "Номер карты", "ФИО"]
+                    assert main.locator("tbody tr").count() == size
+                    assert main.locator("strong").inner_text() == f"Всего карт — {size}"
+                    assert main.locator("td").last.evaluate("el => el.scrollWidth <= el.clientWidth")
+                page.screenshot(path=directory / f"{name}.png", full_page=True)
+                pdf = page.pdf(prefer_css_page_size=True, path=directory / f"{name}.pdf")
+                pages = len(re.findall(rb"/Type\s*/Page\b", pdf))
+                assert pages > 1 if form == "register" and size > 2 else pages == 1
+        finally:
+            page.close()
+
+    admin = postgres_chromium.new_page()
+    try:
+        _login(admin, base_url, f"browser-admin-{suffix}")
+        url = f"{base_url}/boxes/{examples[0][3]}"
+        assert admin.request.get(url + "/register").status == 403
+        assert admin.request.get(url + "/label").status == 200
+    finally:
+        admin.close()

@@ -141,11 +141,11 @@ async def _manifest(session: AsyncSession, shipment: Shipment):
     boxes = [{
         "box_number": box.box_number, "received_at": None if box.current_shipment_id == shipment.id else received_at,
         "cards": [{
-            "card_number": card.card_number, "full_name": card.full_name,
+            "card_number": card.card_number, "full_name": card.full_name, "service_year": card.service_year, "origin_branch_name": card.origin_branch_name,
         } for box_id, card in card_rows if box_id == box.id],
     } for box, received_at in box_rows]
     standalone = [{
-        "card_number": card.card_number, "full_name": card.full_name,
+        "card_number": card.card_number, "full_name": card.full_name, "service_year": card.service_year, "origin_branch_name": card.origin_branch_name,
     } for box_id, card in card_rows if box_id is None]
     return boxes, standalone, len(box_rows), len(card_rows)
 

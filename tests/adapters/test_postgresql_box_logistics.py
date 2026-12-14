@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from medarchive.adapters.postgresql.models import Box, Branch, Card
+from medarchive.services.postgresql_dashboard_read import movement_series
 from medarchive.services.postgresql_grouped_requests import GroupedRequestError, PostgreSQLGroupedRequests
 from medarchive.services.postgresql_responsibility import current_responsibilities
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow, ShipmentWorkflowError
@@ -86,6 +87,16 @@ async def test_branch_request_correction_and_independent_transfer(pg_session):
         await sp.rollback()
     with pytest.raises(ShipmentWorkflowError):
         await flow.receive_box(shipment_id=sid, box_id=bid, actor_id=office.id, actual_count=2)
+    async def totals(route):
+        series = await movement_series(db, route=route)
+        return [s["total"] for s in series] + [series[0]["mismatches"], series[0]["corrections"]]
+
+    baseline = await totals("archive_branch")
+
+    async def check_receipt(accepted, mismatches, corrections):
+        current = await totals("archive_branch")
+        assert [x-y for x, y in zip(current, baseline)] == [accepted, 0, accepted*2, mismatches, corrections]
+
     receipt = dict(shipment_id=sid, box_id=bid, actor_id=author.id)
     key = uuid4()
     for _ in range(2):
@@ -100,6 +111,7 @@ async def test_branch_request_correction_and_independent_transfer(pg_session):
     await boundary(db)
     await parent_status("completed", 0)
     await responsible(branch)
+    await check_receipt(1, 2, 0)
     original = await db.scalar(text("""
         SELECT id FROM domain_events WHERE aggregate_id=:s AND event_type='shipment.box_received'
     """), {"s": sid})
@@ -107,6 +119,7 @@ async def test_branch_request_correction_and_independent_transfer(pg_session):
     await boundary(db)
     await responsible(courier)
     await parent_status("processing", 2)
+    await check_receipt(0, 2, 1)
     assert not (await flow.receive_box(**receipt, actual_count=3))["accepted"]
     assert (await flow.receive_box(**receipt, actual_count=2))["accepted"]
     await boundary(db)
@@ -116,6 +129,8 @@ async def test_branch_request_correction_and_independent_transfer(pg_session):
         SELECT count(*) FROM domain_events WHERE aggregate_id=:s AND event_type='shipment.box_counted'
     """), {"s": sid}) == 5
     for source, target, actor, receiver in [(branch, central, author, office), (central, archive, office, worker)]:
+        route = "branch_co" if source == branch else "co_to_archive"
+        before = await totals(route)
         draft = await flow.create_draft(from_location_id=source.id, to_location_id=target.id,
                                         issued_by=actor.id, courier_id=courier.id)
         await flow.add_box(shipment_id=draft.id, box_id=bid, actor_id=actor.id)
@@ -126,7 +141,9 @@ async def test_branch_request_correction_and_independent_transfer(pg_session):
                                        actual_count=2))["accepted"]
         await boundary(db)
         await responsible(target)
+        assert [x-y for x, y in zip(await totals(route), before)] == [1, 2, 2, 0, 0]
         await parent_status("completed", 0)
+    await check_receipt(1, 3, 1)
     latest = await db.scalar(text("""
         SELECT max(id) FROM domain_events WHERE aggregate_id=:s AND event_type='shipment.box_received'
     """), {"s": sid})

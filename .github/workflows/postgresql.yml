@@ -195,7 +195,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: medarchive-browser-acceptance
-          path: ${{ runner.temp }}/medarchive-ui-artifacts/*.png
+          path: |
+            ${{ runner.temp }}/medarchive-ui-artifacts/*.png
+            ${{ runner.temp }}/medarchive-ui-artifacts/p05-*.pdf
           if-no-files-found: ignore
           retention-days: 7
       - name: Verify encrypted PostgreSQL backup and restore
