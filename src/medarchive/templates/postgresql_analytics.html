@@ -20,7 +20,8 @@
 {% if queue %}<input type="hidden" name="queue" value="{{ queue }}">{% endif %}
 <label>Период <select name="days" onchange="this.form.submit()"><option value="7" {% if days == 7 %}selected{% endif %}>Последние 7 дней</option><option value="30" {% if days == 30 %}selected{% endif %}>Последние 30 дней</option></select></label>
 <label>Маршрут <select name="route" onchange="this.form.submit()">
-{% for key,label in [('all','Все маршруты'),('branch_archive','Филиал → архив'),('co_archive','ЦО ↔ архив')] %}
+{% for key,label in [('all','Все маршруты'),('branch_archive','Филиал → архив'),('co_archive','ЦО ↔ архив'),('co_to_archive','ЦО → архив'),
+('archive_co','Архив → ЦО'),('archive_branch','Архив → филиал'),('branch_co','Филиал → ЦО')] %}
 <option value="{{ key }}" {% if route == key %}selected{% endif %}>{{ label }}</option>{% endfor %}
 </select></label>
 <noscript><button class="btn btn-secondary">Применить</button></noscript>
@@ -32,10 +33,11 @@
     {% endfor %}
 </div>
 {% from 'components/presentation.html' import movement_chart %}
-{{ movement_chart('Поступление коробок', series[:1], 'boxes-chart') }}
+<p>Попыток с расхождением — {{ series[0].mismatches }} · Корректировок приёмки — {{ series[0].corrections }}</p>
+{{ movement_chart('Приёмка коробок', series[:1], 'boxes-chart') }}
 {% if series|length > 1 %}
 {{ movement_chart('Передача и получение карт', series[1:], 'cards-chart') }}
 {% endif %}
-{% if route == 'branch_archive' %}<p>Выдача архивом и приёмка карт ЦО не относятся к выбранному маршруту.</p>{% endif %}
+<p class="muted">Передано архивом или другим отправителем — по дате передачи курьеру. Получение учитывается по действующей приёмке каждой коробки. Повторные попытки не увеличивают итог.</p>
 </section>
 {% endblock %}

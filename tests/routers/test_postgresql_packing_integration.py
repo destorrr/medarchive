@@ -93,13 +93,15 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             assert created.status_code == 303
             box_id = uuid.UUID(parse_qs(urlparse(created.headers["location"]).query)["box_id"][0])
 
+            register = f"/boxes/{box_id}/register"
+            assert "Всего карт — 0" in (await client.get(register)).text
             # The printable label is reproducible and contains no patient data.
             client.cookies.set("session", token)
             label = await client.get(f"/boxes/{box_id}/label")
             assert label.status_code == 200
             assert "QR-этикетка" not in label.text
-            assert f"MEDARCHIVE:BOX:{box_id}" in label.text
-            assert "data:image/png;base64," in label.text
+            assert "MEDARCHIVE:BOX:" not in label.text and "<img" not in label.text
+            assert "data:image/" not in label.text
 
             # A user without an operational role cannot access box labels.
             viewer = User(
@@ -117,6 +119,7 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             client.cookies.set("session", viewer_token)
             forbidden_label = await client.get(f"/boxes/{box_id}/label")
             assert forbidden_label.status_code == 403
+            assert (await client.get(register)).status_code == 403
 
             qr = {
                 "version": 1,
@@ -149,6 +152,11 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             )
             assert membership is not None
 
+            client.cookies.set("session", token)
+            printed = await client.get(register)
+            assert "Всего карт — 1" in printed.text and qr["full_name"] in printed.text
+            assert "MEDARCHIVE:BOX:" not in printed.text and "<img" not in printed.text
+            assert qr["birth_date"] not in printed.text and qr["full_name"] not in label.text
             # Re-scanning into the same box is a neutral success, not a new membership.
             client.cookies.set("session", token)
             duplicate = await client.post(
@@ -166,6 +174,9 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
                 data={"box_id": str(box_id), "card_id": str(card_id)},
             )
             assert removed.status_code == 303
+            client.cookies.set("session", token)
+            refreshed = await client.get(register + "?print=1")
+            assert "Всего карт — 0" in refreshed.text and qr["full_name"] not in refreshed.text
 
             membership = await session.scalar(
                 select(BoxCardMembership).where(

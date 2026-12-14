@@ -1,0 +1,19 @@
+@page { size: A4 portrait; margin: 15mm; }
+body.ma-design { display:block; margin:0; background:#edf2f7; font:12pt/1.35 "Segoe UI",sans-serif; color:#152e43; }
+nav { display:flex; justify-content:center; gap:12px; margin:18px auto; }
+main { margin:auto; box-sizing:border-box; max-width:210mm; padding:15mm; background:white; overflow-wrap:anywhere; }
+.mark { text-align:center; display:flex; flex-direction:column; justify-content:center; min-height:260mm; font-size:26pt; }
+.mark h1 { font-size:72pt; line-height:1.15; margin-bottom:10mm; }
+h1,p { margin:0 0 4mm; }
+table { width:100%; border-collapse:collapse; table-layout:fixed; margin:6mm 0; font:inherit; }
+th,td { border:1px solid; padding:2mm; text-align:left; vertical-align:top; white-space:normal; }
+th:first-child { width:12mm; }
+th:nth-child(2) { width:43mm; }
+thead { display:table-header-group; }
+tr { break-inside:avoid; }
+tr:last-child,table { break-after:avoid; }
+@media print {
+    nav { display:none; }
+    body.ma-design { background:white; color:black; }
+    main { padding:0; max-width:none; }
+}

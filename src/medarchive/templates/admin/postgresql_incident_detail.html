@@ -74,7 +74,7 @@
             <tbody>
             {% for card in cargo %}
             <tr>
-                <td class="incident-number"><strong>{{ card.card_number }}</strong></td>
+                <td class="incident-number"><strong>{{ card.card_number }} · {{ card.year }} · {{ card.origin }}</strong></td>
                 <td>{{ card.full_name }}</td>
                 <td>{{ card.box_number or "Отдельно" }}</td>
             </tr>

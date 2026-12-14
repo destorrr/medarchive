@@ -444,7 +444,7 @@ async def central_custody_page(
     history = []
     if location is not None:
         rows = (await session.execute(text("""
-            SELECT c.*, b.box_number, b.in_draft,
+            SELECT c.*, (SELECT name FROM branches WHERE id=c.origin_branch_id) AS origin_branch_name, b.box_number, b.in_draft,
                    (c.current_shipment_id IS NOT NULL) AS in_transit,
                    (SELECT max(CASE WHEN s.boxed THEN (
                         SELECT max(e.occurred_at) FROM domain_events e WHERE e.aggregate_type='shipment'

@@ -13,13 +13,13 @@
 <div class="co-actions"><button type="button" class="btn btn-secondary" id="co-registry-search-toggle" aria-expanded="false" aria-controls="co-registry-search">Найти карту по ФИО</button></div><div class="co-searchpane" id="co-registry-search" hidden><label for="co-registry-query"><b>Поиск по ФИО или его части</b></label><input id="co-registry-query" placeholder="Введите фамилию" autocomplete="off"><p id="co-registry-hint" class="co-muted" role="status">Введите не менее двух символов ФИО.</p></div><div class="table-wrap" role="region" tabindex="0" aria-label="Реестр карт"><table><thead><tr><th>Выбор</th><th>Номер</th><th>ФИО</th><th>Дата рождения</th><th>Принята на баланс</th><th>Местонахождение</th><th>Действие</th></tr></thead><tbody>
 {% for card in cards %}<tr class="co-registry-card" data-name="{{ card.full_name }}">
 <td><input type="checkbox" class="co-card-select" value="{{ card.id }}" aria-label="Выбрать {{ card.card_number }}"{% if card.custody_status != 'available' or card.in_transit or card.box_number %} disabled{% endif %}></td>
-<td><a class="co-plain-link" href="/central/custody?selected_card={{ card.id }}">{{ card.card_number }}</a></td><td>{{ card.full_name }}</td><td>{{ card.date_of_birth.strftime('%d.%m.%Y') }}</td><td>{{ card.accepted_at.strftime('%d.%m.%Y %H:%M') if card.accepted_at else '—' }}</td><td><span class="co-tag">{{ status(card) }}</span></td><td>{% if card.custody_status != 'available' %}{{ return_button(card,'Вернуть') }}{% else %}—{% endif %}</td>
+<td><a class="co-plain-link" href="/central/custody?selected_card={{ card.id }}">{{ card.card_number }}</a></td><td>{{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</td><td>{{ card.date_of_birth.strftime('%d.%m.%Y') }}</td><td>{{ card.accepted_at.strftime('%d.%m.%Y %H:%M') if card.accepted_at else '—' }}</td><td><span class="co-tag">{{ status(card) }}</span></td><td>{% if card.custody_status != 'available' %}{{ return_button(card,'Вернуть') }}{% else %}—{% endif %}</td>
 </tr>{% else %}<tr><td colspan="7">Нет карт по выбранному фильтру.</td></tr>{% endfor %}
 </tbody></table></div>
 <div class="co-actions"><button type="button" class="btn btn-primary" id="co-external-open" disabled>Оформить внешнее хранение (0)</button></div>
 {% else %}{% set card = cards[0] %}
 <h1>Карта {{ card.card_number }}</h1><a class="btn btn-secondary" href="/central/custody">← К реестру</a>
-<p><b>Пациент:</b> {{ card.full_name }}</p><p><b>Дата рождения:</b> {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
+<p><b>Пациент:</b> {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</p><p><b>Дата рождения:</b> {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
 <p><b>Принята на баланс ЦО:</b> {{ card.accepted_at.strftime('%d.%m.%Y %H:%M') if card.accepted_at else '—' }}</p>
 <p><b>Местонахождение:</b> <span class="co-tag">{{ status(card) }}</span></p><p><b>Ответственный:</b> {% if responsibility and responsibility.subject_kind == 'courier' %}Курьер — {{ responsibility.subject_name }}{% else %}ЦО{% endif %}</p>
 {% if history %}<h3>История внешнего хранения</h3>{% for event in history %}

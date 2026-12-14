@@ -1,31 +1,39 @@
-{% extends "base.html" %}
-{% block title %}Этикетка коробки · МедАрхив{% endblock %}
-{% block content %}
-<header class="page-header operation-page-header box-label-page-header">
-    <div>
-        <p class="eyebrow">Идентификация и маркировка</p>
-        <h1>Этикетка транспортной коробки</h1>
-        <p class="page-description">QR-код содержит только технический идентификатор коробки и не включает сведения о пациентах.</p>
-    </div>
-    <span class="badge badge-info">Печать QR-этикетки</span>
-</header>
-
-<section class="card box-label-screen" aria-label="Предпросмотр этикетки">
-    <div class="box-label">
-        <div class="box-label-brand">МедАрхив</div>
-        <div class="box-label-caption">Транспортная коробка</div>
-        <img src="{{ qr_data_uri }}" alt="QR-код коробки {{ box.box_number }}" width="240" height="240">
-        <div class="box-label-number">{{ box.box_number }}</div>
-        <div class="box-label-location">{{ location.name }}</div>
-        <div class="box-label-payload">{{ qr_payload }}</div>
-        <p class="box-label-hint">При сканировании используйте штатный интерфейс МедАрхива</p>
-    </div>
-    <div class="box-label-actions">
-        <button class="btn btn-primary" type="button" onclick="window.print()">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/></svg>
-            Печать этикетки
-        </button>
-        <button class="btn btn-secondary" type="button" onclick="history.back()">Назад</button>
-    </div>
-</section>
-{% endblock %}
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ number }} · {{ 'Реестр' if register else 'Маркировка' }}</title>
+<link rel="stylesheet" href="/static/css/design-system.css">
+<link rel="stylesheet" href="/static/css/box-print.css">
+</head>
+<body class="ma-design">
+<nav><button class="btn btn-primary" type="button" onclick="location.replace('?print=1')">Печать {{ 'реестра' if register else 'маркировки' }}</button>
+<a class="btn btn-secondary" href="{{ request.url.path }}">Обновить</a></nav>
+<main class="{{ 'register' if register else 'mark' }}">
+{% if register %}<p>Реестр медицинских карт</p>{% endif %}
+<h1>{{ number }}</h1>
+{% if year %}<p>{{ year }}</p>{% endif %}
+{% if origin %}<p>{{ origin }}</p>{% endif %}
+{% if register %}
+<table>
+<thead><tr><th>№</th><th>Номер карты</th><th>ФИО</th></tr></thead>
+<tbody>
+{% for number, name in cards %}
+<tr><td>{{ loop.index }}</td><td>{{ number }}</td><td>{{ name }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+<strong>Всего карт — {{ cards|length }}</strong>
+{% endif %}
+</main>
+{% if request.query_params.get('print') == '1' %}
+<script>
+window.addEventListener('load', () => {
+    history.replaceState(null, '', location.pathname);
+    window.print();
+});
+</script>
+{% endif %}
+</body>
+</html>

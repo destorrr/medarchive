@@ -13,3 +13,9 @@
 Оба workflow включают ветки `feature/uat-p**` и PR в `feature/uat-refinement`. Исторические тесты 0024i, 0062, 0063 и сценарий интерфейса циклов на 0067 используют отдельную копию принятого приложения P00 на `b1ba968553385d54e3fca7dc8c73dcdf5b08802e`. Старые фикстуры требуют соответствующего ORM. Текущие тесты изменения карт, коробок, заявок, хранения, HTTP и браузера выполняются на чистой 0069. Принятая 0068 воспроизводится отдельно на `0e2ded25`. I01 отдельно проверяет [0067 и восстановление](docs/uat/P00-PREFLIGHT-AND-RECOVERY.md), затем [заполненное обновление и конкуренцию](docs/uat/P01-P02-CARDS-BOXES.md). Затем I01 проверяет [остановку и переход с 0068, сохранность данных и конкурентный резерв](docs/uat/P03-P04-LOGISTICS-REQUESTS.md). Проверять каждый workflow на актуальном SHA.
 
 Источники: [матрица тестов](docs/ux-audit/UX-09-06B-TEST-TRACEABILITY-MATRIX.md), [проект CI](docs/ux-audit/UX-09-06C-CI-AND-TEST-ENVIRONMENTS.md), [DB-инварианты](docs/ux-audit/UX-06-INVARIANTS-DB-TEST-MATRIX.md), [чек-лист UAT](docs/uat/ACCEPTANCE-CHECKLIST.md), [backlog](docs/ux-audit/IMPLEMENTATION-BACKLOG.md).
+
+### UAT-P05
+
+На изолированной тестовой 0069 с синтетическими данными выполнить
+`pytest -q tests/routers/test_postgresql_{analytics,packing_integration,grouped_http,writeoff}.py tests/adapters/test_postgresql_box_logistics.py`.
+Для Chromium использовать `tests/test_postgresql_ui_browser_workspaces.py::test_target_qr_keyboard_registration_and_packing` и `::test_p05_print` из того же файла. Указать пустой каталог в `MEDARCHIVE_UI_ARTIFACTS`. [Перечень материалов визуальной проверки](docs/uat/P05-UI-PRINT.md). Эти сценарии уже входят в PostgreSQL foundation.

@@ -8,7 +8,7 @@
 {% for card in cards %}
 <form method="post" action="/admin/card-restore">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
-<p>{{ card.full_name }} · {{ card.card_number }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
+<p>{{ card.full_name }} · {{ card.card_number }} · {{ card.service_year }} · {{ card.origin_branch_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
 <input type="hidden" name="card_id" value="{{ card.id }}">
 <label>Причина восстановления <input name="reason" required></label>
 <button class="btn btn-primary">Восстановить карту</button>

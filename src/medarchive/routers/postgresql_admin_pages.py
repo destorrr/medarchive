@@ -887,7 +887,7 @@ async def incident_detail_page(
     shipment, source_name, target_name, courier_name, reporter_name = detail
     cargo_rows = (
         await session.execute(
-            select(Card.card_number, Card.full_name, ShipmentCard.box_id, Box.box_number)
+            select(Card.card_number, Card.full_name, ShipmentCard.box_id, Box.box_number, Card.service_year, Card.origin_branch_name)
             .join(ShipmentCard, ShipmentCard.card_id == Card.id)
             .outerjoin(Box, Box.id == ShipmentCard.box_id)
             .where(ShipmentCard.shipment_id == shipment_id)
@@ -930,9 +930,9 @@ async def incident_detail_page(
             target_name=target_name, courier_name=courier_name,
             reporter_name=reporter_name, resolution=resolution,
             cargo=[{
-                "card_number": card_number, "full_name": full_name,
+                "card_number": card_number, "full_name": full_name, "year": year, "origin": origin,
                 "box_id": box_id, "box_number": box_number,
-            } for card_number, full_name, box_id, box_number in cargo_rows],
+            } for card_number, full_name, box_id, box_number, year, origin in cargo_rows],
             boxes=[{"box_number": number, "id": box_id} for number, box_id in box_rows],
         ),
     )

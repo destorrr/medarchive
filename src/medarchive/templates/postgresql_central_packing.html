@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/box_print.html" import print_actions %}
 {% block content %}
 {% set states = {'free':'Свободна','draft':'В черновике','transit':'Передана'} %}
 <section class="co-v11-request">
@@ -19,6 +20,7 @@
 </form>
 {% else %}{% set item = box_items[0] %}
 <h1>Наполнение коробки</h1>
+{% if item.state != 'transit' %}{{ print_actions(item.box.id) }}{% endif %}
 <div class="co-box-heading"><a class="btn btn-secondary" href="/central/packing">← Ко всем коробкам</a><strong>{{ item.box.box_number }}</strong><span class="co-box-count">{{ item.cards|length }} карт</span></div>
 {% if item.state == 'free' %}
 {% with target=item.box, scan_class="co-scan-panel" %}{% include "components/packing_scan.html" %}{% endwith %}

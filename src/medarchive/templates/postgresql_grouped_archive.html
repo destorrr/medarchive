@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "components/box_print.html" import print_actions %}
 {% block content %}
 <div class="archive-v14">
 {% if not selected_request %}<h1>Заявки</h1><p class="muted">Обработка всех позиций до единого отправления. Заявки не закрепляются за одним сотрудником.</p>{% endif %}
@@ -95,6 +96,11 @@
 <p class="muted">Маршрут: Архив → {{ parent.destination }}{% if parent.shipment_created_at %} · Создано: {{ parent.shipment_created_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}</p>
 {% if parent.shipment_status in ['in_transit','partially_received'] %}<p class="muted">Все подготовленные карты переданы курьеру. Архив ожидает подтверждения получения в {{ parent.destination }}.</p>{% endif %}
 
+{% if parent.shipment_status == 'draft' %}
+{% for item in entry['items']|selectattr('issued_id')|unique(attribute='issued_id') %}
+<div class="archive-v14-row"><strong>{{ item.issued_box }}</strong>{{ print_actions(item.issued_id) }}</div>
+{% endfor %}
+{% endif %}
 <h3>Хронология отправления</h3><div class="archive-v14-timeline">{% for e in entry.shipment_history %}<div class="archive-v14-event"><small>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.actor or 'Система' }}</small><div>{{ e.label }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div></section>
 {% endif %}
 <h3>Хронология заявки</h3><div class="archive-v14-timeline">{% for e in entry.history %}<div class="archive-v14-event"><small>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.actor or 'Система' }}</small><div>{{ e.label }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div>

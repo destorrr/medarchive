@@ -46,6 +46,17 @@ ROLE_LABELS = {
 }
 
 EVENT_LABELS = {
+    "shipment.box_received": "Коробка принята",
+    "card.service_year_corrected": "Исправлен год оказания услуг",
+    "box.service_year_changed": "Изменён год коробки",
+    "archive_request.submitted": "Заявка отправлена в архив",
+    "archive_request.processing_started": "Начата обработка заявки",
+    "archive_request.completed": "Заявка исполнена",
+    "archive_request.cancelled": "Заявка отменена",
+    "shipment.box_counted": "Сверка с реестром",
+    "shipment.box_receipt_corrected": "Приёмка исправлена",
+    "shipment.reopened": "Отправление открыто повторно",
+    "archive_request.receipt_corrected": "Приёмка выдачи исправлена",
     "shipment.handed_over": "Отправление передано курьеру",
     "shipment.received": "Отправление принято",
     "archive_request.created": "Создана заявка в архив",
@@ -307,7 +318,7 @@ async def postgresql_dashboard(
                 destination_id = None
         recent_movements.append({
             "timestamp": event.occurred_at,
-            "card_name": card.full_name if card else event.aggregate_type,
+            "card_name": f"{card.full_name} · {card.service_year} · {card.origin_branch_name}" if card else event.aggregate_type,
             "action": EVENT_LABELS.get(event.event_type, event.event_type),
             "to_location": locations.get(destination_id) if destination_id else None,
         })
@@ -593,11 +604,13 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
         if not rows:
             raise HTTPException(404)
         compositions = {
-            "boxes": """SELECT 'Медицинская карта',c.card_number FROM public.box_card_memberships m
+            "boxes": """SELECT concat_ws(' · ','Медицинская карта',c.service_year,
+                (SELECT name FROM branches WHERE id=c.origin_branch_id)),c.card_number FROM public.box_card_memberships m
                 JOIN public.cards c ON c.id=m.card_id
                 WHERE m.box_id=:selected AND m.removed_at IS NULL""",
             "shipments": """SELECT 'Коробка',b.box_number FROM public.shipment_boxes sb JOIN public.boxes b ON b.id=sb.box_id WHERE sb.shipment_id=:selected""",
-            "requests": """SELECT 'Медицинская карта · ' || CASE i.status WHEN 'pending' THEN 'Ожидает обработки' WHEN 'extracted' THEN 'Извлечена' WHEN 'removed_by_central_office' THEN 'Исключена заявителем' WHEN 'removed_by_archive' THEN 'Исключена архивом' WHEN 'not_found' THEN 'Не найдена' WHEN 'issued_pending_receipt' THEN 'Ожидает получения' WHEN 'completed' THEN 'Получена' WHEN 'cancelled' THEN 'Отменена' ELSE i.status END,c.card_number FROM public.archive_request_items i JOIN public.cards c ON c.id=i.card_id WHERE i.request_id=:selected""" if grouped else
+            "requests": """SELECT 'Медицинская карта · ' || CASE i.status WHEN 'pending' THEN 'Ожидает обработки' WHEN 'extracted' THEN 'Извлечена' WHEN 'removed_by_central_office' THEN 'Исключена заявителем' WHEN 'removed_by_archive' THEN 'Исключена архивом' WHEN 'not_found' THEN 'Не найдена' WHEN 'issued_pending_receipt' THEN 'Ожидает получения' WHEN 'completed' THEN 'Получена' WHEN 'cancelled' THEN 'Отменена' ELSE i.status END || ' · ' || c.service_year || ' · ' ||
+                (SELECT name FROM branches WHERE id=c.origin_branch_id),c.card_number FROM public.archive_request_items i JOIN public.cards c ON c.id=i.card_id WHERE i.request_id=:selected""" if grouped else
                 """SELECT 'Медицинская карта',c.card_number FROM public.archive_requests r JOIN public.cards c ON c.id=r.card_id WHERE r.id=:selected""",
         }
         if registry in compositions:
@@ -610,8 +623,9 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
                 select(Box.id, Box.box_number).where(Box.id.in_(box_ids))
             )).all()) if box_ids else {}
             ctx["composition"].extend(
-                ("Медицинская карта" if box_id is None else
-                 "Медицинская карта в коробке " + box_numbers.get(box_id, "—"),
+                (("Медицинская карта" if box_id is None else
+                  "Медицинская карта в коробке " + box_numbers.get(box_id, "—"))
+                 + f" · {card.service_year} · {card.origin_branch_name}",
                  card.card_number)
                 for box_id, card in packed_cards
             )
@@ -676,7 +690,7 @@ async def admin_box_cycle_detail(
     memberships = (await session.execute(
         select(Card.card_number, Card.full_name, BoxCardMembership.added_at,
                BoxCardMembership.removed_at, BoxCardMembership.added_by,
-               BoxCardMembership.removed_by)
+               BoxCardMembership.removed_by, Card.service_year, Card.origin_branch_name)
         .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
         .where(BoxCardMembership.box_cycle_id == cycle_id)
         .order_by(BoxCardMembership.added_at, BoxCardMembership.id)
@@ -686,7 +700,8 @@ async def admin_box_cycle_detail(
     # from card events. Project the authoritative membership ledger instead.
     history = [(cycle.started_at, "Начат цикл коробки", cycle.started_by),
                (cycle.ended_at, "Цикл коробки завершён", cycle.ended_by)]
-    for number, name, added, removed, added_by, removed_by in memberships:
+    for number, name, added, removed, added_by, removed_by, year, origin in memberships:
+        number = f"{number} · {year} · {origin}"
         history.append((added, "Карта добавлена в коробку: " + number, added_by))
         if removed is not None:
             history.append((removed, "Карта извлечена из коробки: " + number, removed_by))
@@ -705,7 +720,7 @@ async def admin_box_cycle_detail(
     )).all()) if actor_ids else {}
     history.sort(key=lambda item: item[0], reverse=True)
     ctx = _dashboard_context(request, user, None)
-    ctx.update(box=box, cycle=cycle, memberships=[row[:4] for row in memberships],
+    ctx.update(box=box, cycle=cycle, memberships=[(*row[:4], *row[6:]) for row in memberships],
                events=[(stamp, event, actor_names.get(actor_id) or "Не указан")
                        for stamp, event, actor_id in history])
     return request.app.state.templates.TemplateResponse(
@@ -880,7 +895,9 @@ async def postgresql_history_page(
     archive_requests = {item.id: item for item in (await session.scalars(
         select(ArchiveRequest).where(ArchiveRequest.id.in_(request_ids))
     )).all()} if request_ids else {}
-    card_ids.update(item.card_id for item in archive_requests.values())
+    card_ids.update(item.card_id for item in archive_requests.values() if item.card_id)
+    location_ids.update(item.requester_location_id for item in archive_requests.values()
+                        if item.requester_location_id)
     cards = {item.id: item for item in (await session.scalars(
         select(Card).where(Card.id.in_(card_ids))
     )).all()} if card_ids else {}
@@ -899,7 +916,7 @@ async def postgresql_history_page(
         payload = event.payload or {}
         if event.aggregate_type == "card":
             card = cards.get(event.aggregate_id)
-            subject = f"{card.card_number} · {card.full_name}" if card else "Медицинская карта"
+            subject = f"{card.card_number} · {card.full_name} · {card.service_year} · {card.origin_branch_name}" if card else "Медицинская карта"
         elif event.aggregate_type == "box":
             box = boxes.get(event.aggregate_id)
             subject = box.box_number if box else payload.get("box_number", "Коробка")
@@ -909,7 +926,12 @@ async def postgresql_history_page(
         elif event.aggregate_type == "archive_request":
             archive_request = archive_requests.get(event.aggregate_id)
             card = cards.get(archive_request.card_id) if archive_request else None
-            subject = f"Заявка: {card.card_number}" if card else "Заявка в архив"
+            subject = "Заявка в архив"
+            if archive_request:
+                unit = locations.get(archive_request.requester_location_id, "—")
+                subject = f"Заявка № {archive_request.request_number} · {unit}"
+            if card:
+                subject += f" · {card.card_number} · {card.service_year} · {card.origin_branch_name}"
         else:
             subject = event.aggregate_type
         from_id = payload.get("from_location_id")
@@ -930,10 +952,14 @@ async def postgresql_history_page(
                 pass
         if payload.get("organization"):
             destination = payload["organization"]
+        action = EVENT_LABELS.get(event.event_type, event.event_type)
+        if event.event_type == "shipment.box_counted":
+            outcome = "принято" if payload.get("accepted") else "расхождение"
+            action += f" · {payload.get('actual')} из {payload.get('expected')} · {outcome}"
         history_items.append({
             "timestamp": event.occurred_at,
             "subject": subject,
-            "action": EVENT_LABELS.get(event.event_type, event.event_type),
+            "action": action,
             "from_location": locations.get(from_id) if from_id else None,
             "to_location": destination,
             "actor": actors[event.actor_user_id].full_name if event.actor_user_id in actors else "—",
@@ -1253,7 +1279,7 @@ async def object_history(
             before=payload.get("before") if event.event_type == "card.corrected" else None,
             after=payload.get("after") if event.event_type == "card.corrected" else None))
     ctx = _dashboard_context(request,user,None)
-    ctx.update(subject=(f"{obj.card_number} · {obj.full_name}" if kind=="card" else obj.box_number),
+    ctx.update(subject=(f"{obj.card_number} · {obj.full_name} · {obj.service_year} · {obj.origin_branch_name}" if kind=="card" else obj.box_number),
                items=items, page=page, total=total, has_next=page*50<total,
                base_path=f"/history/{kind}/{object_id}")
     return request.app.state.templates.TemplateResponse(

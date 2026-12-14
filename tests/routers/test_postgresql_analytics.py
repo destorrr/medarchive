@@ -60,6 +60,10 @@ async def test_analytics_role_grant_and_filters(pg_session):
             assert (await client.get("/storage?view=table")).status_code == 200
             assert (await client.get("/analytics/storage?view=table")).status_code == 200
             assert "Передано архивом" in page.text
+            for route in ("branch_archive", "branch_co", "archive_branch", "archive_co", "co_to_archive", "co_archive"):
+                filtered = await client.get("/analytics", params={"route": route})
+                assert filtered.status_code == 200 and f'value="{route}" selected' in filtered.text
+                assert "Попыток с расхождением" in filtered.text
             assert (await client.get("/analytics?days=8")).status_code == 422
             await PostgreSQLAdminService(session).set_permission(
                 co_user.id, code="dashboard_view", enabled=True, actor_id=admin.id)

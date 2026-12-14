@@ -925,7 +925,8 @@ async def grouped_requests_page(
         if selected_request:
             history = (await session.execute(text("""
                 SELECT e.occurred_at,u.full_name AS actor,e.event_type,
-                       (SELECT c.card_number FROM cards c WHERE c.id::text=e.payload->>'card_id') AS card_number
+                       (SELECT concat_ws(' · ',c.card_number,c.service_year,br.name)
+                        FROM cards c JOIN branches br ON br.id=c.origin_branch_id WHERE c.id::text=e.payload->>'card_id') AS card_number
                 FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
                 WHERE (e.aggregate_type='archive_request' AND e.aggregate_id=:id)
                    OR (e.aggregate_type='shipment' AND e.aggregate_id=:shipment)
@@ -1041,6 +1042,7 @@ async def grouped_archive_page(
                    (SELECT name FROM branches WHERE id=c.origin_branch_id) AS origin,
                    (SELECT bx.box_number FROM shipment_cards sc JOIN boxes bx ON bx.id=sc.box_id
                     WHERE sc.request_item_id=i.id) AS issued_box,
+                   (SELECT box_id FROM shipment_cards WHERE request_item_id=i.id) AS issued_id,
                    b.box_number,b.id AS box_id,
                    sh.section_name,sh.shelf_name
             FROM archive_request_items i JOIN cards c ON c.id=i.card_id
@@ -1201,7 +1203,8 @@ async def writeoff_page(
     if not await _grouped_enabled(session):
         raise HTTPException(404)
     rows = (await session.execute(text("""
-        SELECT r.*, c.card_number, c.full_name,
+        SELECT r.*, c.card_number, c.full_name,c.service_year,
+               (SELECT name FROM branches WHERE id=c.origin_branch_id) AS origin_branch_name,
                COALESCE(e.payload->>'actor_name', u.full_name) AS initiator,
                result.payload->>'actor_name' AS resolver
         FROM card_writeoff_requests r JOIN cards c ON c.id=r.card_id
@@ -1224,7 +1227,8 @@ async def writeoff_page(
     query = query.strip()
     if user.role == "central_office" and query:
         cards = (await session.execute(text("""
-            SELECT c.id,c.card_number,c.full_name,c.date_of_birth
+            SELECT c.id,c.card_number,c.full_name,c.date_of_birth,c.service_year,
+                   (SELECT name FROM branches WHERE id=c.origin_branch_id) AS origin_branch_name
             FROM cards c JOIN locations l ON l.id=c.current_location_id
             WHERE l.kind IN ('central_office','archive') AND l.is_active
             AND c.status='active' AND c.custody_status='available'
