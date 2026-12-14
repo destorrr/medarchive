@@ -1,12 +1,9 @@
-"""Printable QR labels for boxes in the PostgreSQL application."""
+"""Printable labels and registers for boxes in the PostgreSQL application."""
 
 from __future__ import annotations
 
-import base64
-import io
 import uuid
 
-import qrcode
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import and_, case, func, literal, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by
@@ -16,19 +13,6 @@ from medarchive.adapters.postgresql.models import Box, BoxCardMembership, Branch
 from medarchive.dependencies import get_pg_current_user, get_pg_session
 
 router = APIRouter()
-
-def _box_qr_data(box_id: uuid.UUID) -> str:
-    """Stable, non-PII QR payload; reprinting always produces the same value."""
-    return f"MEDARCHIVE:BOX:{box_id}"
-
-
-def _qr_data_uri(payload: str) -> str:
-    image = qrcode.make(payload)
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
-    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
-    return f"data:image/png;base64,{encoded}"
-
 
 @router.get("/boxes/{box_id}/register", name="box_register")
 @router.get("/boxes/{box_id}/label")
@@ -73,12 +57,9 @@ async def box_label_page(
     box, origin, allowed, cards = result
     if not allowed:
         raise HTTPException(status_code=403, detail="Нет доступа к печатной форме")
-    payload = _box_qr_data(box.id)
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_box_label.html",
         headers={"Cache-Control": "private, no-store"},
         context=dict(number=box.box_number, origin=origin, register=register, cards=cards or [],
-                     year=box.service_year if box.packing_mode == "initial" else None,
-                     qr_payload=None if register else payload,
-                     qr_data_uri=None if register else _qr_data_uri(payload)),
+                     year=box.service_year if box.packing_mode == "initial" else None),
     )

@@ -1316,8 +1316,9 @@ def test_p05_print(postgres_browser_server, print_examples, postgres_chromium, t
                 assert ("2024" in main.locator("p").all_inner_texts()) == bool(year)
                 assert "+79999990000" not in page.content() and "1983-05-23" not in page.content()
                 assert "23.05.1983" not in page.content()
+                assert page.locator("img, svg, canvas, [data-payload]").count() == 0
+                assert "MEDARCHIVE:BOX:" not in page.content() and "data:image/" not in page.content()
                 if form == "label":
-                    assert main.locator("img").get_attribute("data-payload") == f"MEDARCHIVE:BOX:{bid}"
                     assert "Синтетический" not in page.content()
                 else:
                     assert main.locator("th").all_inner_texts() == ["№", "Номер карты", "ФИО"]

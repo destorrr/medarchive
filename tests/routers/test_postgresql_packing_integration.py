@@ -100,8 +100,8 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             label = await client.get(f"/boxes/{box_id}/label")
             assert label.status_code == 200
             assert "QR-этикетка" not in label.text
-            assert f"MEDARCHIVE:BOX:{box_id}" in label.text
-            assert "data:image/png;base64," in label.text
+            assert "MEDARCHIVE:BOX:" not in label.text and "<img" not in label.text
+            assert "data:image/" not in label.text
 
             # A user without an operational role cannot access box labels.
             viewer = User(
@@ -155,6 +155,7 @@ async def test_postgresql_branch_packing_registers_qr_and_preserves_membership_h
             client.cookies.set("session", token)
             printed = await client.get(register)
             assert "Всего карт — 1" in printed.text and qr["full_name"] in printed.text
+            assert "MEDARCHIVE:BOX:" not in printed.text and "<img" not in printed.text
             assert qr["birth_date"] not in printed.text and qr["full_name"] not in label.text
             # Re-scanning into the same box is a neutral success, not a new membership.
             client.cookies.set("session", token)

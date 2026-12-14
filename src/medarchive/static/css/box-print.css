@@ -2,9 +2,8 @@
 body.ma-design { display:block; margin:0; background:#edf2f7; font:12pt/1.35 "Segoe UI",sans-serif; color:#152e43; }
 nav { display:flex; justify-content:center; gap:12px; margin:18px auto; }
 main { margin:auto; box-sizing:border-box; max-width:210mm; padding:15mm; background:white; overflow-wrap:anywhere; }
-.mark { text-align:center; padding-top:40mm; font-size:26pt; }
-.mark h1 { font-size:62pt; }
-.mark img { width:82mm; max-width:100%; margin-top:10mm; }
+.mark { text-align:center; display:flex; flex-direction:column; justify-content:center; min-height:260mm; font-size:26pt; }
+.mark h1 { font-size:72pt; line-height:1.15; margin-bottom:10mm; }
 h1,p { margin:0 0 4mm; }
 table { width:100%; border-collapse:collapse; table-layout:fixed; margin:6mm 0; font:inherit; }
 th,td { border:1px solid; padding:2mm; text-align:left; vertical-align:top; white-space:normal; }
