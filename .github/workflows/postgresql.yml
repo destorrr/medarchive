@@ -184,12 +184,12 @@ jobs:
       - name: Test current protected commands and HTTP on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
-        run: pytest -q tests/adapters/test_postgresql_box_logistics.py tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py tests/routers/test_postgresql_packing_integration.py
+        run: python -m pytest -p tests.p06_required -q -rs tests/adapters/test_postgresql_box_logistics.py tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py tests/routers/test_postgresql_packing_integration.py
       - name: Browser acceptance on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
           MEDARCHIVE_UI_ARTIFACTS: ${{ runner.temp }}/medarchive-ui-artifacts
-        run: pytest -q tests/test_postgresql_ui_browser_workspaces.py
+        run: python -m pytest -p tests.p06_required -q -rs tests/test_postgresql_ui_browser_workspaces.py
       - name: Publish browser acceptance screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -200,6 +200,8 @@ jobs:
             ${{ runner.temp }}/medarchive-ui-artifacts/p05-*.pdf
           if-no-files-found: ignore
           retention-days: 7
+      - name: P06 disposable PG16 UAT, real runtime login and recovery on 0069
+        run: python scripts/local_uat.py --check
       - name: Verify encrypted PostgreSQL backup and restore
         env:
           MEDARCHIVE_BACKUP_DIR: ${{ runner.temp }}/medarchive-backups
