@@ -16,7 +16,7 @@
 {% endif %}
 <section class="card operation-panel">
 <h2>Движение за период</h2>
-<form method="get" action="/analytics" class="workspace-actions analytics-filters">
+<form method="get" action="/analytics" class="ma-filters analytics-filters">
 {% if queue %}<input type="hidden" name="queue" value="{{ queue }}">{% endif %}
 <label>Период <select name="days" onchange="this.form.submit()"><option value="7" {% if days == 7 %}selected{% endif %}>Последние 7 дней</option><option value="30" {% if days == 30 %}selected{% endif %}>Последние 30 дней</option></select></label>
 <label>Маршрут <select name="route" onchange="this.form.submit()">

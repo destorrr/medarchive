@@ -4,25 +4,25 @@
   {% endfor %}
 </nav>
 <section class="card shipment-register">
-  <form method="get" action="{{ register_path }}{{ register_anchor }}" class="shipment-filter">
+  <form method="get" action="{{ register_path }}{{ register_anchor }}" class="ma-filters shipment-filter">
     <input type="hidden" name="direction" value="{{ direction }}">
     <input type="hidden" name="register" value="{{ register }}">
-    <label for="shipment-status">Статус</label>
+    <label>Статус
     <select id="shipment-status" name="status">
       <option value="">Все статусы</option>
       {% for value, label in [("draft","Черновик"),("in_transit","В пути"),("partially_received","Частично принято"),("received","Принято"),("exception","Инцидент"),("cancelled","Отменено")] %}
       {% if not branch_register or value != "draft" %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endif %}
       {% endfor %}
-    </select>
+    </select></label>
     {% if show_period %}
-    <label>Создано с <input type="date" name="created_from" value="{{ created_from or '' }}"></label>
-    <label>Создано по <input type="date" name="created_to" value="{{ created_to or '' }}"></label>
+    <label><span>Создано с</span><input type="date" name="created_from" value="{{ created_from or '' }}"></label>
+    <label><span>Создано по</span><input type="date" name="created_to" value="{{ created_to or '' }}"></label>
     {% endif %}
     <button class="btn btn-secondary" type="submit">Применить</button>
     {% if selected_status or created_from or created_to %}<a class="btn btn-ghost" href="{{ register_path }}?register={{ register }}&amp;direction={{ direction }}{{ register_anchor }}">Сбросить</a>{% endif %}
   </form>
   {% if shipments %}
-  <div class="table-wrap"><table class="data shipment-table">
+  <div class="table-wrap" role="region" tabindex="0" aria-label="Реестр отправлений"><table class="data shipment-table">
     <thead><tr><th>Отправление</th><th>Маршрут</th><th>Курьер</th><th>Состав</th><th>Статус</th><th>Создано</th></tr></thead>
     <tbody>{% for item in shipments %}
       <tr>

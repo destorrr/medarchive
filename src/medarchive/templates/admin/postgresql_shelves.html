@@ -42,14 +42,16 @@
 {% if tab == 'sections' %}<h1>Структура архива</h1>{% endif %}
 <div class="admin-v6-row admin-v6-tabs"><a class="btn btn-secondary {{ 'active' if tab == 'shelves' else '' }}" href="/admin/sections?tab=shelves">Полки</a>{% if section_schema %}<a class="btn btn-secondary {{ 'active' if tab == 'sections' else '' }}" href="/admin/sections?tab=sections">Секции</a>{% endif %}</div>
 {% if tab == 'shelves' %}<h1>Структура архива</h1>{% endif %}
-<div class="admin-v6-row"><input id="admin-storage-query" placeholder="Поиск" aria-label="Поиск" autocomplete="off"><select id="admin-storage-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select>
+<div class="ma-filters">
+<label>Поиск<input id="admin-storage-query" placeholder="Поиск" aria-label="Поиск" autocomplete="off"></label>
+<label>Статус<select id="admin-storage-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></label>
 <a class="btn btn-primary" href="/admin/sections?tab={{ tab }}&amp;create=true">{{ 'Создать секцию' if tab == 'sections' else 'Создать полку' }}</a></div>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Структура архива">
 <table class="data admin-v6-table"><thead>{% if tab == 'sections' %}<tr><th>Наименование секции</th><th>Полок</th><th>Статус</th><th>Действие</th></tr>{% else %}<tr><th>Секция</th><th>Полка</th><th>Коробок</th><th>Статус</th><th>Действие</th></tr>{% endif %}</thead><tbody>
 {% for item in (sections if tab == 'sections' else shelves) %}
 <tr data-admin-storage="{{ item.name if tab == 'sections' else item.section_name ~ ' ' ~ item.shelf_name }}" data-status="{{ 'active' if item.is_active else 'inactive' }}">
 {% if tab == 'sections' %}<td>{{ item.name }}</td><td>{{ section_counts[item.name] }}</td>{% else %}<td>{{ item.section_name }}</td><td>{{ item.shelf_name }}</td><td>{{ box_counts.get(item.id, 0) }}</td>{% endif %}
-<td><span class="admin-v6-tag">{{ 'Активна' if item.is_active else 'Неактивна' }}</span></td><td><a class="btn btn-secondary" href="/admin/sections?tab={{ tab }}&amp;selected={{ item.id }}">Открыть</a></td></tr>
+<td><span class="admin-v6-tag" data-state="{{ 'active' if item.is_active else 'inactive' }}">{{ 'Активна' if item.is_active else 'Неактивна' }}</span></td><td><a class="btn btn-secondary" href="/admin/sections?tab={{ tab }}&amp;selected={{ item.id }}">Открыть</a></td></tr>
 {% endfor %}
 <tr id="admin-storage-empty" {% if (sections if tab == 'sections' else shelves) %}hidden{% endif %}><td colspan="{{ 4 if tab == 'sections' else 5 }}">Ничего не найдено</td></tr>
 </tbody></table></div>

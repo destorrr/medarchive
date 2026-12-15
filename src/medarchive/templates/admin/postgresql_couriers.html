@@ -17,12 +17,14 @@
 {% endif %}
 {% else %}
 <h1>Курьеры</h1>
-<div class="admin-v6-row"><input id="admin-courier-query" placeholder="Поиск" aria-label="Поиск курьеров" autocomplete="off"><select id="admin-courier-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select>
+<div class="ma-filters">
+<label>Поиск<input id="admin-courier-query" placeholder="Поиск" aria-label="Поиск курьеров" autocomplete="off"></label>
+<label>Статус<select id="admin-courier-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></label>
 <a class="btn btn-primary" href="/admin/couriers?create=true">Добавить курьера</a></div>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Список курьеров">
 <table class="data admin-v6-table"><thead><tr><th>ФИО</th><th>Статус</th><th>Действие</th></tr></thead><tbody>
 {% for courier in couriers %}
-<tr data-admin-courier="{{ courier.full_name }}" data-status="{{ 'active' if courier.is_active else 'inactive' }}"><td>{{ courier.full_name }}</td><td><span class="admin-v6-tag">{{ 'Активен' if courier.is_active else 'Неактивен' }}</span></td><td><a class="btn btn-secondary" href="/admin/couriers?selected={{ courier.id }}">Открыть</a></td></tr>
+<tr data-admin-courier="{{ courier.full_name }}" data-status="{{ 'active' if courier.is_active else 'inactive' }}"><td>{{ courier.full_name }}</td><td><span class="admin-v6-tag" data-state="{{ 'active' if courier.is_active else 'inactive' }}">{{ 'Активен' if courier.is_active else 'Неактивен' }}</span></td><td><a class="btn btn-secondary" href="/admin/couriers?selected={{ courier.id }}">Открыть</a></td></tr>
 {% endfor %}
 <tr id="admin-couriers-empty" {% if couriers %}hidden{% endif %}><td colspan="3">Ничего не найдено</td></tr>
 </tbody></table></div>

@@ -3,7 +3,7 @@
 {% block content %}
 <a class="btn btn-secondary" href="/admin/users">← К списку</a>
 <h1 class="admin-v6-detail-heading">Карточка сотрудника</h1>
-<h2>{{ u.full_name }}</h2><span class="admin-v6-tag">{{ 'Активен' if u.is_active else 'Неактивен' }}</span>
+<h2>{{ u.full_name }}</h2><span class="admin-v6-tag" data-state="{{ 'active' if u.is_active else 'inactive' }}">{{ 'Активен' if u.is_active else 'Неактивен' }}</span>
 <nav class="admin-v6-row admin-v6-tabs" aria-label="Вкладки карточки сотрудника">
     {% for key, label in [('profile','Профиль'), ('permissions','Полномочия'), ('security','Безопасность'), ('history','История изменений')] %}
     <a class="btn btn-secondary{% if tab == key %} active{% endif %}" href="/admin/users/{{ u.id }}?tab={{ key }}"{% if tab == key %} aria-current="page"{% endif %}>{{ label }}</a>

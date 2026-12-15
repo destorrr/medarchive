@@ -22,12 +22,14 @@ role.addEventListener('change',update);update();})();
 </script>
 {% else %}
 <h1>Пользователи</h1>
-<div class="admin-v6-row"><input id="admin-user-query" placeholder="Поиск" aria-label="Поиск по ФИО или логину" autocomplete="off"><select id="admin-user-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select>
+<div class="ma-filters">
+<label>Поиск<input id="admin-user-query" placeholder="Поиск" aria-label="Поиск по ФИО или логину" autocomplete="off"></label>
+<label>Статус<select id="admin-user-status" aria-label="Статус"><option value="all">Все статусы</option><option value="active">Активные</option><option value="inactive">Неактивные</option></select></label>
 <a class="btn btn-primary" href="/admin/users?create=true">Добавить сотрудника</a></div>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Список пользователей">
 <table class="data admin-v6-table"><thead><tr><th>ФИО</th><th>Логин</th><th>Роль</th><th>Подразделение</th><th>Статус</th><th>Действие</th></tr></thead><tbody>
 {% for u in users %}
-<tr data-admin-user="{{ u.full_name }} {{ u.username }}" data-status="{{ 'active' if u.is_active else 'inactive' }}"><td>{{ u.full_name }}</td><td>{{ u.username }}</td><td>{{ (role_options|selectattr('value','equalto',u.role)|map(attribute='label')|first) or u.role }}</td><td>{% if u.role == 'branch' %}{{ branches|selectattr('id','equalto',u.branch_id)|map(attribute='name')|first|default('—') }}{% elif u.role in ['central_office','archive'] %}{{ system_units.get(u.role, {}).get('name', '—') }}{% else %}—{% endif %}</td><td><span class="admin-v6-tag">{{ 'Активен' if u.is_active else 'Неактивен' }}</span></td><td><a class="btn btn-secondary" href="/admin/users/{{ u.id }}">Открыть</a></td></tr>
+<tr data-admin-user="{{ u.full_name }} {{ u.username }}" data-status="{{ 'active' if u.is_active else 'inactive' }}"><td>{{ u.full_name }}</td><td>{{ u.username }}</td><td>{{ (role_options|selectattr('value','equalto',u.role)|map(attribute='label')|first) or u.role }}</td><td>{% if u.role == 'branch' %}{{ branches|selectattr('id','equalto',u.branch_id)|map(attribute='name')|first|default('—') }}{% elif u.role in ['central_office','archive'] %}{{ system_units.get(u.role, {}).get('name', '—') }}{% else %}—{% endif %}</td><td><span class="admin-v6-tag" data-state="{{ 'active' if u.is_active else 'inactive' }}">{{ 'Активен' if u.is_active else 'Неактивен' }}</span></td><td><a class="btn btn-secondary" href="/admin/users/{{ u.id }}">Открыть</a></td></tr>
 {% endfor %}
 <tr id="admin-users-empty" {% if users %}hidden{% endif %}><td colspan="6">Ничего не найдено</td></tr>
 </tbody></table></div>

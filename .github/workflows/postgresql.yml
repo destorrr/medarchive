@@ -189,6 +189,22 @@ jobs:
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
         run: python -m pytest -p tests.p06_required -q -rs tests/adapters/test_postgresql_box_logistics.py tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py tests/routers/test_postgresql_packing_integration.py
+      - name: P07-06B Q39 four workspaces, 15 configurations and visual regression
+        env:
+          MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_q39
+          MEDARCHIVE_Q39_ARTIFACTS: ${{ runner.temp }}/medarchive-q39
+        run: |
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_q39
+          alembic upgrade head
+          python -m pytest -p tests.p06_required -q -rs tests/q39_workspaces.py
+      - name: Publish Q39 screenshots and geometry
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medarchive-q39
+          path: ${{ runner.temp }}/medarchive-q39/
+          if-no-files-found: error
+          retention-days: 14
       - name: Browser acceptance on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target

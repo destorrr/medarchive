@@ -5,7 +5,7 @@
 {% set labels = {'draft':'Черновик','in_transit':'Передано курьеру','received':'Получено архивом','partially_received':'Частично получено архивом','cancelled':'Отменено','exception':'Инцидент'} %}
 <h1>Отправление № {{ shipment.number }}</h1><a class="btn btn-secondary" href="/shipments">← К отправлениям</a>
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
-<p><b>Создано:</b> {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · <b>Курьер:</b> {{ shipment.courier }} · <span class="co-tag">{{ labels.get(shipment.status,shipment.status_label) }}</span></p>
+<p><b>Создано:</b> {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · <b>Курьер:</b> {{ shipment.courier }} · <span class="co-tag" data-state="{{ shipment.status }}">{{ labels.get(shipment.status,shipment.status_label) }}</span></p>
 <h3>Коробки</h3>
 {% for box in boxes %}<div class="co-item">{{ box.box_number }} · {{ box.cards|length }} карт · {{ 'Принята архивом' if box.received_at or shipment.status == 'received' else 'В пути' if shipment.handed_over_at else 'В ЦО' }}
 <details><summary>Состав коробки</summary>

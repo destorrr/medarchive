@@ -1,4 +1,6 @@
 {% macro print_actions(id) %}
+<span class="ma-print-actions">
 <a class="btn btn-secondary" href="/boxes/{{ id }}/label" target="_blank" rel="noopener">Печать маркировки</a>
 <a class="btn btn-secondary" href="/boxes/{{ id }}/register" target="_blank" rel="noopener">Печать реестра</a>
+</span>
 {% endmacro %}

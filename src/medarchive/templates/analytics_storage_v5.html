@@ -8,7 +8,7 @@
 <a class="btn btn-secondary {{ 'active' if view==key else '' }}" href="{{ link(view=key) }}"{% if view==key %} aria-current="page"{% endif %}>{{ label }}</a>
 {% endfor %}
 </nav>
-<form method="get" action="/analytics/storage" class="workspace-actions analytics-filters" id="v5-storage-filters">
+<form method="get" action="/analytics/storage" class="ma-filters analytics-filters" id="v5-storage-filters">
 <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="sort" value="{{ filters.sort }}">
 <label>Секция<select name="section" onchange="this.form.elements.shelf.value='';this.form.submit()"><option value="">Все секции</option>{% for name in sections %}<option value="{{ name }}" {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 <label>Полка<select name="shelf" onchange="this.form.submit()"><option value="">Все полки</option>{% for sh in shelves if not filters.section or sh.section_name==filters.section %}<option value="{{ sh.shelf_name }}" {% if filters.shelf==sh.shelf_name %}selected{% endif %}>{{ sh.shelf_name }}</option>{% endfor %}</select></label>
