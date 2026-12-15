@@ -26,6 +26,7 @@ from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.postgresql_responsibility import current_responsibilities
 from medarchive.services.postgresql_card_custody import PostgreSQLCardCustodyWorkflow
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
+from medarchive.services.service_year import reject_year_override
 from medarchive.routers.postgresql_archive import _grouped_enabled
 
 
@@ -166,6 +167,7 @@ async def central_create_box(
         location = await _central_location(session)
         if location is None:
             raise ValueError("Локация центрального офиса не настроена")
+        await reject_year_override(request)
         box = await PostgreSQLShipmentWorkflow(session).create_box(
             location_id=location.id, actor_id=user.id, card_ids=card_ids, command_id=command_id
         )

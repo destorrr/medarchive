@@ -2,9 +2,9 @@
 
 ## Current application
 
-Use PostgreSQL 16 and Python 3.12. The only current head is `0069_box_logistics`. See the [local UAT guide](../uat/LOCAL-UAT-GUIDE.md) for a disposable database, four roles and synthetic fixtures. Install the project with dev dependencies and run `python scripts/local_uat.py --check` from the repository root for automated verification. Run without the flag to serve the UI. Never point tests at an operational database.
+Use PostgreSQL 16 and Python 3.12. The only current head is `0071_service_year`. See the [local UAT guide](../uat/LOCAL-UAT-GUIDE.md) for a disposable database, four roles and synthetic fixtures. Install the project with dev dependencies and run `python scripts/local_uat.py --check` from the repository root for automated verification. Run without the flag to serve the UI. Never point tests at an operational database.
 
-For a separate persistent test environment, provision [principals](../../db/postgresql/bootstrap-principals.sql) in a fresh cluster. Grant the owner USAGE and CREATE on public. Use the dedicated migrator with `MEDARCHIVE_MIGRATION_DATABASE_URL` and `alembic upgrade head`. Confirm `alembic current` matches `alembic heads`. Clear the migration URL before starting the application. Bootstrap the first admin once from an authorised writable session. The application uses only `MEDARCHIVE_DATABASE_URL` for medarchive_runtime. Keep its credentials separate. See [0068 evidence](../uat/P01-P02-CARDS-BOXES.md) and [0069 quiet cutover](../uat/P03-P04-LOGISTICS-REQUESTS.md) before any populated upgrade.
+For a separate persistent test environment, provision [principals](../../db/postgresql/bootstrap-principals.sql) in a fresh cluster. Grant the owner USAGE and CREATE on public. Use the dedicated migrator with `MEDARCHIVE_MIGRATION_DATABASE_URL` and `alembic upgrade head`. Confirm `alembic current` matches `alembic heads`. Clear the migration URL before starting the application. Bootstrap the first admin once from an authorised writable session. The application uses only `MEDARCHIVE_DATABASE_URL` for medarchive_runtime. Keep its credentials separate. See [0068 evidence](../uat/P01-P02-CARDS-BOXES.md), [0069 quiet cutover](../uat/P03-P04-LOGISTICS-REQUESTS.md) and [Q15 year preflight](../uat/P07-06A-YEAR.md) before any populated upgrade.
 
 ## Historical implementation notes through P-09
 

@@ -1,5 +1,13 @@
 {% extends "base.html" %}
 {% from "components/box_print.html" import print_actions %}
+{% macro year_input(value="") %}
+<label{% if mixed %} hidden{% endif %}>Год оказания услуг
+<input type="text" name="service_year" inputmode="numeric" pattern="[0-9]{4}" required
+       aria-describedby="year-hint" data-year="{{ calendar.year }}" data-remaining="{{ calendar.remaining_ms }}"
+       value="{{ entered_year|default(value) }}"{% if mixed %} disabled{% endif %}>
+<small id="year-hint">Четыре цифры от 1900 до <span>{{ calendar.year }}</span> включительно</small>
+</label>
+{% endmacro %}
 {% block content %}
 <div class="branch-v8">
 <h1>{{ "Наполнение коробки" if box else "Коробки" }}{% if not box %}<span class="sr-only"> филиала</span>{% endif %}</h1>
@@ -8,10 +16,10 @@
 {% if not box %}
 <div class="branch-actions branch-create">
 <form method="post" action="/packing/new-box" class="branch-actions">
-<label>Комплектование <select name="packing_mode" onchange="this.form.service_year.parentElement.hidden=this.form.service_year.disabled=this.value==='mixed'">
-<option value="initial">Первоначальная · в архив</option><option value="mixed">Смешанная · в ЦО</option>
+<label>Комплектование <select name="packing_mode">
+<option value="initial">Первоначальная · в архив</option><option value="mixed"{% if mixed %} selected{% endif %}>Смешанная · в ЦО</option>
 </select></label>
-<label>Год оказания услуг <input name="service_year" type="number" min="1" max="9999" required></label>
+{{ year_input() }}
 <input type="hidden" name="command_id" value="{{ command_key() }}"><button class="btn btn-primary" type="submit" aria-label="Создать коробку">+ Создать коробку</button></form>
 </div>
 {% for item in boxes %}
@@ -22,11 +30,11 @@
 {% else %}
 <div class="branch-actions"><a class="btn btn-secondary" href="/packing">← Ко всем коробкам</a><strong>{{ box.box_number }}</strong> · {{ box.service_year or "Смешанная" }}<span class="branch-chip">{{ cards|length }} карт</span>{% if box.current_location_id and not box.current_shipment_id %}{{ print_actions(box.id) }}{% endif %}</div>
 {% if box.packing_mode == "initial" and (not cards or can_correct) and box.current_location_id %}
-<details><summary>{{ "Исправить год коробки и карт" if cards else "Изменить год" }}</summary>
+<details{% if year_error %} open{% endif %}><summary>{{ "Исправить год коробки и карт" if cards else "Изменить год" }}</summary>
 <form method="post" class="branch-actions" action="/packing/year">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}">
-<label>Год оказания услуг <input type="number" name="service_year" min="1" max="9999" value="{{ box.service_year }}" required></label>
-{% if cards %}<label>Причина исправления <input name="reason" required></label>{% endif %}
+{{ year_input(box.service_year) }}
+{% if cards %}<label>Причина исправления <input name="reason" value="{{ entered_reason|default('') }}" required></label>{% endif %}
 <button class="btn btn-primary" type="submit">Сохранить год</button>
 </form></details>
 {% endif %}
@@ -60,6 +68,7 @@
 {% else %}<p class="muted">Коробка пуста.</p>{% endfor %}
 {% endif %}
 </div>
+<script src="/static/service-year.js" defer></script>
 <script>
 (() => {
     const field = document.querySelector(".branch-scan input[name=qr_payload]");

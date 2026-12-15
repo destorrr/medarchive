@@ -71,6 +71,7 @@ class PostgreSQLCardIntakeService:
             return None, code
         if code != "success":
             message = {
+                "year": "Недопустимый год первоначальной коробки. Регистрация невозможна.",
                 "box": "Нужна первоначальная коробка вашего филиала",
                 "box_manifest": "Коробка уже включена в отправление",
                 "unavailable": "Эта карта недоступна для добавления",

@@ -23,6 +23,7 @@ from medarchive.adapters.postgresql.models import (
     UserPermission,
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
+from medarchive.services.service_year import calendar, parse_year, reject_year_override
 from medarchive.services.postgresql_card_intake import PostgreSQLCardIntakeService
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 
@@ -171,7 +172,12 @@ async def _render_packing(
             ~active_manifest,
             or_(*conditions),
         ).order_by(Card.full_name, Card.card_number))).all())
-    context.update(manual=manual, matches=matches, lookup=lookup, query=query)
+    context.update(manual=manual, matches=matches, lookup=lookup, query=query,
+                   calendar=await calendar(session))
+    if context["error"] and request.url.path in ("/packing/new-box", "/packing/year"):
+        form = await request.form()
+        context.update(year_error=True, entered_year=form.get("service_year", ""),
+                       entered_reason=form.get("reason", ""), mixed=request.url.path == "/packing/new-box" and form.get("packing_mode") == "mixed")
     return request.app.state.templates.TemplateResponse(
         request=request, name="components/branch_lookup.html" if request.headers.get("HX-Request") == "true" and request.url.path == "/packing/lookup" else "postgresql_packing.html", context=context
     )
@@ -185,16 +191,23 @@ async def packing_page(
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if request.headers.get("X-Packing-Calendar") == "1":
+        year, remaining = await calendar(session)
+        return {"year": year, "remaining_ms": remaining}
     return await _render_packing(
         request, user, session, box_id=box_id, success=message
     )
 
 
+async def _submitted_year(request, session, *, create):
+    if {"service_year", "packing_mode"} & request.query_params.keys():
+        raise ValueError("Укажите режим и год только в форме")
+    return parse_year(await request.form(), (await calendar(session)).year, create=create)
+
+
 @router.post("/packing/new-box")
 async def create_box(
     request: Request,
-    packing_mode: str = Form("initial"),
-    service_year: int | None = Form(None, ge=1, le=9999),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -209,8 +222,7 @@ async def create_box(
         )
         if location is None:
             raise ValueError("Для филиала не настроено активное место хранения")
-        if packing_mode not in ("initial", "mixed") or (packing_mode == "initial") != (service_year is not None):
-            raise ValueError("Для первоначальной коробки укажите год, для смешанной оставьте поле пустым")
+        service_year = await _submitted_year(request, session, create=True)
         box = await PostgreSQLShipmentWorkflow(session).create_box(
             service_year=service_year,
             location_id=location.id, actor_id=user.id, command_id=command_id
@@ -241,6 +253,7 @@ async def scan_card(
     session: AsyncSession = Depends(get_pg_session),
 ):
     try:
+        await reject_year_override(request)
         box = await session.scalar(
             select(Box).where(
                 Box.id == box_id,
@@ -305,6 +318,7 @@ async def manual_card(
     manual = dict(card_number=card_number, full_name=full_name,
                   birth_date=birth_date, phone=phone)
     try:
+        await reject_year_override(request)
         context = await _packing_context(request, user, session, box_id=box_id)
         if context["box"] is None or context["box_locked"]:
             raise ValueError("Коробка недоступна для изменения")
@@ -422,10 +436,10 @@ async def write_off_box(
 
 @router.post("/packing/year")
 async def change_year(request: Request, box_id: uuid.UUID = Form(...),
-                      service_year: int = Form(..., ge=1, le=9999),
                       reason: str = Form(""), command_id: uuid.UUID = Form(...),
                       user: User = Depends(branch_only), session: AsyncSession = Depends(get_pg_session)):
     try:
+        service_year = await _submitted_year(request, session, create=False)
         await PostgreSQLShipmentWorkflow(session).change_box_year(
             actor_id=user.id, box_id=box_id, service_year=service_year, reason=reason, command_id=command_id)
         await session.commit()

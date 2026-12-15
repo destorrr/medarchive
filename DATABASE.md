@@ -1,5 +1,7 @@
 # PostgreSQL и модель данных
 
+Текущий head [0071_service_year](docs/uat/P07-06A-YEAR.md). После 0069 сначала защищаются новые записи, затем валидируются исторические годы.
+
 Общая граница UAT-P03/P04 — [0069_box_logistics](docs/uat/P03-P04-LOGISTICS-REQUESTS.md). Новые отправления фиксируют каждую карту в зарегистрированной коробке. Подразделение заявителя хранится в заявке. Для перехода необходимы закрытые перевозки и заявки без активных резервов.
 
 PostgreSQL — единственная поддерживаемая БД; SQLite удалён. Схема управляется Alembic, миграции в migrations/versions/. На контрольной точке dbe399e последняя ревизия 0067_system_units (подтверждена файлом миграции и ожидаемым head в CI). Фактический head текущей ветки проверять через alembic heads/current в разрешённой среде.
@@ -12,4 +14,4 @@ PostgreSQL — единственная поддерживаемая БД; SQLit
 
 Источники: [модель UX-06 (проект)](docs/ux-audit/UX-06-TECHNICAL-DATA-MODEL.md), [логическая модель UX-09 (проект)](docs/ux-audit/UX-09-05C-TARGET-RELATIONAL-MODEL.md), [инварианты](docs/ux-audit/UX-06-INVARIANTS-DB-TEST-MATRIX.md), [команды](docs/ux-audit/UX-06-DB-COMMAND-CONTRACTS.md), [план миграций](docs/ux-audit/UX-09-05E-ALEMBIC-MIGRATION-SEQUENCE.md), [журнал реализации](docs/ux-audit/IMPLEMENTATION-PROGRESS.md).
 
-[PostgreSQL](docs/development/postgresql.md) · [локальная UAT на 0069](docs/uat/LOCAL-UAT-GUIDE.md). [I11 preflight](docs/ux-audit/I11-DATABASE-PREFLIGHT.md) исторически закрыт по решению об отсутствии существующей БД. Фактическое окружение проверяется перед выпуском.
+[PostgreSQL](docs/development/postgresql.md) · [локальная UAT на 0071](docs/uat/LOCAL-UAT-GUIDE.md). [I11 preflight](docs/ux-audit/I11-DATABASE-PREFLIGHT.md) исторически закрыт по решению об отсутствии существующей БД. Фактическое окружение проверяется перед выпуском.

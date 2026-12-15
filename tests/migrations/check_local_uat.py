@@ -19,7 +19,7 @@ from medarchive.services.postgresql_responsibility import current_responsibiliti
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 
 from medarchive.main import create_app
-from tests.migrations.check_box_logistics import COMMANDS, HEAD, MARKERS
+from tests.migrations.check_q15 import COMMANDS, HEAD, MARKERS
 from tests.migrations.check_p00 import runtime_boundary
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
@@ -242,11 +242,11 @@ async def verify(passwords, docker, admin):
     subprocess.run(docker + ["pg_restore", "-U", "postgres", "-d", "uat_restore", "--exit-on-error"],
                    input=dump, check=True)
     restored = await snapshot(admin.rsplit("/", 1)[0] + "/uat_restore")
-    require(source[0] == restored[0], "0069 catalog/ACL mismatch")
-    require(source[1] == restored[1], "0069 data mismatch")
+    require(source[0] == restored[0], "0071 catalog/ACL mismatch")
+    require(source[1] == restored[1], "0071 data mismatch")
     conn = await asyncpg.connect(runtime.rsplit("/", 1)[0] + "/uat_restore")
     try:
         await runtime_boundary(conn)
     finally:
         await conn.close()
-    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0069 restore passed")
+    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0071 restore passed")

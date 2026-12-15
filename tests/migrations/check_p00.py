@@ -1,4 +1,4 @@
-"""CI-only P00 scenario runner for the two disposable I01 databases."""
+"""CI-only P00 scenario runner for the disposable I01 databases."""
 import asyncio
 import json
 import os
@@ -21,13 +21,13 @@ PREFLIGHT = (Path(__file__).resolve().parents[2] / "migrations/sql/0068_prefligh
 @asynccontextmanager
 async def connect(phase, runtime=False, *, revision=HEAD):
     url = urlsplit(os.environ["ADMIN_URL"])
-    require(os.getenv("GITHUB_ACTIONS") == "true" and phase in ("seed", "verify")
+    require(os.getenv("GITHUB_ACTIONS") == "true" and phase in ("seed", "verify", "q15")
             and os.environ["EXPECTED_ALEMBIC_HEAD"] == revision
-            and revision in (HEAD, "0068_cards_boxes", "0069_box_logistics")
+            and revision in (HEAD, "0068_cards_boxes", "0069_box_logistics", "0070_year_guards", "0071_service_year")
             and url.scheme == "postgresql" and url.hostname == "localhost" and url.port == 5432
             and url.username == "postgres" and url.path == "/" + SOURCE
-            and not url.query and not url.fragment, "expected disposable I01 service at 0067")
-    database = SOURCE if phase == "seed" else SOURCE + "_restore"
+            and not url.query and not url.fragment, "expected disposable I01 service and revision")
+    database = SOURCE + {"seed": "", "verify": "_restore", "q15": "_q15"}[phase]
     user = "medarchive_runtime" if runtime else "postgres"
     db = await asyncpg.connect(
         host="127.0.0.1", port=5432, database=database, user=user,
