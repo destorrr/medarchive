@@ -8,7 +8,7 @@
 | Рабочая ветка | feature/uat-refinement |
 | Сохранённая базовая ветка | feature/ux-frontend-redesign |
 | Исходная контрольная точка UAT | dbe399e87fae35c2f7ecadddbbcd175ad8350556 |
-| Текущая задача | [P07-06C](docs/uat/P07-06C-INTERACTION-SAFETY.md) реализован в ветке задачи, ожидает проверки PR и CI |
+| Текущая задача | [P07-06C-FIX-01](docs/uat/P07-06C-INTERACTION-SAFETY.md) в [PR #13](https://github.com/destorrr/medarchive/pull/13), ожидается проверка нового HEAD |
 | Изменение приложения | P00–P06 технически приняты. P07-06A/B технически приняты; P07-06C разрешён владельцем |
 | Production | Не разрешён |
 

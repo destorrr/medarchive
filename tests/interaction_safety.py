@@ -114,6 +114,10 @@ def test_search_correction_and_access(examples, ui):
     expect(page.locator("#manual-number")).to_be_focused()
     expect(page.locator("#manual-name")).to_have_value("")
     expect(page.locator("#manual-number")).to_have_value("")
+    page.fill("#qr_payload", "[]")
+    page.press("#qr_payload", "Enter")
+    expect(page.get_by_role("alert")).to_contain_text("отсканируйте его ещё раз")
+    expect(page.get_by_role("alert")).not_to_contain_text("JSON")
     page.goto(url + "/search")
     q = page.locator("#search-q")
     results = page.locator("#search-results")
@@ -240,6 +244,11 @@ def test_critical_transitions(examples, ui):
         for key in ("Escape", "Enter"):
             trigger.press("Enter")
             expect(dialog.get_by_role("button", name="Отмена")).to_be_focused()
+            writeoff = action == "/writeoff/execute"
+            label = "Списать карту" if writeoff else "Восстановить карту"
+            accept = dialog.get_by_role("button", name=label, exact=True)
+            expect(accept).to_be_visible()
+            assert accept.evaluate("b => b.classList.contains('btn-danger-ghost')") == writeoff
             for item in ("central" + suffix, "Синтетика " + suffix, "2021", "Browser Test Branch", basis):
                 expect(dialog).to_contain_text(item)
             assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
@@ -254,7 +263,7 @@ def test_critical_transitions(examples, ui):
         with page.expect_navigation():
             form.evaluate("""form => {
                 const trigger = form.querySelector('button');
-                const accept = document.querySelector('dialog[open] .btn-primary');
+                const accept = document.querySelector('dialog[open] .co-actions button:last-child');
                 accept.click();
                 accept.click();
                 trigger.click();
@@ -317,7 +326,8 @@ def test_scan_and_dispatch(examples, ui):
         target = page.locator("#qr-matches-" + box)
         field.fill("bad")
         field.press("Enter")
-        expect(target.get_by_role("alert")).to_be_visible()
+        expect(target.get_by_role("alert")).to_contain_text("отсканируйте его ещё раз")
+        expect(target.get_by_role("alert")).not_to_contain_text("JSON")
         expect(field).to_be_focused()
         expect(field).to_have_value("")
         if role == "central":
@@ -469,3 +479,69 @@ def test_directory_and_placement(examples, ui):
     expect(form.locator("[name=reason_code]")).to_have_value("wrong_shelf")
     assert read("select shelf_id::text from box_placements where removed_at is null and box_id=$1", placed) != (choice,)
     page.screenshot(path=out / "placement.png")
+
+
+def test_unconfirmed_navigation(examples, ui):
+    """No response on the original page is not proof of rollback."""
+    url, _, _, _, _, cards, rid, _ = examples
+    open_as, out = ui
+    page = open_as("archive")
+    page.clock.install()
+    action = "/writeoff/execute"
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+
+    for outcome in ("204", "abort", "lost-after-commit"):
+        page.goto(url + "/writeoff")
+        form = page.locator(f'form[action="{action}"]').filter(has=page.locator(f'[value="{rid}"]'))
+        key = form.locator("[name=command_id]").input_value()
+        posts.clear()
+
+        def respond(route):
+            if outcome == "204":
+                return route.fulfill(status=204)
+            if outcome == "lost-after-commit":
+                assert route.fetch(max_redirects=0).status == 303
+            route.abort("aborted")
+
+        page.route(url + action, respond, times=1)
+        form.locator("button").click()
+        event = "response" if outcome == "204" else "requestfailed"
+        with page.expect_event(event, predicate=lambda item: item.url == url + action):
+            page.get_by_role("dialog").get_by_role("button", name="Списать карту").click()
+        expect(form).to_have_attribute("aria-busy", "true")
+        page.clock.fast_forward(16000)
+        expect(form.get_by_role("alert")).to_contain_text("Результат операции неизвестен")
+        expect(form.locator("button")).to_be_disabled()
+        assert form.get_attribute("aria-busy") is None
+        form.evaluate("f => f.requestSubmit()")
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        expect(form.locator("[name=command_id]")).to_have_value(key)
+        assert posts == [url + action]
+        committed = int(outcome == "lost-after-commit")
+        assert read("select count(*) from command_ledger where command_id=$1", key) == (committed,)
+        assert read("select count(*) from domain_events where aggregate_id=$1 and event_type='card.written_off'",
+                    cards["central", 2021]) == (committed,)
+        if committed:
+            page.screenshot(path=out / "unknown.png")
+        # Other forms are no longer blocked. Intercept logout without ending the fixture session.
+        page.route(url + "/logout", lambda route: route.fulfill(status=204), times=1)
+        with page.expect_request(url + "/logout"):
+            page.locator('form[action="/logout"] button').click()
+        form.get_by_role("link", name="Проверить состояние").click()
+        assert posts == [url + action, url + "/logout"]
+        expect(form).to_have_count(1 - committed)
+
+
+def test_scan_diagnostics(caplog):
+    from medarchive.routers.postgresql_packing import _scan_error
+    from medarchive.services.postgresql_card_intake import PostgreSQLCardIntakeService, QRFormatError
+
+    with caplog.at_level("INFO", logger="medarchive.routers.postgresql_packing"):
+        for payload in ("private-marker", '["private-marker"]'):
+            with pytest.raises(QRFormatError) as error:
+                PostgreSQLCardIntakeService.parse_payload(payload)
+            message = _scan_error(error.value)
+            assert "отсканируйте" in message and "JSON" not in message and "private-marker" not in message
+            assert str(error.value) in caplog.text
+    assert "private-marker" not in caplog.text

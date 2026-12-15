@@ -7,7 +7,7 @@
 {% if query or cards %}
 {% for card in cards %}
 <form method="post" action="/admin/card-restore"
-    data-title="Восстановить карту?"
+    data-title="Восстановить карту?" data-check-url="/admin/card-restore" data-action-label="Восстановить карту"
     data-identity="№ {{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}"
     inert data-confirm="Карта снова станет активной. Местонахождение не изменится.">
 <input type="hidden" name="command_id" value="{{ command_key() }}">

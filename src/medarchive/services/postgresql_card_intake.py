@@ -16,6 +16,10 @@ class CardIntakeError(ValueError):
     """A QR payload or card-intake transition is invalid."""
 
 
+class QRFormatError(CardIntakeError):
+    """Malformed encoding or top-level structure, without the scanned content."""
+
+
 class PostgreSQLCardIntakeService:
     """Validate the agreed QR contract and register a card at its origin branch."""
 
@@ -29,9 +33,9 @@ class PostgreSQLCardIntakeService:
         try:
             data = json.loads(payload)
         except (TypeError, json.JSONDecodeError) as exc:
-            raise CardIntakeError("QR-код не содержит корректный JSON") from exc
+            raise QRFormatError("QR-код не содержит корректный JSON") from exc
         if not isinstance(data, dict):
-            raise CardIntakeError("Ожидается JSON-объект медицинской карты")
+            raise QRFormatError("Ожидается JSON-объект медицинской карты")
         if data.get("version") not in (cls.QR_VERSION, str(cls.QR_VERSION)):
             raise CardIntakeError("Неподдерживаемая версия QR-формата")
 

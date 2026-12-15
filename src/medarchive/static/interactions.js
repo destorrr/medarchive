@@ -3,6 +3,28 @@
     let pending = null;
     let approved = null;
     let sending = null;
+    const uncertain = new WeakMap();
+
+    // A native POST can leave this document alive (204, interrupted navigation).
+    // Elapsed time cannot tell us whether the server committed the command.
+    function unknownResult(attempt) {
+        if (!attempt || sending !== attempt) return;
+        const {form, status, timer} = attempt;
+        clearTimeout(timer);
+        sending = null;
+        form.removeAttribute('aria-busy');
+        uncertain.set(form, status);
+        for (const control of form.elements) {
+            if (control.type === 'submit') control.disabled = true;
+        }
+        status.className = 'flash flash-error ma-unknown';
+        status.setAttribute('role', 'alert');
+        status.tabIndex = -1;
+        const check = document.createElement('a');
+        check.href = form.dataset.checkUrl || '/dashboard';
+        check.textContent = 'Проверить состояние';
+        status.replaceChildren('Результат операции неизвестен. Проверьте состояние перед следующими действиями. ', check);
+    }
 
     // A missing script must leave consequential controls unavailable.
     document.addEventListener('DOMContentLoaded', () => {
@@ -43,6 +65,8 @@
             details.append(p);
         }
         const [cancel, accept] = dialog.querySelectorAll('button');
+        if (form.dataset.actionLabel) accept.textContent = form.dataset.actionLabel;
+        if (form.hasAttribute('data-danger')) accept.classList.replace('btn-primary', 'btn-danger-ghost');
         function close() {
             if (!dialog.open) return;
             dialog.close();
@@ -101,6 +125,11 @@
     document.addEventListener('submit', event => {
         const form = event.target;
         if (event.defaultPrevented || form.method !== 'post' || form.hasAttribute('hx-post')) return;
+        if (uncertain.has(form)) {
+            event.preventDefault();
+            uncertain.get(form).focus();
+            return;
+        }
         if (pending || sending) {
             event.preventDefault();
             return;
@@ -133,17 +162,26 @@
             return;
         }
         // Keep successful controls (including the submitter and command key) in FormData.
-        sending = form;
         form.setAttribute('aria-busy', 'true');
         const status = document.createElement('span');
         status.className = 'ma-progress';
         status.setAttribute('role', 'status');
         status.textContent = 'Выполняется…';
         (event.submitter || form).after(status);
+        const attempt = {form, status};
+        sending = attempt;
+        attempt.timer = setTimeout(() => unknownResult(attempt), 15000);
+        // A later listener may veto the submission before any network request.
+        setTimeout(() => {
+            if (event.defaultPrevented && sending === attempt) {
+                clearTimeout(attempt.timer);
+                sending = null;
+                form.removeAttribute('aria-busy');
+                status.remove();
+            }
+        });
     });
-    window.addEventListener('pageshow', () => {
-        sending?.removeAttribute('aria-busy');
-        sending = null;
-        document.querySelectorAll('.ma-progress').forEach(node => node.remove());
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) unknownResult(sending);
     });
 })();

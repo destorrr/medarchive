@@ -31,11 +31,11 @@
 {% endif %}
 {% if not is_central and row.status == 'processing' %}
 {% if can_execute %}<form method="post" action="/writeoff/execute"
-    data-title="Списать карту?"
+    data-title="Списать карту?" data-check-url="/writeoff" data-action-label="Списать карту" data-danger
     data-identity="№ {{ row.card_number }} · {{ row.full_name }} · {{ row.service_year }} · {{ row.origin_branch_name }}"
     data-basis="Основание — {{ reasons.get(row.reason_code,row.reason_code) }}{% if row.comment %} · {{ row.comment }}{% endif %}"
     inert data-confirm="Карта станет недоступна для операций. Для восстановления понадобится администратор и основание.">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ row.id }}"><button class="btn btn-primary">Выполнить списание</button></form>{% endif %}
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ row.id }}"><button class="btn btn-danger-ghost">Выполнить списание</button></form>{% endif %}
 <form method="post" action="/writeoff/reject">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ row.id }}"><label>Причина отказа <select name="reason_code" required><option value="">Выберите причину</option>{% for code in ['basis_not_confirmed','operation_conflict'] %}<option value="{{ code }}">{{ reasons[code] }}</option>{% endfor %}</select></label><label>Комментарий <input name="comment"></label><button class="btn btn-secondary">Отклонить запрос</button></form>
 {% endif %}
