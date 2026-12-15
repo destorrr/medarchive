@@ -14,8 +14,8 @@
 {% if not box %}<div class="muted">Создайте коробку или откройте существующую</div>{% endif %}
 {% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 {% if not box %}
-<div class="branch-actions branch-create">
-<form method="post" action="/packing/new-box" class="branch-actions">
+<div class="branch-create">
+<form method="post" action="/packing/new-box" class="ma-fields">
 <label>Комплектование <select name="packing_mode">
 <option value="initial">Первоначальная · в архив</option><option value="mixed"{% if mixed %} selected{% endif %}>Смешанная · в ЦО</option>
 </select></label>

@@ -42,13 +42,13 @@ function archiveReportToggle(button,kind) {
 }
 </script>
 {% else %}
-<form method="get" action="/storage/occupancy" class="archive-v14-row report-filters"><input type="hidden" name="view" value="table">
+<form method="get" action="/storage/occupancy" class="ma-filters"><input type="hidden" name="view" value="table">
 <label>Секция <select name="section" onchange="this.form.elements.shelf.value='';this.form.submit()"><option value="">Все секции</option>{% for name in report_sections %}<option value="{{ name }}" {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 <label>Полка <select name="shelf" onchange="this.form.submit()"><option value="">Все полки</option>{% for sh in shelves if not filters.section or sh.section_name==filters.section %}<option value="{{ sh.shelf_name }}" {% if filters.shelf==sh.shelf_name %}selected{% endif %}>{{ sh.section_name }} / {{ sh.shelf_name }}</option>{% endfor %}</select></label>
 <label>Размещение <select name="placement" onchange="this.form.submit()">{% for key,label in [('all','Все'),('placed','На полках'),('unplaced','Без размещения')] %}<option value="{{ key }}" {% if filters.placement==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <label>Поиск <input id="archive-report-search" name="number" placeholder="Коробка, карта или ФИО" value="{{ filters.number }}" autocomplete="off"></label><noscript><button class="btn btn-secondary">Найти</button></noscript></form>
 <div id="archive-report-results" aria-live="polite">
-<p class="muted">Найдено коробок: {{ total }}</p><div class="table-wrap"><table class="report-table"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Действие</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or 'Не размещена' }}</td><td>{{ r.box_number }}</td><td>{{ r.card_count }}</td><td><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="5">По заданным фильтрам коробок нет</td></tr>{% endfor %}</tbody></table></div>
+<p class="muted">Найдено коробок: {{ total }}</p><div class="table-wrap" role="region" tabindex="0" aria-label="Загрузка архива"><table class="report-table"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Действие</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or 'Не размещена' }}</td><td>{{ r.box_number }}</td><td>{{ r.card_count }}</td><td><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="5">По заданным фильтрам коробок нет</td></tr>{% endfor %}</tbody></table></div>
 {% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %}{% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
 </div>
 {% endif %}
@@ -61,7 +61,7 @@ function archiveReportToggle(button,kind) {
 <a class="btn btn-{{ 'primary' if view == key else 'secondary' }}" href="{{ link(view=key,box_id=detail.box.id) if detail else link(view=key) }}"{% if view == key %} aria-current="page"{% endif %}>{{ label }}</a>
 {% endfor %}
 </nav>
-<form method="get" action="{{ path }}" class="workspace-actions analytics-filters">
+<form method="get" action="{{ path }}" class="ma-filters analytics-filters">
 <input type="hidden" name="view" value="{{ view }}">
 <label>Секция <select name="section"><option value="">Все</option>{% for name in shelves|map(attribute='section_name')|unique %}<option {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 <label>Полка <select name="shelf"><option value="">Все</option>{% for name in shelves|map(attribute='shelf_name')|unique %}<option {% if filters.shelf==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
@@ -89,7 +89,7 @@ function archiveReportToggle(button,kind) {
 {% else %}<p>Коробки не найдены.</p>{% endfor %}
 </section>
 {% else %}
-<section class="card"><div class="dashboard-table-wrap"><table class="dashboard-table"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Размещение</th></tr></thead><tbody>
+<section class="card"><div class="dashboard-table-wrap" role="region" tabindex="0" aria-label="Хранение коробок"><table class="dashboard-table"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Размещение</th></tr></thead><tbody>
 {% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or '—' }}</td><td><a href="{{ link(page=page,box_id=r.id) }}">{{ r.box_number }}</a></td><td>{{ r.card_count }}</td><td>{{ 'На полке' if r.placement_id else 'Без размещения' }}</td></tr>{% else %}<tr><td colspan="5">Коробки не найдены.</td></tr>{% endfor %}
 </tbody></table></div>
 {% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %} Страница {{ page }} {% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
@@ -116,7 +116,7 @@ function archiveReportToggle(button,kind) {
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog>
 {% endif %}
 <section class="archive-v14-sub"><div class="archive-v14-item"><div><h3 style="margin:0">Состав коробки</h3><p class="muted">{{ ru_count(detail.cards|length,'карта','карты','карт') }}</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="const t=document.getElementById('box-card-list');t.hidden=!t.hidden;this.textContent=t.hidden?'Показать карты':'Скрыть список';this.setAttribute('aria-expanded',String(!t.hidden))">Показать карты</button></div>
-<div id="box-card-list" class="table-wrap" hidden><table class="report-table"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
+<div id="box-card-list" class="table-wrap" role="region" tabindex="0" aria-label="Состав коробки" hidden><table class="report-table"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
 {% for c in detail.cards %}<tr><td>{{ c.card_number }}</td><td>{{ c.full_name }} · {{ c.service_year }} · {{ c.origin_branch_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% if workspace == 'archive' %}

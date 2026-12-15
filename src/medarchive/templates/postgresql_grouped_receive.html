@@ -6,13 +6,13 @@
 {% if not selected_shipment %}
 <h1>Получение карт</h1>
 <p class="co-muted">Подтверждайте получение каждой коробки после сверки с бумажным реестром.</p>
-<form class="co-filters" method="get" action="/central/receive/grouped">
-<label>Созданы с<input type="date" name="period_from" value="{{ period_from or '' }}" onchange="this.form.submit()"></label>
-<label>По<input type="date" name="period_to" value="{{ period_to or '' }}" onchange="this.form.submit()"></label>
+<form class="ma-filters" method="get" action="/central/receive/grouped">
+<label><span>Созданы с</span><input type="date" name="period_from" value="{{ period_from or '' }}" onchange="this.form.submit()"></label>
+<label><span>По</span><input type="date" name="period_to" value="{{ period_to or '' }}" onchange="this.form.submit()"></label>
 <label>Показывать<select name="mode" onchange="this.form.submit()">{% for value,label in [('active','Ожидают получения'),('all','Все отправления'),('completed','Полностью полученные')] %}<option value="{{ value }}"{% if mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <a class="btn btn-secondary" href="/central/receive/grouped?mode={{ mode }}">Сбросить период</a></form>
 <div class="table-wrap" role="region" tabindex="0" aria-label="Реестр входящих отправлений"><table><thead><tr><th>Отправление</th><th>Создано</th><th>Заявка</th><th>Получено</th><th>Статус</th><th></th></tr></thead><tbody>
-{% for entry in incoming %}<tr><td>{{ entry.shipment.shipment_number }}</td><td>{{ entry.shipment.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{% if entry.shipment.request_number %}P09-{{ entry.shipment.request_number }}{% else %}Из филиала{% endif %}</td><td>{{ entry.received_count }} из {{ entry.cards|length }}</td><td><span class="co-tag">{{ labels.get(entry.shipment.status,entry.shipment.status) }}</span></td><td><a class="btn btn-secondary" href="/central/receive/grouped?selected_shipment={{ entry.shipment.id }}">Открыть отправление</a></td></tr>{% else %}<tr><td colspan="6">Нет отправлений по фильтрам.</td></tr>{% endfor %}
+{% for entry in incoming %}<tr><td>{{ entry.shipment.shipment_number }}</td><td>{{ entry.shipment.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{% if entry.shipment.request_number %}P09-{{ entry.shipment.request_number }}{% else %}Из филиала{% endif %}</td><td>{{ entry.received_count }} из {{ entry.cards|length }}</td><td><span class="co-tag" data-state="{{ entry.shipment.status }}">{{ labels.get(entry.shipment.status,entry.shipment.status) }}</span></td><td><a class="btn btn-secondary" href="/central/receive/grouped?selected_shipment={{ entry.shipment.id }}">Открыть отправление</a></td></tr>{% else %}<tr><td colspan="6">Нет отправлений по фильтрам.</td></tr>{% endfor %}
 </tbody></table></div>
 {% endif %}</section>
 {% endblock %}

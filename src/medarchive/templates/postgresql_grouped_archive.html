@@ -22,10 +22,10 @@
 {% for entry in entries if selected_request or mode == 'all' or (mode == 'new' and entry.parent.status == 'submitted') or (mode == 'completed' and entry.parent.status in ['completed','cancelled']) or (mode == 'active' and entry.parent.status in ['submitted','processing']) %}
 {% set parent = entry.parent %}
 {% if not selected_request %}
-<article class="archive-v14-item"><div><strong>№ P09-{{ parent.request_number }}</strong><p class="muted">{{ parent.destination }} · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · {{ states.get(parent.status,parent.status) }}</p></div><a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}">Открыть заявку</a></article>
+<article class="archive-v14-item"><div><strong>№ P09-{{ parent.request_number }}</strong><p class="muted">{{ parent.destination }} · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · <span class="badge" data-state="{{ parent.status }}">{{ states.get(parent.status,parent.status) }}</span></p></div><a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}">Открыть заявку</a></article>
 {% else %}
 <h1 style="margin-top:16px">Заявка № P09-{{ parent.request_number }}</h1>
-<p class="muted">{{ parent.destination }} → Архив (заявка на выдачу) · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · {{ states.get(parent.status,parent.status) }}</p>
+<p class="muted">{{ parent.destination }} → Архив (заявка на выдачу) · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · <span class="badge" data-state="{{ parent.status }}">{{ states.get(parent.status,parent.status) }}</span></p>
 {% if parent.status == 'processing' %}<p><span class="badge badge-success">Готовы: {{ entry['items']|selectattr('status','equalto','extracted')|list|length }} / {{ entry['items']|length }}</span>{% if parent.shipment_id %} <span class="badge badge-neutral">Список карт отправления утверждён</span>{% endif %}</p>{% endif %}
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="archivePrintRequest()">Распечатать реестр карт</button></div>
 <h2>Карты в заявке</h2>

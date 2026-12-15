@@ -57,3 +57,238 @@
   outline: 3px solid var(--ma-focus);
   outline-offset: 2px;
 }
+
+/* UX-08 workspaces. The standalone A4 templates have no data-workspace. */
+@media screen {
+  .ma-design[data-workspace] {
+    --ma-muted: #506978;
+    --ma-control-height: 40px;
+    --ma-control-font: 15px;
+    --ma-caption: 13px;
+    --ma-field-gap: 5px;
+    --ma-label-line: 20px;
+    --ma-focus: #075e9b;
+    --ma-action: #1b536d;
+    --ma-success: #14613f;
+    --ma-success-bg: #e3f5eb;
+    --ma-warning: #805009;
+    --ma-warning-bg: #fff2d5;
+    --ma-neutral: #405563;
+    --ma-neutral-bg: #eaf3f6;
+  }
+
+  .ma-design .workspace-header {
+    --ma-focus: #ffd589;
+    overflow-wrap: anywhere;
+  }
+  .ma-design .workspace-account a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    color: white;
+    font-weight: 600;
+    text-underline-offset: 3px;
+  }
+  .ma-design .workspace-account a:hover { color: #b7f4fa; }
+  .ma-design[data-workspace] :focus-visible {
+    outline: 3px solid var(--ma-focus);
+    outline-offset: 2px;
+    scroll-margin: 6px;
+  }
+
+  .ma-design .main h1 { margin: 0 0 14px; font-size: var(--ma-heading-size); }
+  .ma-design .main h2 { font-size: 18px; line-height: 1.35; }
+  .ma-design .main h3 { font-size: 16px; }
+  .ma-design .main :is(.muted, .co-muted, .form-help) {
+    font-size: var(--ma-caption);
+    color: var(--ma-muted);
+  }
+
+  /* Actions wrap as units. Long prose may wrap at spaces inside one target. */
+  .ma-design :is(.main, .co-modal) :is(.btn, button:not(.btn-clear)):not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    gap: 6px;
+    flex: none;
+    max-width: 100%;
+    min-height: var(--ma-control-height);
+    padding: 7px 12px;
+    border-radius: var(--ma-radius-control);
+    font: 500 var(--ma-control-font)/1.3 var(--ma-font);
+    text-align: center;
+    text-decoration: none;
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+  .ma-design :is(.main, .co-modal) :is(.btn-secondary, .btn-ghost, .btn-quiet, button:not([class])) {
+    color: var(--ma-action);
+    background: white;
+    border-color: var(--ma-control-border);
+  }
+  .ma-design :is(.main, .co-modal) :is(.btn-secondary, .btn-ghost, .btn-quiet, button:not([class])):hover:not(:disabled) {
+    background: #edf6f8;
+  }
+  .ma-design :is(.main, .co-modal) .btn-primary { color: white; background: var(--ma-primary); }
+  .ma-design :is(.main, .co-modal) .btn-primary:hover:not(:disabled) { background: var(--color-primary-hover); }
+  .ma-design :is(.main, .co-modal) .btn:is(.active, [aria-current="page"]) {
+    color: var(--ma-action);
+    background: var(--color-primary-soft);
+    border-color: #62afbb;
+    font-weight: 700;
+  }
+  .ma-design :is(.main, .co-modal) button.btn:disabled {
+    color: var(--ma-muted);
+    border-color: var(--ma-border);
+    background: #edf1f3;
+    cursor: not-allowed;
+  }
+
+  .ma-design .main :is(input:not([type=checkbox],[type=radio],[type=hidden]), select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+    min-height: var(--ma-control-height);
+    padding: 7px 10px;
+    border-radius: var(--ma-radius-control);
+    font: 400 var(--ma-control-font)/1.3 var(--ma-font);
+  }
+  .ma-design .main :is(input:not([type=checkbox],[type=radio],[type=hidden]), select) {
+    height: var(--ma-control-height);
+  }
+  .ma-design .main :is(.form-group label, .ma-filters label, .ma-fields label) {
+    margin: 0;
+    color: var(--ma-text);
+    font-size: var(--ma-caption);
+    line-height: var(--ma-label-line);
+    font-weight: 600;
+  }
+  .ma-design :is(.main, .co-modal) :is(.ma-fields, .ma-filters, .branch-actions, .co-actions, .co-row, .ma-print-actions):not([hidden]) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--ma-grid-gap);
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ma-design .main :is(.ma-fields, .ma-filters, .branch-actions, .co-actions, .co-row) > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ma-design .main .co-item {
+    margin: 9px 0;
+    padding: var(--ma-grid-gap);
+    border: 1px solid var(--ma-border);
+    border-radius: var(--ma-radius-control);
+  }
+  .ma-design .main .co-between { justify-content: space-between; }
+  .ma-design .co-actions { margin-top: 14px; }
+  .ma-design .co-modal {
+    width: min(440px, 90vw);
+    padding: var(--ma-panel-padding);
+    border: 1px solid var(--ma-border);
+    border-radius: var(--ma-radius-panel);
+    color: var(--ma-text);
+    background: var(--ma-surface);
+  }
+  .ma-design .co-modal::backdrop { background: #153d5255; }
+  .ma-design .main .ma-print-actions:not([hidden]) { gap: 8px; }
+  .ma-design .main :is(.ma-filters, .ma-fields):not([hidden]) {
+    align-items: end;
+    margin: 14px 0;
+  }
+  .ma-design .main :is(.ma-filters, .ma-fields) > :is(label, div):not([hidden]) {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ma-field-gap);
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ma-design .main :is(.ma-filters, .ma-fields) :is(input, select) { width: 100%; }
+  .ma-design .main .ma-filters label:has(input[type=date]) { align-items: center; }
+  .ma-design .main .ma-filters label > span { width: 100%; }
+  .ma-design .main .ma-filters input[type=date] { width: 155px; }
+  .ma-design .main .ma-filters :is(input, select) { margin: 0; }
+  .ma-design .main .branch-assignbar > div { flex: 1 1 16rem; }
+  .ma-design .main .branch-create .ma-fields {
+    margin: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    justify-items: start;
+  }
+  .ma-design .branch-create label { width: 100%; }
+  @container (min-width: 34rem) {
+    .ma-design .main .branch-create .ma-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container (34rem <= width < 44rem) {
+    .ma-design .branch-create button { grid-column: 1; }
+  }
+  @container (min-width: 44rem) {
+    .ma-design .main .branch-create .ma-fields { grid-template-columns: 1fr 1.15fr max-content; }
+    .ma-design .branch-create button { grid-column: 3; margin-top: calc(var(--ma-label-line) + var(--ma-field-gap)); }
+  }
+
+  /* Local, keyboard-accessible scrolling is owned by the table region. */
+  .ma-design .main :is(.table-wrap, .dashboard-table-wrap, .receipt-table-wrap) {
+    --ma-control-height: 34px;
+    --ma-control-font: 14px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    scroll-padding-inline: 6px;
+  }
+  .ma-design .main table { width: 100%; font-size: 14px; line-height: 1.45; }
+  .ma-design .main table :is(th, td) {
+    padding: 10px;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--ma-border);
+    text-align: left;
+    word-break: normal;
+  }
+  .ma-design .main table th {
+    font-size: var(--ma-caption);
+    letter-spacing: normal;
+    background: #f3f8fa;
+    color: var(--ma-neutral);
+    overflow-wrap: normal;
+  }
+  .ma-design .main table td { overflow-wrap: anywhere; }
+  .ma-design .main table :is(.btn, button):not([hidden]) { white-space: nowrap; }
+  .ma-design .main td .ma-print-actions:not([hidden]) {
+    margin-top: 8px;
+    min-width: max-content;
+    flex-direction: column;
+    align-items: start;
+  }
+  .ma-design .main form + :is(.table-wrap, .dashboard-table-wrap) { margin-top: 12px; }
+  .ma-design .main td .placement-inline-form { min-width: 19rem; margin-block: 8px; }
+  .ma-design .main td .placement-inline-form select { flex-basis: 100%; }
+
+  /* Preserve the status text and server state. Only the tone is shared. */
+  .ma-design :is(.badge, [class^="badge-"], .status-pill, [class^="status-pill-"], .co-tag, .admin-v6-tag, .branch-chip, .co-box-count) {
+    display: inline-block;
+    max-width: 100%;
+    padding: 4px 9px;
+    border-radius: 20px;
+    font-size: var(--ma-caption);
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: normal;
+    color: var(--ma-neutral);
+    background: var(--ma-neutral-bg);
+  }
+  .ma-design :is(.badge-success, .badge-placed, .badge-completed, .badge-in_archive, .badge-received,
+    .status-pill-success, .branch-chip, .co-box-count, [data-state="active"], [data-state="completed"],
+    [data-state="available"], [data-state="received"]) { color: var(--ma-success); background: var(--ma-success-bg); }
+  .ma-design :is(.badge-warning, .badge-in_transit, .badge-in_progress, .status-pill-warning,
+    [data-state="in_transit"], [data-state="processing"]) { color: var(--ma-warning); background: var(--ma-warning-bg); }
+  .ma-design :is(.badge-pending_return, .badge-lost, .badge-exception, [data-state="exception"]) {
+    color: var(--color-danger);
+    background: var(--color-danger-soft);
+  }
+  .ma-design :is(.badge-info, .badge-new, [data-state="submitted"]) { color: #2457a6; background: #eaf1ff; }
+  .ma-design .badge-packing { color: #6941a5; background: #f2edfa; }
+}
