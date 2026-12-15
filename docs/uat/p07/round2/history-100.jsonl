@@ -1,0 +1,2 @@
+{"revision": "0067_system_units", "closed": 1, "box": "0d662021-283e-4e65-8912-bec8fbca867b"}
+{"revision": "0069_box_logistics", "closed": 1, "constraint": "CHECK (((exception_at IS NULL) AND (exception_by IS NULL) AND (exception_note IS NULL)))"}

@@ -1,0 +1,70 @@
+{"id": "H04", "role": "admin", "title": "Завершённый цикл 1 после 0068 и 0069", "path": "/admin/objects/boxes/8016f91c-482a-4565-a284-1ecea23cf50b/cycles/294e2afd-c766-44ee-8c5a-80865b76ac1a", "focus": "BODY"}
+{"id": "D01", "role": "admin", "title": "Повтор кода филиала · что осталось от двух полей", "path": "/admin/branches/b3557ad5-9025-49c1-9db0-aa54f7e3ea73/edit", "focus": "BODY"}
+{"id": "D02", "role": "admin", "title": "Справочник после изменения филиала", "path": "/admin/branches?selected=b3557ad5-9025-49c1-9db0-aa54f7e3ea73", "focus": "BODY"}
+{"id": "D03", "role": "admin", "title": "Системное подразделение после переименования", "path": "/admin/branches?unit=archive", "focus": "BODY"}
+{"id": "D04", "role": "admin", "title": "Курьер после переименования", "path": "/admin/couriers?selected=e7a0a45d-8ce3-467b-bb95-e20f977aabaa", "focus": "BODY"}
+{"id": "D05", "role": "admin", "title": "Неактивный курьер", "path": "/admin/couriers?selected=e7a0a45d-8ce3-467b-bb95-e20f977aabaa", "focus": "BODY"}
+{"id": "D06", "role": "admin", "title": "Дубль полки в одной секции", "path": "/admin/sections/6fb4d76a-90c4-4f24-ae4e-6c3ced9b19af/edit", "focus": "BODY"}
+{"id": "D07", "role": "admin", "title": "Деактивированная полка", "path": "/admin/sections?tab=shelves&selected=6fb4d76a-90c4-4f24-ae4e-6c3ced9b19af", "focus": "BODY"}
+{"id": "D08", "role": "admin", "title": "Отредактированный профиль сотрудника", "path": "/admin/users/bab52f98-7ca5-4029-a7a0-4cc8a18c4952", "focus": "BODY"}
+{"id": "D09", "role": "admin", "title": "Архив · все дополнительные права", "path": "/admin/users/ca08beac-91a6-4960-be5e-6e3e03387093?tab=permissions", "focus": "SUMMARY"}
+{"id": "D10", "role": "b", "title": "Филиал Б · запрет истории закрытого цикла", "path": "/admin/objects/boxes/8016f91c-482a-4565-a284-1ecea23cf50b/cycles/294e2afd-c766-44ee-8c5a-80865b76ac1a", "focus": "BODY"}
+{"id": "D11", "role": "admin", "title": "Поиск сотрудников · пустая выдача", "path": "/admin/users", "focus": "admin-user-query"}
+{"id": "X01", "role": "a", "title": "Двойной клик по созданию коробки", "path": "/packing?box_id=391d138e-5975-4430-ba10-6923a14aec62", "focus": "qr_payload"}
+{"id": "X02", "role": "a", "title": "Один черновик после параллельных команд", "path": "/requests/grouped?selected_request=47163f3d-ec6b-469c-906a-4b3a398494a1", "focus": "BODY"}
+{"id": "R01", "role": "archive", "title": "Без резерва · ошибка и состояние введённых полей", "path": "/placement/correct-box", "focus": "BODY"}
+{"id": "R02", "role": "archive", "title": "Новая заявка на карту из исторической коробки", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b", "focus": "BODY"}
+{"id": "R03", "role": "archive", "title": "Размещение при действующем резерве · до исправления", "path": "/placement", "focus": "SUMMARY"}
+{"id": "R04", "role": "archive", "title": "Исправлено · полка 03", "path": "/placement?message=%D0%A0%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%B8%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%BE.", "focus": "BODY"}
+{"id": "R05", "role": "archive", "title": "Заявка после извлечения карты из исправленной коробки", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "R06", "role": "archive", "title": "Первое исключение без причины", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "box_id"}
+{"id": "R07", "role": "archive", "title": "Отклонение пустой причины", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&error=%D0%A3%D0%BA%D0%B0%D0%B6%D0%B8%D1%82%D0%B5%20%D0%BA%D0%BE%D0%BC%D0%BC%D0%B5%D0%BD%D1%82%D0%B0%D1%80%D0%B8%D0%B9", "focus": "BODY"}
+{"id": "R08", "role": "archive", "title": "Позиция возвращена в коробку", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "R09", "role": "archive", "title": "Повторное извлечение из исходной коробки", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "box_id"}
+{"id": "R10", "role": "archive", "title": "Восстановленная позиция", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "R11", "role": "archive", "title": "Черновик выдачи · действия автора заявки и курьер", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "R12", "role": "archive", "title": "Детали отправления по заявке", "path": "/shipments/ce560fae-65cc-4007-9f54-17a592260468", "focus": "BODY"}
+{"id": "R13", "role": "archive", "title": "Результат прямого запроса смены курьера", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "R14", "role": "archive", "title": "Отмена всей заявки до передачи", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "reason"}
+{"id": "R15", "role": "archive", "title": "Результат отмены и хронология", "path": "/requests/archive/grouped?selected_request=809d7d74-670b-4370-b086-787853c2aa0b&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "T01", "role": "peer", "title": "Тот же филиал · черновик другого автора", "path": "/transfer", "focus": "BODY"}
+{"id": "T02", "role": "a", "title": "Изменение курьера черновика филиала", "path": "/transfer", "focus": "BUTTON"}
+{"id": "T03", "role": "a", "title": "Черновик филиала после изменения", "path": "/transfer?message=%D0%A7%D0%B5%D1%80%D0%BD%D0%BE%D0%B2%D0%B8%D0%BA%20%D0%BE%D0%B1%D0%BD%D0%BE%D0%B2%D0%BB%D1%91%D0%BD.", "focus": "BODY"}
+{"id": "T04", "role": "archive", "title": "Входящая коробка · до лишней коробки", "path": "/receive?selected_shipment=52a6b187-33f2-49c9-8191-204c3e1d62e8", "focus": "BODY"}
+{"id": "T05", "role": "archive", "title": "Лишняя коробка BX-3 при ожидании BX-2", "path": "/receive?selected_shipment=52a6b187-33f2-49c9-8191-204c3e1d62e8", "focus": "BODY"}
+{"id": "T06", "role": "archive", "title": "Штатная принята при открытом расхождении", "path": "/receive?selected_shipment=52a6b187-33f2-49c9-8191-204c3e1d62e8", "focus": "BODY"}
+{"id": "T07", "role": "archive", "title": "Закрытие расхождения по лишней коробке", "path": "/receive?selected_shipment=52a6b187-33f2-49c9-8191-204c3e1d62e8", "focus": "BODY"}
+{"id": "A01", "role": "archive", "title": "Извлечённая карта · доступные действия и группировка", "path": "/placement", "focus": "BODY"}
+{"id": "A02", "role": "archive", "title": "После перегруппировки · сравнение действий на пустой и заполненной коробках", "path": "/placement", "focus": "BODY"}
+{"id": "C01", "role": "co", "title": "ЦО · результат конкурентной приёмки", "path": "/receive?selected_shipment=3b30ca10-fb1e-46d3-8116-293b2ad5834a", "focus": "BODY"}
+{"id": "C02", "role": "co", "title": "После списания пустой коробки ЦО", "path": "/central/packing", "focus": "BODY"}
+{"id": "C03", "role": "co", "title": "Черновик ЦО до редактирования", "path": "/shipments/666cc1ad-6da6-4c28-adbd-432db14bdebf", "focus": "BODY"}
+{"id": "C04", "role": "co", "title": "Новый курьер в карточке отправления ЦО", "path": "/shipments/666cc1ad-6da6-4c28-adbd-432db14bdebf", "focus": "BODY"}
+{"id": "W01", "role": "co", "title": "ЦО · запрос до отмены", "path": "/writeoff?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "W02", "role": "co", "title": "ЦО · отменено автором", "path": "/writeoff?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "W03", "role": "archive", "title": "Архив · отменено после начала", "path": "/writeoff?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "W04", "role": "archive", "title": "Архив без права выполнения · есть только отказ и отмена", "path": "/writeoff", "focus": "BODY"}
+{"id": "W05", "role": "archive", "title": "Архив с правом выполнения · до нажатия", "path": "/writeoff", "focus": "BODY"}
+{"id": "W06", "role": "archive", "title": "Состояние сразу после нажатия", "path": "/writeoff?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.", "focus": "BODY"}
+{"id": "W07", "role": "admin", "title": "Восстановление · указано основание", "path": "/admin/card-restore?query=%D0%9F%D0%B0%D1%86%D0%B8%D0%B5%D0%BD%D1%82", "focus": "reason"}
+{"id": "W08", "role": "admin", "title": "После восстановления", "path": "/admin/card-restore?message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0+%D0%B2%D0%BE%D1%81%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%B2%D0%BB%D0%B5%D0%BD%D0%B0.", "focus": "BODY"}
+{"id": "C05", "role": "co", "title": "ЦО · коррекция карты на своём балансе", "path": "/cards/4ee964ee-bd7f-497d-ba43-33c939975b50/correct", "focus": "BODY"}
+{"id": "C06", "role": "co", "title": "Пустое отправление ЦО · переход к упаковке", "path": "/central/transfer", "focus": "BODY"}
+{"id": "C07", "role": "co", "title": "ЦО · получатель и курьер выбраны, коробка не отмечена", "path": "/central/transfer", "focus": "BODY"}
+{"id": "C08", "role": "co", "title": "ЦО · сохранение значений при ошибке выбора состава", "path": "/central/transfer/draft", "focus": "BUTTON"}
+{"id": "C09", "role": "co", "title": "ЦО · редактирование в отдельном разделе отправки", "path": "/central/transfer", "focus": "SUMMARY"}
+{"id": "C10", "role": "co", "title": "ЦО · результат сохранения изменения через форму", "path": "/central/transfer?message=%D0%A7%D0%B5%D1%80%D0%BD%D0%BE%D0%B2%D0%B8%D0%BA%20%D0%BE%D0%B1%D0%BD%D0%BE%D0%B2%D0%BB%D1%91%D0%BD.", "focus": "BODY"}
+{"id": "D12", "role": "admin", "title": "Повтор логина при создании сотрудника", "path": "/admin/users", "focus": "BODY"}
+{"id": "T08", "role": "peer", "title": "Заявка коллеги · видимость и редактирование", "path": "/requests/grouped?selected_request=cd9a630c-7531-4c24-bcd1-8b64af10f120", "focus": "BODY"}
+{"id": "X03", "role": "a", "title": "Двойной Enter при регистрации QR", "path": "/packing?box_id=3d75a8dc-b844-45c5-8d47-4a8b48c013b8&message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0%20%D0%B7%D0%B0%D1%80%D0%B5%D0%B3%D0%B8%D1%81%D1%82%D1%80%D0%B8%D1%80%D0%BE%D0%B2%D0%B0%D0%BD%D0%B0%20%D0%B8%20%D0%B4%D0%BE%D0%B1%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B0%20%D0%B2%20%D0%BA%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D1%83.", "focus": "qr_payload"}
+{"id": "B01", "role": "a", "title": "Филиал · введённые данные до проверки", "path": "/packing?box_id=3d75a8dc-b844-45c5-8d47-4a8b48c013b8", "focus": "phone"}
+{"id": "B02", "role": "a", "title": "Филиал · результат проверки телефона", "path": "/packing?box_id=3d75a8dc-b844-45c5-8d47-4a8b48c013b8&message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0%20%D0%BD%D0%B0%D1%85%D0%BE%D0%B4%D0%B8%D1%82%D1%81%D1%8F%20%D0%B2%20%D0%BA%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%B5.", "focus": "qr_payload"}
+{"id": "A03", "role": "archive", "title": "Архив · реестр после перемещений", "path": "/storage?query=%D0%9D%D0%B5%D1%82%D0%A0%D0%B5%D0%B7%D1%83%D0%BB%D1%8C%D1%82%D0%B0%D1%82%D0%B0", "focus": "BODY"}
+{"id": "C11", "role": "co", "title": "ЦО · отбор отменённых заявок", "path": "/requests/grouped?mode=cancelled", "focus": "BODY"}
+{"id": "B03", "role": "a", "title": "Филиал · отбор отменённых заявок", "path": "/requests/grouped?mode=cancelled", "focus": "BODY"}
+{"id": "D13", "role": "admin", "title": "Журнал после серии изменений прав", "path": "/admin/audit", "focus": "BODY"}
+{"id": "D14", "role": "admin", "title": "Вторая страница журнала после назначений", "path": "/admin/audit?page=2", "focus": "BODY"}
+{"id": "D15", "role": "admin", "title": "Пустой журнал · фильтр будущей даты", "path": "/admin/audit?date_from=2030-01-01", "focus": "BODY"}
+{"id": "B04", "role": "a", "title": "Ручная форма после отказа при пробелах в ФИО", "path": "/packing/manual-card", "focus": "BODY"}
+{"id": "A04", "role": "archive", "title": "Архив · новые заявки после обработки", "path": "/requests/archive/grouped?register=new", "focus": "BODY"}
+{"id": "C12", "role": "co", "title": "ЦО · нет совпадений, ниже остаётся журнал", "path": "/writeoff?query=%D0%9D%D0%B5%D1%82%D1%81%D0%BE%D0%B2%D0%BF%D0%B0%D0%B4%D0%B5%D0%BD%D0%B8%D0%B9", "focus": "BODY"}

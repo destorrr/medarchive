@@ -1,0 +1,3 @@
+{"revision": "0024i_archive_repack", "result": "RuntimeError: E3 reconciliation blocks target cutover: legacy_box_manifest_cards=2"}
+{"revision": "0067_system_units", "closed": 1, "box": "9b8f4abd-8fa4-40b2-b549-f10461fddd9f"}
+{"revision": "0069_box_logistics", "closed": 1, "constraint": "CHECK (((exception_at IS NULL) AND (exception_by IS NULL) AND (exception_note IS NULL)))"}

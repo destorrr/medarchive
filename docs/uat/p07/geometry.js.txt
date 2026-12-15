@@ -1,0 +1,14 @@
+() => {
+ const doc=document.documentElement,rect=e=>e.getBoundingClientRect(),tag=e=>e.id||e.name||e.innerText.trim().slice(0,32)||e.className;
+ let items=[...document.querySelectorAll('a,button,input,select,textarea,summary')].filter(e=>rect(e).width>2 && rect(e).height>2 && getComputedStyle(e).visibility!='hidden')
+ let overlap=[],clip=[],out=[],heights={}
+ for(let [i,e] of items.entries()){
+ let a=rect(e),key=e.tagName+'.'+e.className
+ heights[key]=[...new Set([...(heights[key]||[]),Math.round(a.height)])]
+ if(a.left< -1||a.right>innerWidth+1)out.push(tag(e))
+ for(let j=0;j<i;j++){
+ let f=items[j],b=rect(f); if(!f.contains(e)&&!e.contains(f)&&Math.min(a.right,b.right)-Math.max(a.left,b.left)>2&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)overlap.push([tag(e),tag(f)])}
+ for(let f=e.parentElement;f;f=f.parentElement){let b=rect(f);if(['hidden','clip'].includes(getComputedStyle(f).overflowX)&&(a.left<b.left-2||a.right>b.right+2))clip.push([tag(e),f.className])}
+ }
+ return {vw:innerWidth,vh:innerHeight,dpr:devicePixelRatio,overflow:doc.scrollWidth-doc.clientWidth,overlap:overlap.slice(0,6),out:out.slice(0,8),clip:clip.slice(0,5),heights,heading:document.querySelector('h1')?.innerText,count:items.length}
+}
