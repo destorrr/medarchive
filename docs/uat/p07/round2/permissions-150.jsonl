@@ -1,0 +1,24 @@
+{"role": "a", "enabled": [], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "a", "enabled": ["card_correct"], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 200, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "other", "enabled": [], "analytics": 200, "cycle": 200, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "other", "enabled": ["card_correct"], "analytics": 200, "cycle": 200, "correction": {"HIST-1": 200, "P07-A-2024-1": 200, "P07-B-2024-1": 200}, "placement_form": false}
+{"role": "co", "enabled": [], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "co", "enabled": ["card_correct"], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "co", "enabled": ["card_correct", "dashboard_view"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "co", "enabled": ["dashboard_view"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "archive", "enabled": [], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "archive", "enabled": ["card_correct"], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 200, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "archive", "enabled": ["card_correct", "dashboard_view"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 200, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "archive", "enabled": ["dashboard_view"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "archive", "enabled": ["dashboard_view", "placement_correct"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": true}
+{"role": "archive", "enabled": ["card_correct", "dashboard_view", "placement_correct"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 200, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": true}
+{"role": "archive", "enabled": ["card_correct", "placement_correct"], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 200, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": true}
+{"role": "archive", "enabled": ["placement_correct"], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": true}
+{"role": "archive", "enabled": ["placement_correct", "card_writeoff_execute"], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": true}
+{"role": "archive", "enabled": ["card_correct", "placement_correct", "card_writeoff_execute"], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 200, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": true}
+{"role": "archive", "enabled": ["card_correct", "dashboard_view", "placement_correct", "card_writeoff_execute"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 200, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": true}
+{"role": "archive", "enabled": ["dashboard_view", "placement_correct", "card_writeoff_execute"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": true}
+{"role": "archive", "enabled": ["dashboard_view", "card_writeoff_execute"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "archive", "enabled": ["card_correct", "dashboard_view", "card_writeoff_execute"], "analytics": 200, "cycle": 403, "correction": {"HIST-1": 200, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "archive", "enabled": ["card_correct", "card_writeoff_execute"], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 200, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}
+{"role": "archive", "enabled": ["card_writeoff_execute"], "analytics": 403, "cycle": 403, "correction": {"HIST-1": 403, "P07-A-2024-1": 403, "P07-B-2024-1": 403}, "placement_form": false}

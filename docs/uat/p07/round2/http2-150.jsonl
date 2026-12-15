@@ -1,0 +1,366 @@
+{"role": "a", "method": "GET", "path": "/login", "status": 200}
+{"role": "a", "method": "POST", "path": "/login", "status": 303}
+{"role": "a", "method": "GET", "path": "/dashboard", "status": 303}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "b", "method": "GET", "path": "/login", "status": 200}
+{"role": "b", "method": "POST", "path": "/login", "status": 303}
+{"role": "b", "method": "GET", "path": "/dashboard", "status": 303}
+{"role": "b", "method": "GET", "path": "/packing", "status": 200}
+{"role": "co", "method": "GET", "path": "/login", "status": 200}
+{"role": "co", "method": "POST", "path": "/login", "status": 303}
+{"role": "co", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "admin", "method": "GET", "path": "/login", "status": 200}
+{"role": "admin", "method": "POST", "path": "/login", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/objects/boxes/1baf8657-cb3c-466b-bf6a-e857b631ca7d/cycles/d8f5d58e-65d7-422b-9050-570ab64b6734", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/branches", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/branches/5a5c44fd-fd15-4908-83e9-a887e3640df0/edit", "status": 409}
+{"role": "admin", "method": "GET", "path": "/admin/branches", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/branches/5a5c44fd-fd15-4908-83e9-a887e3640df0/edit", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/branches", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/branches", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/system-unit/f1bd3b14-74db-4c11-ae58-1a0135857fe3", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/branches", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/branches", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/couriers", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/couriers/fec23303-969c-44e7-9f2b-d128747dc105/edit", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/couriers", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/couriers", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/couriers/fec23303-969c-44e7-9f2b-d128747dc105/status", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/couriers", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/couriers", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/couriers/fec23303-969c-44e7-9f2b-d128747dc105/status", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/couriers", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/sections", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/sections/62ae2ba0-f519-484f-bc42-434d2fb9bc8f/edit", "status": 409}
+{"role": "admin", "method": "GET", "path": "/admin/sections", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/sections/62ae2ba0-f519-484f-bc42-434d2fb9bc8f/edit", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/sections", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/sections", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/sections/62ae2ba0-f519-484f-bc42-434d2fb9bc8f/status", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/sections", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/sections", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/sections/62ae2ba0-f519-484f-bc42-434d2fb9bc8f/status", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/sections", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/users/769e29b6-e656-4760-a0a6-69e8ad28169a", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/769e29b6-e656-4760-a0a6-69e8ad28169a/edit", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/users/769e29b6-e656-4760-a0a6-69e8ad28169a", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/users/769e29b6-e656-4760-a0a6-69e8ad28169a", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/83490fa4-b24c-4db6-81d9-3e84b88af7d0/edit", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "admin", "method": "POST", "path": "/admin/users/83490fa4-b24c-4db6-81d9-3e84b88af7d0/status", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "admin", "method": "POST", "path": "/admin/users/83490fa4-b24c-4db6-81d9-3e84b88af7d0/permissions/card_correct", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "admin", "method": "POST", "path": "/admin/users", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users"}
+{"role": "admin", "method": "POST", "path": "/admin/users", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users"}
+{"role": "admin", "method": "POST", "path": "/admin/users/64f1e62a-35be-4e36-9bc2-f2f45a3382b8/status", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/64f1e62a-35be-4e36-9bc2-f2f45a3382b8"}
+{"role": "admin", "method": "POST", "path": "/admin/users/e55ad13d-4e56-4fa7-a043-36476cd13c19/permissions/dashboard_view", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "admin", "method": "POST", "path": "/admin/users/e55ad13d-4e56-4fa7-a043-36476cd13c19/permissions/placement_correct", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "admin", "method": "POST", "path": "/admin/users/e55ad13d-4e56-4fa7-a043-36476cd13c19/permissions/card_writeoff_execute", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "a", "method": "GET", "path": "/login", "status": 200}
+{"role": "a", "method": "POST", "path": "/login", "status": 303}
+{"role": "a", "method": "GET", "path": "/dashboard", "status": 303}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e55ad13d-4e56-4fa7-a043-36476cd13c19/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e55ad13d-4e56-4fa7-a043-36476cd13c19"}
+{"role": "a", "method": "GET", "path": "/login", "status": 200}
+{"role": "a", "method": "POST", "path": "/login", "status": 303}
+{"role": "a", "method": "GET", "path": "/dashboard", "status": 303}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e55ad13d-4e56-4fa7-a043-36476cd13c19/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e55ad13d-4e56-4fa7-a043-36476cd13c19"}
+{"role": "a", "method": "GET", "path": "/login", "status": 200}
+{"role": "a", "method": "POST", "path": "/login", "status": 303}
+{"role": "a", "method": "GET", "path": "/dashboard", "status": 303}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/64f1e62a-35be-4e36-9bc2-f2f45a3382b8/permissions/dashboard_view", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "admin", "method": "POST", "path": "/admin/users/64f1e62a-35be-4e36-9bc2-f2f45a3382b8/permissions/placement_correct", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "admin", "method": "POST", "path": "/admin/users/64f1e62a-35be-4e36-9bc2-f2f45a3382b8/permissions/card_writeoff_execute", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "other", "method": "GET", "path": "/login", "status": 200}
+{"role": "other", "method": "POST", "path": "/login", "status": 303}
+{"role": "other", "method": "GET", "path": "/admin", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/64f1e62a-35be-4e36-9bc2-f2f45a3382b8/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/64f1e62a-35be-4e36-9bc2-f2f45a3382b8"}
+{"role": "other", "method": "GET", "path": "/login", "status": 200}
+{"role": "other", "method": "POST", "path": "/login", "status": 303}
+{"role": "other", "method": "GET", "path": "/admin", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/64f1e62a-35be-4e36-9bc2-f2f45a3382b8/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/64f1e62a-35be-4e36-9bc2-f2f45a3382b8"}
+{"role": "other", "method": "GET", "path": "/login", "status": 200}
+{"role": "other", "method": "POST", "path": "/login", "status": 303}
+{"role": "other", "method": "GET", "path": "/admin", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af/permissions/placement_correct", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "admin", "method": "POST", "path": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af/permissions/card_writeoff_execute", "status": 409, "via": "APIRequestContext", "redirect": ""}
+{"role": "co", "method": "GET", "path": "/login", "status": 200}
+{"role": "co", "method": "POST", "path": "/login", "status": 303}
+{"role": "co", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af"}
+{"role": "co", "method": "GET", "path": "/login", "status": 200}
+{"role": "co", "method": "POST", "path": "/login", "status": 303}
+{"role": "co", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af/permissions/dashboard_view", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af"}
+{"role": "co", "method": "GET", "path": "/login", "status": 200}
+{"role": "co", "method": "POST", "path": "/login", "status": 303}
+{"role": "co", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af"}
+{"role": "co", "method": "GET", "path": "/login", "status": 200}
+{"role": "co", "method": "POST", "path": "/login", "status": 303}
+{"role": "co", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af/permissions/dashboard_view", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af"}
+{"role": "co", "method": "GET", "path": "/login", "status": 200}
+{"role": "co", "method": "POST", "path": "/login", "status": 303}
+{"role": "co", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/dashboard_view", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/placement_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/dashboard_view", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_writeoff_execute", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/dashboard_view", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/placement_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/dashboard_view", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_writeoff_execute", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/dashboard_view", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/placement_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_writeoff_execute", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "admin", "method": "GET", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c", "status": 200}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "peer", "method": "GET", "path": "/login", "status": 200}
+{"role": "peer", "method": "POST", "path": "/login", "status": 303}
+{"role": "peer", "method": "GET", "path": "/dashboard", "status": 303}
+{"role": "peer", "method": "GET", "path": "/packing", "status": 200}
+{"role": "b", "method": "GET", "path": "/login", "status": 200}
+{"role": "b", "method": "POST", "path": "/login", "status": 303}
+{"role": "b", "method": "GET", "path": "/dashboard", "status": 303}
+{"role": "b", "method": "GET", "path": "/packing", "status": 200}
+{"role": "b", "method": "GET", "path": "/admin/objects/boxes/1baf8657-cb3c-466b-bf6a-e857b631ca7d/cycles/d8f5d58e-65d7-422b-9050-570ab64b6734", "status": 403}
+{"role": "a", "method": "POST", "path": "/search?query=Пациент", "status": 303, "via": "APIRequestContext", "redirect": "/search"}
+{"role": "admin", "method": "GET", "path": "/admin/users", "status": 200}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "a", "method": "POST", "path": "/packing/new-box", "status": 303}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "a", "method": "POST", "path": "/packing/new-box", "status": 200, "via": "APIRequestContext", "redirect": ""}
+{"role": "a", "method": "GET", "path": "/requests/grouped", "status": 200}
+{"role": "a", "method": "POST", "path": "/requests/grouped/cancel", "status": 303, "via": "APIRequestContext", "redirect": "/requests/grouped"}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "archive", "method": "POST", "path": "/placement/correct-box", "status": 200}
+{"role": "co", "method": "POST", "path": "/requests/grouped/create", "status": 303, "via": "APIRequestContext", "redirect": "/requests/grouped"}
+{"role": "co", "method": "POST", "path": "/requests/grouped/submit", "status": 303, "via": "APIRequestContext", "redirect": "/requests/grouped"}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/placement_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "archive", "method": "POST", "path": "/placement/correct-box", "status": 200, "via": "APIRequestContext", "redirect": ""}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/placement_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "POST", "path": "/placement/correct-box", "status": 200, "via": "APIRequestContext", "redirect": ""}
+{"role": "archive", "method": "POST", "path": "/placement/correct-box", "status": 200, "via": "APIRequestContext", "redirect": ""}
+{"role": "archive", "method": "POST", "path": "/placement/move-box", "status": 200, "via": "APIRequestContext", "redirect": ""}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "archive", "method": "POST", "path": "/placement/correct-box", "status": 303}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "archive", "method": "POST", "path": "/placement/card", "status": 410, "via": "APIRequestContext", "redirect": ""}
+{"role": "archive", "method": "POST", "path": "/placement/remove-card", "status": 410, "via": "APIRequestContext", "redirect": ""}
+{"role": "archive", "method": "POST", "path": "/requests/archive/grouped/start", "status": 303, "via": "APIRequestContext", "redirect": "/requests/archive/grouped"}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "archive", "method": "POST", "path": "/requests/archive/grouped/remove", "status": 303}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "archive", "method": "POST", "path": "/requests/archive/grouped/remove", "status": 303}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "archive", "method": "POST", "path": "/requests/archive/grouped/restore", "status": 303}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "archive", "method": "POST", "path": "/requests/archive/grouped/new-box", "status": 303, "via": "APIRequestContext", "redirect": "/requests/archive/grouped"}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "archive", "method": "POST", "path": "/requests/archive/grouped/draft", "status": 303, "via": "APIRequestContext", "redirect": "/requests/archive/grouped"}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "archive", "method": "GET", "path": "/shipments/26a23cf6-fdd7-460f-863f-a8aba8e50129", "status": 200}
+{"role": "archive", "method": "POST", "path": "/requests/archive/grouped/courier", "status": 303, "via": "APIRequestContext", "redirect": "/requests/archive/grouped"}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "archive", "method": "POST", "path": "/requests/archive/grouped/cancel", "status": 303}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "a", "method": "POST", "path": "/transfer/draft", "status": 303, "via": "APIRequestContext", "redirect": "/transfer"}
+{"role": "peer", "method": "GET", "path": "/transfer", "status": 200}
+{"role": "peer", "method": "POST", "path": "/transfer/draft/9fd7add8-88d3-401f-950e-cf81750cfb04/edit", "status": 422, "via": "APIRequestContext", "redirect": ""}
+{"role": "peer", "method": "POST", "path": "/transfer/draft/9fd7add8-88d3-401f-950e-cf81750cfb04/handover", "status": 422, "via": "APIRequestContext", "redirect": ""}
+{"role": "a", "method": "GET", "path": "/transfer", "status": 200}
+{"role": "a", "method": "POST", "path": "/transfer/draft/9fd7add8-88d3-401f-950e-cf81750cfb04/edit", "status": 303}
+{"role": "a", "method": "GET", "path": "/transfer", "status": 200}
+{"role": "archive", "method": "GET", "path": "/receive", "status": 200}
+{"role": "archive", "method": "POST", "path": "/receive/discrepancy", "status": 200, "via": "APIRequestContext", "redirect": ""}
+{"role": "archive", "method": "POST", "path": "/receive/discrepancy", "status": 200, "via": "APIRequestContext", "redirect": ""}
+{"role": "archive", "method": "POST", "path": "/receive/discrepancy", "status": 303, "via": "APIRequestContext", "redirect": "/receive"}
+{"role": "archive", "method": "GET", "path": "/receive", "status": 200}
+{"role": "archive", "method": "POST", "path": "/receive/box", "status": 303, "via": "APIRequestContext", "redirect": "/receive"}
+{"role": "archive", "method": "GET", "path": "/receive", "status": 200}
+{"role": "archive", "method": "POST", "path": "/receive/discrepancy/resolve", "status": 303, "via": "APIRequestContext", "redirect": "/receive"}
+{"role": "archive", "method": "GET", "path": "/receive", "status": 200}
+{"role": "archive", "method": "POST", "path": "/placement/remove-card-from-box", "status": 303, "via": "APIRequestContext", "redirect": "/placement"}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "archive", "method": "POST", "path": "/placement/new-internal-box", "status": 303, "via": "APIRequestContext", "redirect": "/placement"}
+{"role": "archive", "method": "POST", "path": "/placement/remove-card-from-box", "status": 303, "via": "APIRequestContext", "redirect": "/placement"}
+{"role": "archive", "method": "POST", "path": "/placement/add-card", "status": 303, "via": "APIRequestContext", "redirect": "/placement"}
+{"role": "archive", "method": "GET", "path": "/placement", "status": 200}
+{"role": "a", "method": "POST", "path": "/packing/new-box", "status": 303, "via": "APIRequestContext", "redirect": "/packing"}
+{"role": "a", "method": "POST", "path": "/packing/remove-card", "status": 303, "via": "APIRequestContext", "redirect": "/packing"}
+{"role": "a", "method": "POST", "path": "/packing/add-existing", "status": 303, "via": "APIRequestContext", "redirect": "/packing"}
+{"role": "a", "method": "POST", "path": "/packing/remove-card", "status": 303, "via": "APIRequestContext", "redirect": "/packing"}
+{"role": "a", "method": "POST", "path": "/packing/add-existing", "status": 303, "via": "APIRequestContext", "redirect": "/packing"}
+{"role": "a", "method": "POST", "path": "/transfer/confirm", "status": 303, "via": "APIRequestContext", "redirect": "/transfer"}
+{"role": "co", "method": "GET", "path": "/receive", "status": 200}
+{"role": "co", "method": "POST", "path": "/central/packing/remove-card", "status": 303, "via": "APIRequestContext", "redirect": "/central/packing"}
+{"role": "co", "method": "POST", "path": "/central/packing/new-box", "status": 303, "via": "APIRequestContext", "redirect": "/central/packing"}
+{"role": "co", "method": "POST", "path": "/central/packing/write-off-box", "status": 303, "via": "APIRequestContext", "redirect": "/central/packing"}
+{"role": "co", "method": "GET", "path": "/central/packing", "status": 200}
+{"role": "co", "method": "POST", "path": "/central/transfer/draft", "status": 303, "via": "APIRequestContext", "redirect": "/shipments/1e3e0ba9-06cf-49c4-b5ff-e5cfd9f6eb96"}
+{"role": "co", "method": "GET", "path": "/shipments/1e3e0ba9-06cf-49c4-b5ff-e5cfd9f6eb96", "status": 200}
+{"role": "co", "method": "POST", "path": "/central/transfer/draft/1e3e0ba9-06cf-49c4-b5ff-e5cfd9f6eb96/edit", "status": 303, "via": "APIRequestContext", "redirect": "/shipments/1e3e0ba9-06cf-49c4-b5ff-e5cfd9f6eb96"}
+{"role": "co", "method": "GET", "path": "/shipments/1e3e0ba9-06cf-49c4-b5ff-e5cfd9f6eb96", "status": 200}
+{"role": "co", "method": "POST", "path": "/central/transfer/draft/1e3e0ba9-06cf-49c4-b5ff-e5cfd9f6eb96/cancel", "status": 303, "via": "APIRequestContext", "redirect": "/central/transfer"}
+{"role": "co", "method": "POST", "path": "/central/transfer/confirm", "status": 303, "via": "APIRequestContext", "redirect": "/central/transfer"}
+{"role": "co", "method": "POST", "path": "/writeoff/submit", "status": 303, "via": "APIRequestContext", "redirect": "/writeoff"}
+{"role": "co", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "co", "method": "POST", "path": "/writeoff/cancel", "status": 303, "via": "APIRequestContext", "redirect": "/writeoff"}
+{"role": "co", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "co", "method": "POST", "path": "/writeoff/submit", "status": 303, "via": "APIRequestContext", "redirect": "/writeoff"}
+{"role": "co", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "archive", "method": "POST", "path": "/writeoff/start", "status": 303, "via": "APIRequestContext", "redirect": "/writeoff"}
+{"role": "archive", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "archive", "method": "POST", "path": "/writeoff/cancel", "status": 303, "via": "APIRequestContext", "redirect": "/writeoff"}
+{"role": "archive", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "co", "method": "POST", "path": "/writeoff/submit", "status": 303, "via": "APIRequestContext", "redirect": "/writeoff"}
+{"role": "co", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "archive", "method": "POST", "path": "/writeoff/start", "status": 303, "via": "APIRequestContext", "redirect": "/writeoff"}
+{"role": "archive", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_writeoff_execute", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "archive", "method": "POST", "path": "/writeoff/execute", "status": 303, "via": "APIRequestContext", "redirect": "/writeoff"}
+{"role": "archive", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c/permissions/card_writeoff_execute", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/e4aa6a65-d79c-48f1-8d5d-47c44e9e215c"}
+{"role": "archive", "method": "GET", "path": "/login", "status": 200}
+{"role": "archive", "method": "POST", "path": "/login", "status": 303}
+{"role": "archive", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "archive", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "archive", "method": "POST", "path": "/writeoff/execute", "status": 303}
+{"role": "archive", "method": "GET", "path": "/writeoff", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/card-restore", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/card-restore", "status": 303}
+{"role": "admin", "method": "GET", "path": "/admin/card-restore", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af/permissions/card_correct", "status": 303, "via": "APIRequestContext", "redirect": "/admin/users/d7f6916c-a62d-4715-acfe-a200ff87f0af"}
+{"role": "co", "method": "GET", "path": "/login", "status": 200}
+{"role": "co", "method": "POST", "path": "/login", "status": 303}
+{"role": "co", "method": "GET", "path": "/dashboard", "status": 200}
+{"role": "co", "method": "GET", "path": "/cards/88eef08f-9336-4e00-8fc3-1d119f7917cc/correct", "status": 200}
+{"role": "co", "method": "GET", "path": "/cards/ad78d218-9846-49aa-98cb-c401561e6aea/correct", "status": 403}
+{"role": "co", "method": "GET", "path": "/central/transfer", "status": 200}
+{"role": "co", "method": "POST", "path": "/central/packing/new-box", "status": 303, "via": "APIRequestContext", "redirect": "/central/packing"}
+{"role": "co", "method": "GET", "path": "/central/transfer", "status": 200}
+{"role": "co", "method": "POST", "path": "/central/transfer/draft", "status": 200}
+{"role": "co", "method": "GET", "path": "/central/transfer", "status": 200}
+{"role": "co", "method": "POST", "path": "/central/transfer/draft", "status": 303}
+{"role": "co", "method": "GET", "path": "/shipments/f0aa87bd-6c05-4b7a-a0b8-2df763855a32", "status": 200}
+{"role": "co", "method": "GET", "path": "/central/transfer", "status": 200}
+{"role": "co", "method": "POST", "path": "/central/transfer/draft/f0aa87bd-6c05-4b7a-a0b8-2df763855a32/edit", "status": 303}
+{"role": "co", "method": "GET", "path": "/central/transfer", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/users", "status": 200}
+{"role": "admin", "method": "POST", "path": "/admin/users", "status": 422}
+{"role": "a", "method": "GET", "path": "/requests/grouped", "status": 200}
+{"role": "a", "method": "POST", "path": "/requests/grouped/create", "status": 303, "via": "APIRequestContext", "redirect": "/requests/grouped"}
+{"role": "peer", "method": "GET", "path": "/requests/grouped", "status": 404}
+{"role": "peer", "method": "POST", "path": "/requests/grouped/cancel", "status": 303, "via": "APIRequestContext", "redirect": "/requests/grouped"}
+{"role": "a", "method": "POST", "path": "/requests/grouped/cancel", "status": 303, "via": "APIRequestContext", "redirect": "/requests/grouped"}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "a", "method": "POST", "path": "/packing/scan-card", "status": 303}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "a", "method": "POST", "path": "/packing/manual-card", "status": 303}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "archive", "method": "GET", "path": "/storage", "status": 200}
+{"role": "co", "method": "GET", "path": "/requests/grouped", "status": 200}
+{"role": "a", "method": "GET", "path": "/requests/grouped", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/audit", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/audit", "status": 200}
+{"role": "admin", "method": "GET", "path": "/admin/audit", "status": 200}
+{"role": "a", "method": "GET", "path": "/packing", "status": 200}
+{"role": "a", "method": "POST", "path": "/packing/manual-card", "status": 200}
+{"role": "archive", "method": "GET", "path": "/requests/archive/grouped", "status": 200}
+{"role": "co", "method": "GET", "path": "/writeoff", "status": 200}
