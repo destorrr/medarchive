@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Подразделения — Администрирование{% endblock %}
+{% from "components/feedback.html" import entered, invalid, error_at with context %}
 {% block content %}
 {% if creating or selected_item or fixed_item %}
 <a class="btn btn-secondary" href="/admin/branches">← К списку</a>
@@ -19,8 +20,8 @@
 {% else %}
 <form class="admin-v6-form" method="post" action="{{ '/admin/branches/' ~ selected_item.id ~ '/edit' if selected_item else '/admin/branches' }}">
     <input type="hidden" name="command_id" value="{{ command_key() }}">
-    <div class="form-group"><label for="branch-name">Наименование</label><input id="branch-name" name="name" maxlength="255" required value="{{ selected_item.name if selected_item else '' }}"></div>
-    <div class="form-group"><label for="branch-code">Код филиала</label><input id="branch-code" name="code" maxlength="64" required value="{{ selected_item.code if selected_item else '' }}" autocomplete="off"></div>
+    <div class="form-group"><label for="branch-name">Наименование</label><input id="branch-name" name="name" {{ invalid('name') }} maxlength="255" required value="{{ entered.get('name', selected_item.name if selected_item else '') }}">{{ error_at('name') }}</div>
+    <div class="form-group"><label for="branch-code">Код филиала</label><input id="branch-code" name="code" {{ invalid('code') }} maxlength="64" required value="{{ entered.get('code', selected_item.code if selected_item else '') }}" autocomplete="off">{{ error_at('code') }}</div>
     {% if creating %}<div class="form-group"><label for="branch-type">Тип подразделения</label><select id="branch-type"><option>Филиал</option></select></div>{% else %}<p>Тип: Филиал</p><p><span class="admin-v6-tag" data-state="{{ 'active' if selected_item.is_active else 'inactive' }}">{{ 'Активен' if selected_item.is_active else 'Неактивен' }}</span></p>{% endif %}
     <button type="submit" class="btn btn-primary">Сохранить</button>
 </form>

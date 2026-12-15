@@ -3,8 +3,6 @@
 {% block content %}
 <div class="archive-v14">
 {% if not selected_request %}<h1>Заявки</h1><p class="muted">Обработка всех позиций до единого отправления. Заявки не закрепляются за одним сотрудником.</p>{% endif %}
-{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 {% set states = {'submitted':'Новая','processing':'В обработке','completed':'Завершена','cancelled':'Отменена','pending':'Не обработана','extracted':'Готова к передаче','not_found':'Не найдена','removed_by_archive':'Исключена архивом','issued_pending_receipt':'В пути','draft':'Черновик отправления','in_transit':'Передано','partially_received':'Частично получено','received':'Получено'} %}
 {% macro hidden(parent, item=None) %}<input type="hidden" name="request_id" value="{{ parent.id }}">{% if item %}<input type="hidden" name="item_id" value="{{ item.id }}">{% endif %}{% if parent.shipment_id %}<input type="hidden" name="shipment_id" value="{{ parent.shipment_id }}">{% endif %}{% endmacro %}
 {% macro box_select(name, required=true) %}<select name="{{ name }}" aria-label="Коробка" {% if required %}required{% endif %}><option value="">Выберите коробку</option>{% for box in boxes %}<option value="{{ box.id }}">{{ box.box_number }}</option>{% endfor %}</select>{% endmacro %}
@@ -54,7 +52,7 @@
 </div>
 <div class="archive-v14-row request-controls">
 {% if parent.status == 'submitted' %}
-<form method="post" action="/requests/archive/grouped/start" data-v14-title="Начать обработку заявки" data-v14-confirm="Система отметит все карты заявки как готовые к передаче и учтёт их извлечение из коробок. Сотруднику ещё нужно найти и собрать карты. Курьеру они пока не передаются.">
+<form method="post" action="/requests/archive/grouped/start" data-title="Начать обработку заявки" inert data-confirm="Система отметит все карты заявки как готовые к передаче и учтёт их извлечение из коробок. Сотруднику ещё нужно найти и собрать карты. Курьеру они пока не передаются.">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Начать обработку</button></form>
 {% endif %}
 {% if parent.status == 'processing' and not parent.shipment_id %}
@@ -73,11 +71,11 @@
 {% endfor %}
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<label class="v14-field">Активный курьер {{ courier_select() }}</label><div class="v14-dialog-actions"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog>
 {% elif entry['items'] and not (entry['items']|rejectattr('status','in',['not_found','removed_by_archive'])|list) %}
-<form method="post" action="/requests/archive/grouped/complete-empty" data-v14-title="Завершить без отправления" data-v14-confirm="Ни одна карта не готова к передаче. Завершить заявку без отправления?"><input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Завершить без отправления</button></form>
+<form method="post" action="/requests/archive/grouped/complete-empty" data-title="Завершить без отправления" inert data-confirm="Ни одна карта не готова к передаче. Завершить заявку без отправления?"><input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Завершить без отправления</button></form>
 {% endif %}
 {% endif %}
 {% if parent.shipment_id and parent.shipment_status == 'draft' and parent.issued_by == actor_id %}
-<form method="post" action="/requests/archive/grouped/handover" data-v14-title="Передать карты курьеру" data-v14-confirm="Подтвердите передачу всех {{ entry['items']|selectattr('status','equalto','extracted')|list|length }} готовых карт курьеру. Передать только часть карт нельзя."><input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Передать все карты курьеру</button></form>
+<form method="post" action="/requests/archive/grouped/handover" data-title="Передать карты курьеру" inert data-confirm="Подтвердите передачу всех {{ entry['items']|selectattr('status','equalto','extracted')|list|length }} готовых карт курьеру. Передать только часть карт нельзя."><input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}<button class="btn btn-primary">Передать все карты курьеру</button></form>
 {% endif %}
 {% if parent.status in ['submitted','processing'] and (not parent.shipment_id or parent.shipment_status == 'draft') %}
 <button type="button" class="btn btn-secondary" onclick="document.getElementById('cancel-dialog').showModal()">Отменить заявку</button>

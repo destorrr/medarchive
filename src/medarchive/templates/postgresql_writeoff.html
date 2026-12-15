@@ -1,8 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
 <header class="page-header operation-page-header"><div><h1>Запросы на списание</h1><p class="page-description">{% if is_central %}Создайте запрос на списание медицинской карты и проследите результат.{% else %}Обработайте запросы центрального офиса.{% endif %}</p></div></header>
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
-{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
 {% set states = {'submitted':'Ожидает обработки','processing':'В обработке','completed':'Исполнен','rejected':'Отклонён','cancelled':'Отменён'} %}
 {% set reasons = {'lost':'Потеря карты','damaged':'Порча','other':'Другое','basis_not_confirmed':'Основание не подтверждено','operation_conflict':'Конфликт операций'} %}
 {% if is_central %}
@@ -32,7 +30,11 @@
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ row.id }}"><button class="btn btn-primary">Начать обработку</button></form>
 {% endif %}
 {% if not is_central and row.status == 'processing' %}
-{% if can_execute %}<form method="post" action="/writeoff/execute">
+{% if can_execute %}<form method="post" action="/writeoff/execute"
+    data-title="Списать карту?"
+    data-identity="№ {{ row.card_number }} · {{ row.full_name }} · {{ row.service_year }} · {{ row.origin_branch_name }}"
+    data-basis="Основание — {{ reasons.get(row.reason_code,row.reason_code) }}{% if row.comment %} · {{ row.comment }}{% endif %}"
+    inert data-confirm="Карта станет недоступна для операций. Для восстановления понадобится администратор и основание.">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ row.id }}"><button class="btn btn-primary">Выполнить списание</button></form>{% endif %}
 <form method="post" action="/writeoff/reject">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ row.id }}"><label>Причина отказа <select name="reason_code" required><option value="">Выберите причину</option>{% for code in ['basis_not_confirmed','operation_conflict'] %}<option value="{{ code }}">{{ reasons[code] }}</option>{% endfor %}</select></label><label>Комментарий <input name="comment"></label><button class="btn btn-secondary">Отклонить запрос</button></form>

@@ -483,4 +483,5 @@ async def resolve_qr(request: Request, box_id: uuid.UUID = Form(...), qr_payload
     except ValueError as exc:
         error = str(exc)
     return request.app.state.templates.TemplateResponse(request=request, name="components/packing_matches.html",
-        context=dict(rows=rows, error=error, action=actions[user.role], box_id=box_id, command_key=uuid.uuid4))
+        context=dict(rows=rows, error=error, action=actions[user.role], box_id=box_id,
+                     scan_source=(await request.form()).get("scan_source"), command_key=uuid.uuid4))

@@ -572,11 +572,23 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         assert not page.locator("#manual-name").is_visible()
         page.get_by_role("button", name="Создать карту вручную").click()
         page.locator("#manual-number").fill("temporary")
-        page.locator("#qr_payload").focus()
+        page.locator("#manual-name").fill("Тестовый ввод")
+        for _ in range(4):
+            page.keyboard.press("Shift+Tab")
+        assert page.locator("#qr_payload:focus").count() == 1
+        assert page.locator("#manual-name").is_visible()
+        assert page.locator("#manual-number").input_value() == "temporary"
+        page.locator("#manual-name").press("Escape")
         assert not page.locator("#manual-name").is_visible()
-        assert page.locator("#manual-number").input_value() == ""
+        assert page.locator("[data-branch-toggle=manual-panel]:focus").count() == 1
+        page.keyboard.press("Enter")
+        assert page.locator("#manual-name").input_value() == "Тестовый ввод"
+        page.locator("#qr_payload").focus()
         scan(payload)
         page.locator(".flash-success").wait_for()
+        assert page.locator("#manual-number").input_value() == ""
+        assert page.locator("#manual-name").input_value() == ""
+        assert not page.locator("#manual-name").is_visible()
         assert "Карта зарегистрирована" in page.locator(".flash-success").inner_text()
         assert page.locator(".operation-card-number").count() == 1
         scan(payload)
@@ -666,6 +678,11 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             has=page.get_by_role("button", name="Передать курьеру")
         )
         assert drafts.count() == 2
+        cancel = drafts.first.get_by_role("button", name="Отменить черновик")
+        cancel.click()
+        page.locator("dialog[open]").get_by_role("button", name="Отмена").click()
+        assert cancel.evaluate("b => document.activeElement === b")
+        assert drafts.count() == 2
         reserved = context.new_page()
         try:
             reserved.goto(f"{base_url}/packing")
@@ -678,13 +695,13 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert reserved.get_by_role("button", name="Убрать из коробки").is_disabled()
         finally:
             reserved.close()
-        page.once("dialog", lambda dialog: dialog.accept())
         drafts.filter(has=page.get_by_text(f"Курьер: {courier_name}", exact=True)).get_by_role("button", name="Передать курьеру").click()
+        page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
         page.locator(".flash-success").wait_for()
 
         assert drafts.count() == 1
-        page.once("dialog", lambda dialog: dialog.accept())
         drafts.filter(has=page.get_by_text(f"Курьер: {second_courier}", exact=True)).get_by_role("button", name="Передать курьеру").click()
+        page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
         page.locator(".flash-success").wait_for()
 
         register = page.locator("#sent-register")
@@ -734,6 +751,9 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert 17 <= geometry["width"] <= 19, geometry
             assert 10 <= geometry["gap"] <= 18, geometry
             assert geometry["overflow"] <= 2, geometry
+            archive_page.locator("#repack-dialog").get_by_role("button", name="Подтвердить", exact=True).click()
+            assert "Выберите хотя бы одну карту" in archive_page.locator("#repack-dialog [role=alert]").inner_text()
+            assert archive_page.locator("#repack-dialog input:focus").count() == 1
             archive_page.locator("#repack-dialog").get_by_role("button", name="Отмена").click()
             archive_page.screenshot(path=artifact_dir / "archive-storage-application.png", full_page=True)
             archive_page.locator(".sidebar nav").get_by_role("link", name="Загрузка архива").click()
@@ -792,9 +812,19 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 fulfillment.get_by_role("button", name="Подтвердить", exact=True).click()
                 archive_page.get_by_role("link", name="Печать реестра", exact=True).wait_for()
                 archive_page.screenshot(path=artifact_dir / "p05-archive-issue.png", full_page=True)
-                archive_page.get_by_role("button", name="Передать все карты курьеру").click()
-                archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
+                handover = archive_page.get_by_role("button", name="Передать все карты курьеру")
+                posts = []
+                archive_page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+                handover.click()
+                dialog = archive_page.locator("dialog[open]")
+                assert dialog.locator("button:focus").inner_text() == "Отмена"
+                archive_page.keyboard.press("Escape")
+                archive_page.wait_for_selector('form[action$="/handover"] button:focus')
+                assert not posts
+                handover.click()
+                dialog.get_by_role("button", name="Подтвердить", exact=True).click()
                 archive_page.locator(".flash-success").wait_for()
+                assert posts == [base_url + "/requests/archive/grouped/handover"]
 
             central_page.locator(".sidebar nav").get_by_role("link", name="Получение карт").click()
             central_page.get_by_role("row").filter(has=central_page.get_by_role("cell", name=request_number, exact=True)).get_by_role(
@@ -1105,7 +1135,10 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                     assert len(temporary) >= 16
                     revoked = employee_page.goto(base_url + "/dashboard")
                     assert revoked is not None and revoked.status == 401
-                    assert "Session revoked" in employee_page.locator("body").inner_text()
+                    assert "text/html" in revoked.headers["content-type"]
+                    assert "Сеанс завершён" in employee_page.get_by_role("alert").inner_text()
+                    assert employee_page.get_by_role("link", name="Войти").is_visible()
+                    assert employee_page.request.get(base_url + "/dashboard").json() == {"detail": "Session revoked"}
                     employee_page.goto(base_url + "/login")
                     employee_page.locator("#username").fill(login)
                     employee_page.locator("#password").fill(temporary)
@@ -1157,10 +1190,10 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
 
                 def toggle_directory(confirm=False):
                     for action in ("Деактивировать", "Активировать"):
-                        if confirm:
-                            page.once("dialog", lambda dialog: dialog.accept())
                         with page.expect_navigation(wait_until="domcontentloaded"):
                             page.get_by_role("button", name=action, exact=True).click()
+                            if confirm:
+                                page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
                         assert "selected=" in page.url, page.url
                         opposite = "Активировать" if action == "Деактивировать" else "Деактивировать"
                         assert page.get_by_role("button", name=opposite, exact=True).is_visible()

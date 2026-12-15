@@ -46,7 +46,9 @@ function archiveReportToggle(button,kind) {
 <label>Секция <select name="section" onchange="this.form.elements.shelf.value='';this.form.submit()"><option value="">Все секции</option>{% for name in report_sections %}<option value="{{ name }}" {% if filters.section==name %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
 <label>Полка <select name="shelf" onchange="this.form.submit()"><option value="">Все полки</option>{% for sh in shelves if not filters.section or sh.section_name==filters.section %}<option value="{{ sh.shelf_name }}" {% if filters.shelf==sh.shelf_name %}selected{% endif %}>{{ sh.section_name }} / {{ sh.shelf_name }}</option>{% endfor %}</select></label>
 <label>Размещение <select name="placement" onchange="this.form.submit()">{% for key,label in [('all','Все'),('placed','На полках'),('unplaced','Без размещения')] %}<option value="{{ key }}" {% if filters.placement==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-<label>Поиск <input id="archive-report-search" name="number" placeholder="Коробка, карта или ФИО" value="{{ filters.number }}" autocomplete="off"></label><noscript><button class="btn btn-secondary">Найти</button></noscript></form>
+<label>Поиск <input id="archive-report-search" data-lookup="250" hx-get="/storage/occupancy"
+    hx-trigger="lookup" hx-include="closest form" hx-sync="this:replace"
+    hx-target="#archive-report-results" hx-select="#archive-report-results" hx-swap="outerHTML" name="number" placeholder="Коробка, карта или ФИО" value="{{ filters.number }}" autocomplete="off"></label><noscript><button class="btn btn-secondary">Найти</button></noscript></form>
 <div id="archive-report-results" aria-live="polite">
 <p class="muted">Найдено коробок: {{ total }}</p><div class="table-wrap" role="region" tabindex="0" aria-label="Загрузка архива"><table class="report-table"><thead><tr><th>Секция</th><th>Полка</th><th>Коробка</th><th>Карт</th><th>Действие</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.section_name or '—' }}</td><td>{{ r.shelf_name or 'Не размещена' }}</td><td>{{ r.box_number }}</td><td>{{ r.card_count }}</td><td><a class="btn btn-secondary" href="/storage?box_id={{ r.id }}">Открыть</a></td></tr>{% else %}<tr><td colspan="5">По заданным фильтрам коробок нет</td></tr>{% endfor %}</tbody></table></div>
 {% if page>1 %}<a href="{{ link(page=page-1) }}">Назад</a>{% endif %}{% if has_next %}<a href="{{ link(page=page+1) }}">Далее</a>{% endif %}
@@ -97,16 +99,15 @@ function archiveReportToggle(button,kind) {
 {% endif %}
 {% else %}
 <div class="archive-v14">
-{% if request.query_params.get("error") %}<div class="flash flash-error" role="alert">{{ request.query_params.get("error") }}</div>{% endif %}
 <div class="archive-v14-back"><a class="btn btn-secondary" href="/storage">← К хранению</a></div>
 <h1 style="margin-top:16px">Коробка {{ detail.box.box_number }}</h1>
 <p>Карт: {{ detail.cards|length }} · {% if detail.box.shelf_name %}Размещение: {{ detail.box.section_name }} / {{ detail.box.shelf_name }}{% else %}Без размещения{% endif %}</p>
 {% if workspace == 'archive' %}
 <div class="archive-v14-row">
 {{ print_actions(detail.box.id) }}
-{% if detail.box.can_write_off %}<form method="post" action="/placement/write-off-box" data-v14-title="Списание коробки {{ detail.box.box_number }}" data-v14-confirm="Списать пустую коробку? История хранения сохранится."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Списать коробку</button></form>{% endif %}
+{% if detail.box.can_write_off %}<form method="post" action="/placement/write-off-box" data-title="Списание коробки {{ detail.box.box_number }}" inert data-confirm="Списать пустую коробку? История хранения сохранится."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Списать коробку</button></form>{% endif %}
 <button type="button" class="btn btn-primary" onclick="document.getElementById('place-dialog').showModal()">{{ 'Переместить' if detail.box.shelf_name else 'Разместить' }}</button>
-{% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" data-v14-title="Снять с полки {{ detail.box.box_number }}" data-v14-confirm="Снять коробку с полки? История размещения сохраняется."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
+{% if detail.box.shelf_name %}<form method="post" action="/placement/remove-box" data-title="Снять с полки {{ detail.box.box_number }}" inert data-confirm="Снять коробку с полки? История размещения сохраняется."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
 </div>
 <dialog id="place-dialog"><h2>{{ 'Перемещение' if detail.box.shelf_name else 'Размещение' }} {{ detail.box.box_number }}</h2>
 <form method="post" action="{{ '/placement/move-box' if detail.box.shelf_name else '/placement/box' }}">
@@ -123,7 +124,7 @@ function archiveReportToggle(button,kind) {
 {% with target=detail.box, scan_class="archive-v14-sub" %}{% include "components/packing_scan.html" %}{% endwith %}
 <div class="archive-v14-sub"><h3>Перегруппировка карт</h3><p class="muted">Выберите конкретные карты и коробку назначения. Для новой коробки размещение выполняется отдельно.</p><button type="button" class="btn btn-secondary" {% if not detail.cards or not (detail.cards|rejectattr('reserved')|list) %}disabled{% endif %} onclick="document.getElementById('repack-dialog').showModal()">Переложить карты</button>
 <dialog id="repack-dialog"><h2>Перегруппировка из {{ detail.box.box_number }}</h2>
-<form method="post" action="/placement/repack" onsubmit="if (!this.querySelector('input[name=card_ids]:checked')) { alert('Выберите хотя бы одну карту'); return false; }">
+<form method="post" action="/placement/repack" data-selection="card_ids">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="source_box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
 <p>Выберите карты для перемещения:</p>
 {% for c in detail.cards if not c.reserved %}<label class="archive-v14-item repack-card"><input type="checkbox" name="card_ids" value="{{ c.id }}"><span><strong>{{ c.card_number }}</strong><br>{{ c.full_name }} · {{ c.service_year }} · {{ c.origin_branch_name }} · {{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</span></label>{% endfor %}
@@ -134,48 +135,4 @@ function archiveReportToggle(button,kind) {
 {% if detail.cycles %}<h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Без даты завершения' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><ul class="object-timeline">{% for m in detail.membership if m.cycle_id == c.id %}<li>{{ m.added_at }} · {{ m.card_number }} · {{ m.service_year }} · {{ m.origin }} — включена в цикл · {{ m.added_by or "—" }}</li>{% if m.removed_at %}<li>{{ m.removed_at }} · {{ m.card_number }} · {{ m.service_year }} · {{ m.origin }} — извлечена из цикла · {{ m.removed_by or "—" }}</li>{% endif %}{% else %}<li>Записей состава нет.</li>{% endfor %}</ul></details>{% endfor %}{% endif %}
 <h3>Хронология</h3><div class="archive-v14-timeline">{% for event in detail.history %}<div class="archive-v14-event"><small>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.action }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div>
 </div>{% endif %}
-{% endblock %}
-
-{% block scripts %}
-{% if archive_occupancy and view == 'table' and not detail %}
-<script>
-(() => {
-    const input = document.getElementById('archive-report-search');
-    const results = document.getElementById('archive-report-results');
-    if (!input || !results) return;
-    let timer, controller, sequence = 0;
-    async function update() {
-        const current = ++sequence;
-        if (controller) controller.abort();
-        controller = new AbortController();
-        const url = new URL(input.form.action, window.location.href);
-        url.search = new URLSearchParams(new FormData(input.form)).toString();
-        try {
-            const response = await fetch(url, {signal: controller.signal, credentials: 'same-origin'});
-            if (!response.ok) throw new Error('Search failed');
-            const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-            const next = doc.getElementById('archive-report-results');
-            if (current !== sequence || !next) return;
-            results.replaceChildren(...next.childNodes);
-            window.history.replaceState(null, '', url);
-        } catch (error) {
-            if (error.name !== 'AbortError' && current === sequence) {
-                results.textContent = 'Не удалось обновить результаты. Повторите поиск.';
-            }
-        }
-    }
-    input.addEventListener('input', () => {
-        ++sequence;
-        if (controller) controller.abort();
-        clearTimeout(timer);
-        timer = setTimeout(update, 250);
-    });
-    input.form.addEventListener('submit', event => {
-        event.preventDefault();
-        clearTimeout(timer);
-        update();
-    });
-})();
-</script>
-{% endif %}
 {% endblock %}

@@ -12,6 +12,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from medarchive.feedback import reject_field, wants_html
 from medarchive.adapters.postgresql.models import (
     ArchiveShelf,
     Branch,
@@ -544,6 +545,10 @@ async def archive_add_card_to_internal_box(
             request, error="Не удалось изменить состав коробки.",
             user=user, session=session,
         )
+    origin = (await request.form()).get("scan_source")
+    if origin in ("storage", "placement"):
+        target = f"/storage?box_id={box_id}&" if origin == "storage" else "/placement?"
+        return RedirectResponse(f"{target}message=Карта+добавлена+во+внутреннюю+коробку#scan-{box_id}", 303)
     return RedirectResponse("/placement?message=Карта+добавлена+во+внутреннюю+коробку", status_code=303)
 
 
@@ -664,8 +669,12 @@ async def correct_box_placement(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
-        return await placement_page(request, error=str(exc) if isinstance(exc, ValueError)
-                                    else "Исправление заблокировано.", user=user, session=session)
+        message = str(exc) if isinstance(exc, ValueError) else "Исправление заблокировано."
+        if wants_html(request):
+            reject_field(request, "shelf_id", message, box_id=box_id, shelf_id=shelf_id, reason_code=reason_code)
+            selected = box_id if (await request.form()).get("focused") else None
+            return await placement_page(request, selected_box=selected, user=user, session=session)
+        return await placement_page(request, error=message, user=user, session=session)
     return RedirectResponse("/placement?message=" + quote("Размещение исправлено.", safe=""), status_code=303)
 
 

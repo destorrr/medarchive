@@ -10,10 +10,10 @@
     {% if role_label|default('') == 'Архив' %}<link rel="stylesheet" href="/static/css/archive-v14.css?v=4">{% endif %}
     {% if role_label|default('') == 'Центральный офис' %}<link rel="stylesheet" href="/static/css/co-v11.css?v=9">{% endif %}
     {% if role_label|default('') == 'Администратор' %}<link rel="stylesheet" href="/static/css/admin-v6.css?v=7">{% endif %}
+    <script src="/static/interactions.js"></script>
     <script src="/static/htmx.min.js" defer></script>
+    <script src="/static/lookup.js" defer></script>
     <script src="/static/app.js" defer></script>
-    {% if role_label|default('') == 'Центральный офис' %}<script src="/static/co-v11.js?v=1" defer></script>{% endif %}
-    {% if role_label|default('') == 'Архив' %}<script src="/static/archive-v14.js?v=2" defer></script>{% endif %}
     {% block head %}{% endblock %}
 </head>
 {% set path = request.url.path %}
@@ -88,8 +88,10 @@
         {% if workspace == 'branch' %}<p class="branch-nav-hint">Создайте коробку, добавьте карты и оформите отправление.</p>{% endif %}
     </aside>
     <main class="main ma-panel" id="main-content">
-        {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
-        {% if flash %}<div class="flash flash-{{ flash.type }}" role="status">{{ flash.text }}</div>{% endif %}
+        {% from "components/presentation.html" import feedback %}
+        {% if error %}{{ feedback(error, "error") }}{% endif %}
+        {% if success %}{{ feedback(success, "success") }}{% endif %}
+        {% if flash %}{{ feedback(flash.text, flash.type) }}{% endif %}
         {% include "components/workspace_actions.html" %}
         {% block content %}{% endblock %}
     </main>

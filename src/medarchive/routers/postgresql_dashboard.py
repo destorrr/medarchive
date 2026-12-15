@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from medarchive.feedback import reject_field, wants_html
 from medarchive.adapters.postgresql.models import (
     ArchiveRequest,
     ArchiveShelf,
@@ -998,7 +999,7 @@ async def card_correct_page(
 
 @router.post("/cards/{card_id}/correct")
 async def card_correct_action(
-    card_id: uuid.UUID, full_name: str = Form(...), birth_date: str = Form(...),
+    request: Request, card_id: uuid.UUID, full_name: str = Form(...), birth_date: str = Form(...),
     reason: str = Form(...),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(require_pg_role("branch", "central_office", "archive", "admin")),
@@ -1013,6 +1014,18 @@ async def card_correct_action(
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
+        if wants_html(request):
+            await session.refresh(user)
+            field = "full_name"
+            message = str(exc) if isinstance(exc, ValueError) else "Операция не выполнена."
+            if not full_name.strip():
+                message = "Укажите ФИО пациента."
+            elif not reason.strip():
+                field, message = "reason", "Укажите причину исправления."
+            elif "дату" in message:
+                field = "birth_date"
+            reject_field(request, field, message, full_name=full_name, birth_date=birth_date, reason=reason)
+            return await card_correct_page(request, card_id, user=user, session=session)
         return RedirectResponse(path + "?" + urlencode({"error": str(exc) if isinstance(exc, ValueError)
             else "Операция не выполнена."}), status_code=303)
     return RedirectResponse(path + "?" + urlencode({"message": "Данные карты исправлены."}), status_code=303)
@@ -1215,7 +1228,9 @@ async def storage_page(
             report_sections.setdefault(active_shelf["section_name"], {})[active_shelf["shelf_name"]] = []
         for row in occupancy_rows:
             report_sections.setdefault(row["section_name"], {}).setdefault(row["shelf_name"], []).append(row)
-    ctx.update(archive_occupancy=archive_occupancy, report_sections=report_sections,
+    ctx.update(error=request.query_params.get("error") if detail else None,
+               success=request.query_params.get("message") if detail else None,
+               archive_occupancy=archive_occupancy, report_sections=report_sections,
                occupancy_rows=occupancy_rows, occupancy_cards=sum(r["card_count"] for r in occupancy_rows),
                command_key=uuid.uuid4, repack_targets=await storage_rows(session) if detail and user.role == 'archive' else [], view=view, archive_worklist=archive_worklist, worklist_rows=rows, filters=filters, shelves=shelves, groups=groups,
                rows=rows[(page-1)*50:page*50], total=len(rows),

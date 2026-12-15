@@ -4,7 +4,8 @@
   <input type="hidden" name="command_id" value="{{ command_key() }}">
   <input type="hidden" name="box_id" value="{{ box_id }}">
   <input type="hidden" name="card_id" value="{{ row.id }}">
+  {% if scan_source in ('storage', 'placement') %}<input type="hidden" name="scan_source" value="{{ scan_source }}">{% endif %}
   <span>{{ row.service_year }} · {{ row.branch }} · Сейчас — {{ row.location }}</span>
   <button class="btn btn-primary" type="submit">Добавить в коробку</button>
 </form>
-{% else %}<p role="alert">{{ error or 'Доступные карты не найдены.' }}</p>{% endfor %}
+{% else %}<p class="ma-feedback flash flash-error" data-tone="error" role="alert">{{ error or 'Доступные карты не найдены.' }}</p>{% endfor %}

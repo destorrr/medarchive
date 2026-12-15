@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from medarchive.feedback import reject_field, wants_html
 from medarchive.adapters.postgresql.models import (
     AdminSecurityAudit, ArchiveSection, ArchiveShelf, Branch, Box, BoxPlacement, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox, ShipmentCard, User,
 )
@@ -76,6 +77,17 @@ async def admin_home(
     )
 
 
+async def _directory_error(request, session, actor, page, status, message, field, values, **options):
+    if not wants_html(request):
+        raise HTTPException(status, detail=message)
+    await session.refresh(actor)
+    reject_field(request, field, message, **values)
+    response = await page(request, user=actor, session=session, **options)
+    response.status_code = status
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @router.get("/admin/branches")
 async def branches_page(
     request: Request,
@@ -104,6 +116,7 @@ async def branches_page(
 
 @router.post("/admin/branches")
 async def branches_create(
+    request: Request,
     code: str = Form(...),
     name: str = Form(...),
     command_id: uuid.UUID | None = Form(None),
@@ -116,10 +129,16 @@ async def branches_create(
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(status_code=409, detail="Код филиала уже используется") from exc
+        return await _directory_error(
+            request, session, actor, branches_page, 409, "Код филиала уже используется",
+            "name" if not name.strip() else "code", dict(code=code, name=name), create=True,
+        )
     except ValueError as exc:
         await session.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await _directory_error(
+            request, session, actor, branches_page, 422, str(exc),
+            "name" if not name.strip() else "code", dict(code=code, name=name), create=True,
+        )
     except Exception:
         await session.rollback()
         raise
@@ -128,6 +147,7 @@ async def branches_create(
 
 @router.post("/admin/branches/{branch_id}/edit")
 async def branches_edit(
+    request: Request,
     branch_id: uuid.UUID,
     code: str = Form(...),
     name: str = Form(...),
@@ -145,10 +165,16 @@ async def branches_edit(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         await session.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await _directory_error(
+            request, session, actor, branches_page, 422, str(exc),
+            "name" if not name.strip() else "code", dict(code=code, name=name), selected=branch_id,
+        )
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(status_code=409, detail="Код филиала уже используется") from exc
+        return await _directory_error(
+            request, session, actor, branches_page, 409, "Код филиала уже используется",
+            "name" if not name.strip() else "code", dict(code=code, name=name), selected=branch_id,
+        )
     except Exception:
         await session.rollback()
         raise
@@ -280,10 +306,14 @@ async def users_create(
     actor: User = Depends(admin_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
-    if len(password) < 4:
-        raise HTTPException(
-            status_code=422, detail="Пароль должен содержать не менее 4 символов"
+    async def invalid_user(status, message, field="username"):
+        return await _directory_error(
+            request, session, actor, users_page, status, message, field,
+            dict(username=username, full_name=full_name, role=role, branch_id=branch_id), create=True,
         )
+
+    if len(password) < 4:
+        return await invalid_user(422, "Пароль должен содержать не менее 4 символов", "password")
     try:
         confirmed = False
         if role == "admin":
@@ -301,13 +331,15 @@ async def users_create(
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Логин уже используется или нарушено ограничение БД",
-        ) from exc
+        return await invalid_user(409, "Логин уже используется или нарушено ограничение БД")
     except ValueError as exc:
         await session.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        field = "username"
+        if not full_name.strip():
+            field = "full_name"
+        elif "филиал" in str(exc).lower():
+            field = "branch_id"
+        return await invalid_user(422, str(exc), field)
     except Exception:
         await session.rollback()
         raise
@@ -543,6 +575,7 @@ async def shelves_page(
 
 @router.post("/admin/sections")
 async def shelves_create(
+    request: Request,
     section_name: str = Form(...),
     shelf_name: str = Form(...),
     command_id: uuid.UUID | None = Form(None),
@@ -557,15 +590,22 @@ async def shelves_create(
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(status_code=409, detail="Такая полка уже существует") from exc
+        return await _directory_error(
+            request, session, actor, shelves_page, 409, "Такая полка уже существует",
+            "section_name" if not section_name.strip() else "shelf_name", dict(shelf_name=shelf_name, section_name=section_name), create=True,
+        )
     except ValueError as exc:
         await session.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await _directory_error(
+            request, session, actor, shelves_page, 422, str(exc),
+            "section_name" if not section_name.strip() else "shelf_name", dict(shelf_name=shelf_name, section_name=section_name), create=True,
+        )
     return _redirect(f"/admin/sections?selected={shelf_id}")
 
 
 @router.post("/admin/sections/{shelf_id}/edit")
 async def shelves_edit(
+    request: Request,
     shelf_id: uuid.UUID,
     section_name: str = Form(...),
     shelf_name: str = Form(...),
@@ -583,10 +623,16 @@ async def shelves_edit(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         await session.rollback()
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await _directory_error(
+            request, session, actor, shelves_page, 422, str(exc),
+            "section_name" if not section_name.strip() else "shelf_name", dict(shelf_name=shelf_name, section_name=section_name), selected=shelf_id,
+        )
     except IntegrityError as exc:
         await session.rollback()
-        raise HTTPException(status_code=409, detail="Такая полка уже существует") from exc
+        return await _directory_error(
+            request, session, actor, shelves_page, 409, "Такая полка уже существует",
+            "section_name" if not section_name.strip() else "shelf_name", dict(shelf_name=shelf_name, section_name=section_name), selected=shelf_id,
+        )
     return _redirect(f"/admin/sections?selected={shelf_id}")
 
 
@@ -957,7 +1003,7 @@ async def card_restore_page(
 
 @router.post("/admin/card-restore")
 async def card_restore_action(
-    card_id: uuid.UUID = Form(...), reason: str = Form(...),
+    request: Request, card_id: uuid.UUID = Form(...), reason: str = Form(...),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(admin_only), session: AsyncSession = Depends(get_pg_session),
 ):
@@ -968,6 +1014,17 @@ async def card_restore_action(
         await session.commit()
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
+        if wants_html(request):
+            await session.refresh(user)
+            card = await session.scalar(select(Card).where(Card.id == card_id, Card.status == "written_off"))
+            if card is not None:
+                message = str(exc) if isinstance(exc, ValueError) else "Операция не выполнена."
+                reject_field(request, "reason", message, reason=reason)
+                return request.app.state.templates.TemplateResponse(
+                    request=request, name="admin/postgresql_card_restore.html",
+                    context=_context(request, user, cards=[card], query=""),
+                    headers={"Cache-Control": "no-store"},
+                )
         return _redirect("/admin/card-restore?" + urlencode({
             "error": str(exc) if isinstance(exc, ValueError) else "Операция не выполнена."}))
     return _redirect("/admin/card-restore?" + urlencode({"message": "Карта восстановлена."}))

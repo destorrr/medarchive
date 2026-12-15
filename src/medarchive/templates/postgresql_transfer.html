@@ -2,7 +2,6 @@
 {% block content %}
 <div class="branch-v8">
 <h1>Отправления<span class="sr-only"> филиала</span></h1>
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 <section class="branch-ship-section">
 <div class="branch-section-heading"><h2>Распределение коробок</h2><span class="muted branch-small">Одна коробка — один курьер</span></div>
 {% if ready_boxes %}
@@ -67,8 +66,8 @@
 <article class="branch-draft-card">
 <div class="branch-section-heading"><div><strong>Черновик № {{ draft.number }} → {{ draft.destination }}</strong><p class="muted branch-small">Создано: {{ draft.created_at.strftime('%d.%m.%Y %H:%M') }} · <span>Курьер: {{ draft.courier }}</span> · {% for box in draft.boxes %}{{ box.box_number }}{% if not loop.last %}, {% endif %}{% endfor %}</p></div><span class="branch-chip">{{ draft.boxes|length }} кор.</span></div>
 <div class="branch-actions"><button type="button" class="btn btn-secondary" data-edit-draft="{{ draft.id }}" aria-controls="edit-{{ draft.id }}" aria-expanded="false">Обновить черновик</button>
-<form method="post" action="/transfer/draft/{{ draft.id }}/cancel" onsubmit="return confirm('Отменить черновик? Коробки снова будут доступны.');"><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-secondary">Отменить черновик</button></form>
-<form method="post" action="/transfer/draft/{{ draft.id }}/handover" onsubmit="return confirm('Подтвердить фактическую передачу коробок курьеру?');"><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-primary">Передать курьеру</button></form></div>
+<form method="post" action="/transfer/draft/{{ draft.id }}/cancel" inert data-confirm="Отменить черновик? Коробки снова будут доступны."><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-secondary">Отменить черновик</button></form>
+<form method="post" action="/transfer/draft/{{ draft.id }}/handover" inert data-confirm="Подтвердить фактическую передачу коробок курьеру?"><input type="hidden" name="command_id" value="{{ command_key() }}"><button type="submit" class="btn btn-primary">Передать курьеру</button></form></div>
 <form id="edit-{{ draft.id }}" class="branch-edit-draft" method="post" action="/transfer/draft/{{ draft.id }}/edit" hidden>
 <input type="hidden" name="command_id" value="{{ command_key() }}">
 <p class="muted branch-small">Измените состав и курьера. Коробки из других черновиков недоступны.</p>
@@ -133,18 +132,20 @@
         assign.addEventListener("click", () => {
             const error = form.querySelector("[data-assignment-error]");
             if (!courier.value || !choices.some(c => c.checked && !c.disabled)) {
+                error.setAttribute("role", "alert");
                 error.textContent = "Выберите коробки и курьера.";
                 error.hidden = false;
                 return;
             }
             const count = choices.filter(c => c.checked && !c.disabled).length;
+            error.setAttribute("role", "status");
             error.textContent = `Курьер назначен ${count} коробкам. Можно выбрать следующую группу.`;
             error.hidden = false;
             choices.forEach((c,i) => { if(c.checked && !c.disabled) selections[i].value = courier.value; });
             courier.value = "";
             refresh();
         });
-        clear.addEventListener("click", () => { selections.forEach(s => s.value = ""); choices.forEach(c => c.checked = false); const message = form.querySelector("[data-assignment-error]"); message.textContent = "Распределение очищено."; message.hidden = false; refresh(); });
+        clear.addEventListener("click", () => { selections.forEach(s => s.value = ""); choices.forEach(c => c.checked = false); const message = form.querySelector("[data-assignment-error]"); message.setAttribute("role", "status"); message.textContent = "Распределение очищено."; message.hidden = false; refresh(); });
         refresh();
     }
     function edit(id, open) {

@@ -1,7 +1,4 @@
 {% extends "base.html" %}
-{% block head %}{% if role_label != "Центральный офис" %}
-<script src="/static/co-v11.js?v=1" defer></script>
-{% endif %}{% endblock %}
 {% block content %}
 {% set states = {'draft':'Черновик','submitted':'Отправлена в архив','processing':'Обрабатывается','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает обработки','extracted':'Подготовлена к отправке','not_found':'Не найдена','removed_by_archive':'Исключена архивом','issued_pending_receipt':'Отправлена','received':'Отправлена'} %}
 {% macro edit_form(entry, label, add=none, remove=none, primary=false) %}
@@ -14,7 +11,6 @@
 </form>
 {% endmacro %}
 <section class="co-v11-request">
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 {% if not selected_request %}
 <h1>Заявки на карты из архива</h1>
 <div class="co-row co-between"><p class="co-muted">Черновик виден только автору.</p>
@@ -41,9 +37,9 @@
 <form method="get" action="/requests/grouped" role="search">
 <input type="hidden" name="selected_request" value="{{ parent.id }}">
 <label for="query">Поиск карты по ФИО или его части</label>
-<input id="query" name="query" value="{{ query }}" placeholder="Введите фамилию" autocomplete="off" hx-get="/requests/grouped?selected_request={{ parent.id }}" hx-trigger="input changed delay:250ms" hx-target="#co-matches" hx-select="#co-matches" hx-swap="outerHTML" hx-sync="this:replace">
+<input id="query" name="query" value="{{ query }}" placeholder="Введите фамилию" autocomplete="off" hx-get="/requests/grouped?selected_request={{ parent.id }}" data-lookup="250" hx-trigger="lookup" hx-target="#co-matches" hx-select="#co-matches" hx-swap="outerHTML" hx-sync="this:replace">
 </form>
-<div id="co-matches">
+<div id="co-matches" aria-live="polite">
 {% for card in cards %}<div class="co-item co-row co-between"><span><b>{{ card.card_number }}</b> · {{ card.full_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }} · {{ card.service_year }} · {{ card.origin }}{% if not card.placed %} · Принята без размещения{% endif %}</span>{{ edit_form(entry,'Добавить в заявку',add=card.id,primary=true) }}</div>
 {% else %}<p class="co-muted">{{ 'Подходящих карт нет.' if query|length >= 2 else 'Введите не менее двух символов ФИО.' }}</p>{% endfor %}
 </div></div>
@@ -55,8 +51,8 @@
 {% else %}<tr><td colspan="4">Пока нет карт.</td></tr>{% endfor %}
 </tbody></table></div>
 {% if draft %}<div class="co-actions">
-<form method="post" action="/requests/grouped/submit" data-co-confirm="Отправить заявку в архив? Состав нельзя будет изменить."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-primary"{% if not entry['items'] %} disabled{% endif %}>Отправить заявку в архив</button></form>
-<form method="post" action="/requests/grouped/cancel" data-co-confirm="Отменить черновик?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-secondary">Отменить черновик</button></form></div>
+<form method="post" action="/requests/grouped/submit" inert data-confirm="Отправить заявку в архив? Состав нельзя будет изменить."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-primary"{% if not entry['items'] %} disabled{% endif %}>Отправить заявку в архив</button></form>
+<form method="post" action="/requests/grouped/cancel" inert data-confirm="Отменить черновик?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-secondary">Отменить черновик</button></form></div>
 {% else %}
 <h3>Связанное отправление</h3>
 {% if parent.shipment_id %}<p>{{ parent.shipment_number }} · создано {{ parent.shipment_created_at.strftime('%d.%m.%Y %H:%M') }} · {{ 'Передано курьеру' if parent.shipment_status in ['in_transit','partially_received','received'] else 'Готовится' }}</p>
@@ -70,5 +66,5 @@
 {% endblock %}
 {% block scripts %}<script>
 const toggle=document.getElementById('co-search-toggle');
-if(toggle){const pane=document.getElementById('co-search-pane');toggle.addEventListener('click',()=>{pane.hidden=!pane.hidden;document.getElementById("query").value="";document.getElementById("co-matches").innerHTML='<p class="co-muted">Введите не менее двух символов ФИО.</p>';toggle.setAttribute('aria-expanded',String(!pane.hidden));if(!pane.hidden)document.getElementById('query').focus();});}
+if(toggle){const pane=document.getElementById('co-search-pane');toggle.addEventListener('click',()=>{pane.hidden=!pane.hidden;toggle.setAttribute('aria-expanded',String(!pane.hidden));if(!pane.hidden)document.getElementById('query').focus();});}
 </script>{% endblock %}

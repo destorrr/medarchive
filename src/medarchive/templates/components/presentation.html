@@ -8,7 +8,7 @@
 
 {% macro feedback(message, tone="neutral") -%}
 {% set safe_tone = tone if tone in ["neutral", "success", "warning", "error"] else "neutral" %}
-<div class="ma-feedback" data-tone="{{ safe_tone }}" role="{{ 'alert' if safe_tone == 'error' else 'status' }}">{{ message }}</div>
+<div class="ma-feedback flash flash-{{ safe_tone }}" data-tone="{{ safe_tone }}" role="{{ 'alert' if safe_tone == 'error' else 'status' }}">{{ message }}</div>
 {%- endmacro %}
 
 {% macro movement_chart(title, series, chart_id) %}

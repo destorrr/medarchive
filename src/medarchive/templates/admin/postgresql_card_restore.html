@@ -1,16 +1,20 @@
 {% extends "base.html" %}
+{% from "components/feedback.html" import entered, invalid, error_at with context %}
 {% block content %}
 <header class="page-header admin-page-header"><div><h1>Восстановление карт</h1><p class="page-description">Исправление ошибочного списания без изменения местонахождения карты.</p></div></header>
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 <section class="card operation-panel">
 <form method="get" action="/admin/card-restore"><label>ФИО пациента <input name="query" value="{{ query }}" required></label><button class="btn btn-secondary">Найти</button></form>
-{% if query %}
+{% if query or cards %}
 {% for card in cards %}
-<form method="post" action="/admin/card-restore">
+<form method="post" action="/admin/card-restore"
+    data-title="Восстановить карту?"
+    data-identity="№ {{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}"
+    inert data-confirm="Карта снова станет активной. Местонахождение не изменится.">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
 <p>{{ card.full_name }} · {{ card.card_number }} · {{ card.service_year }} · {{ card.origin_branch_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
 <input type="hidden" name="card_id" value="{{ card.id }}">
-<label>Причина восстановления <input name="reason" required></label>
+<label>Причина восстановления <input name="reason" {{ invalid('reason') }} value="{{ entered.get('reason', '') }}" required></label>
+{{ error_at('reason') }}
 <button class="btn btn-primary">Восстановить карту</button>
 </form>
 {% else %}<p>Списанных карт не найдено.</p>{% endfor %}

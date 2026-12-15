@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from fastapi.responses import RedirectResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from medarchive.config import Config
+from medarchive.feedback import install_feedback
 from medarchive.dependencies import init_dependencies
 
 
@@ -85,6 +86,8 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     # Jinja2 templates
     app.state.templates = Jinja2Templates(directory=str(package_dir / "templates"))
+
+    install_feedback(app)
 
     # Init dependencies
     init_dependencies(config)

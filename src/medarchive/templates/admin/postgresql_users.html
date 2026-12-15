@@ -1,16 +1,17 @@
 {% extends "base.html" %}
 {% block title %}Пользователи — Администрирование{% endblock %}
+{% from "components/feedback.html" import entered, invalid, error_at with context %}
 {% block content %}
 {% if creating %}
 <a class="btn btn-secondary" href="/admin/users">← К списку</a>
 <h1 class="admin-v6-detail-heading">Новый сотрудник</h1>
 <form class="admin-v6-form" method="post" action="/admin/users">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
-        <div class="form-group"><label for="new-username">Логин</label><input id="new-username" type="text" name="username" maxlength="128" autocomplete="off" required></div>
-        <div class="form-group"><label for="new-full-name">ФИО</label><input id="new-full-name" type="text" name="full_name" maxlength="255" required></div>
-        <div class="form-group"><label for="new-password">Пароль</label><input id="new-password" type="password" name="password" minlength="4" autocomplete="new-password" required><span class="field-hint">Не менее 4 символов</span></div>
-        <div class="form-group"><label for="new-role">Роль</label><select id="new-role" name="role" required><option value="" disabled selected>Выберите роль</option>{% for r in role_options %}<option value="{{ r.value }}">{{ r.label }}</option>{% endfor %}</select></div>
-        <div class="form-group" id="admin-branch-field"><label for="new-branch">Подотчётное подразделение</label><select id="new-branch" name="branch_id"><option value="">— Без филиала —</option>{% for b in branches %}{% if b.is_active %}<option value="{{ b.id }}">{{ b.code }} — {{ b.name }}</option>{% endif %}{% endfor %}</select></div>
+        <div class="form-group"><label for="new-username">Логин</label><input id="new-username" type="text" name="username" {{ invalid('username') }} maxlength="128" autocomplete="off" value="{{ entered.get('username', '') }}" required>{{ error_at('username') }}</div>
+        <div class="form-group"><label for="new-full-name">ФИО</label><input id="new-full-name" type="text" name="full_name" {{ invalid('full_name') }} maxlength="255" value="{{ entered.get('full_name', '') }}" required>{{ error_at('full_name') }}</div>
+        <div class="form-group"><label for="new-password">Пароль</label><input id="new-password" type="password" name="password" {{ invalid('password') }} minlength="4" autocomplete="new-password" required><span class="field-hint">Не менее 4 символов</span>{{ error_at('password') }}</div>
+        <div class="form-group"><label for="new-role">Роль</label><select id="new-role" name="role" {{ invalid('role') }} required><option value="" disabled {% if not entered.role %}selected{% endif %}>Выберите роль</option>{% for r in role_options %}<option value="{{ r.value }}" {% if entered.role == r.value %}selected{% endif %}>{{ r.label }}</option>{% endfor %}</select>{{ error_at('role') }}</div>
+        <div class="form-group" id="admin-branch-field"><label for="new-branch">Подотчётное подразделение</label><select id="new-branch" name="branch_id" {{ invalid('branch_id') }}><option value="">— Без филиала —</option>{% for b in branches %}{% if b.is_active %}<option value="{{ b.id }}" {% if entered.branch_id == b.id|string %}selected{% endif %}>{{ b.code }} — {{ b.name }}</option>{% endif %}{% endfor %}</select>{{ error_at('branch_id') }}</div>
         <div class="form-group" id="admin-system-field" hidden><label for="admin-system-unit">Подотчётное подразделение</label><select id="admin-system-unit" disabled></select></div><div class="form-group" id="admin-password-field"><label for="new-admin-password">Ваш пароль (при назначении администратора)</label><input id="new-admin-password" type="password" name="admin_password" autocomplete="current-password"></div>
         <div class="admin-form-submit"><button type="submit" class="btn btn-primary">Создать</button></div>
     </form>

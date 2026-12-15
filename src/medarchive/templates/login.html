@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="light">
     <title>Вход — МедАрхив</title>
     <link rel="stylesheet" href="/static/app.css">
+    <script src="/static/interactions.js"></script>
 </head>
 <body class="login-page">
     <main class="login-layout">
@@ -19,11 +20,11 @@
                 <h1 id="login-title">Вход в систему</h1>
                 <p class="page-description">Введите учётные данные, чтобы продолжить работу.</p>
             </header>
-            {% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
+            {% if error %}<div id="login-error" class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
             <form method="post" action="/login" class="login-form">
                 <div class="form-group">
                     <label for="username">Логин</label>
-                    <input type="text" id="username" name="username" autocomplete="username" required autofocus>
+                    <input type="text" id="username" name="username" autocomplete="username" value="{{ username|default('') }}" required autofocus {% if error %}aria-describedby="login-error"{% endif %}>
                 </div>
                 <div class="form-group">
                     <label for="password">Пароль</label>
