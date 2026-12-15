@@ -32,7 +32,7 @@ PASSWORD = "Browser-UI-2026"
 
 
 @pytest.fixture
-async def postgres_browser_server():
+async def postgres_browser_server(request):
     if not DATABASE_URL:
         pytest.skip("MEDARCHIVE_DATABASE_URL is not configured")
 
@@ -68,7 +68,7 @@ async def postgres_browser_server():
         ("browser-central", "central_office", None),
         ("browser-viewer", "viewer", None),
     ]
-    suffix = uuid.uuid4().hex[:12]
+    suffix = getattr(request, "param", None) or uuid.uuid4().hex[:12]
     users = [
         User(
             id=uuid.uuid4(),

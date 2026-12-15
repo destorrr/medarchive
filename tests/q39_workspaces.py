@@ -3,6 +3,7 @@ from base64 import b64decode
 import json
 import math
 import os
+import time
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from tests.test_postgresql_ui_browser_workspaces import DATABASE_URL, _login, po
 
 AUDIT = Path(__file__).resolve().parents[1] / "docs/uat/p07"
 SIZES = [(1920, 1080), (1536, 864), (1366, 768), (1280, 720), (1024, 600)]
+CAPTURES = {100: (1366, 768), 150: (1024, 600)}
 COURIER = "UAT-" + "Т" * 108
 
 
@@ -74,9 +76,11 @@ def browser_context(pw, profile, zoom):
     (default / "Preferences").write_text(json.dumps({
         "partition": {"default_zoom_level": {"x": math.log(zoom / 100, 1.2)}}
     }))
+    width, height = CAPTURES.get(zoom, (1366, 768))
     return pw.chromium.launch_persistent_context(
         profile, channel="chromium", executable_path=os.getenv("MEDARCHIVE_CHROMIUM_EXECUTABLE"),
-        headless=True, locale="ru-RU", reduced_motion="reduce", viewport={"width": 1366, "height": 768},
+        headless=True, locale="ru-RU", reduced_motion="reduce",
+        timezone_id="Asia/Krasnoyarsk", device_scale_factor=1, viewport=dict(width=width, height=height),
     )
 
 
@@ -188,20 +192,103 @@ def check_components(page, key):
         page.mouse.move(0, 0)
 
 
-def screenshot(page, path):
+def settled_size(page, cdp, zoom):
+    """Wait for DOM layout and CDP device bounds to agree across frames."""
+    width, height = CAPTURES[zoom]
+    previous = None
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        layout = page.evaluate("""async () => {
+            await document.fonts.ready;
+            await new Promise(requestAnimationFrame);
+            const root = document.documentElement;
+            return [innerWidth, innerHeight, devicePixelRatio, root.scrollWidth,
+                    root.scrollHeight, document.body.getBoundingClientRect().height];
+        }""")
+        vw, vh, scale, sw, sh, _ = layout
+        metrics = cdp.send("Page.getLayoutMetrics")
+        size = metrics["contentSize"]
+        viewport = metrics["layoutViewport"]
+        assert (viewport["clientWidth"], viewport["clientHeight"]) == (width, height)
+        assert abs(scale - zoom / 100) < .01
+        assert abs(vw * scale - width) <= 1 and abs(vh * scale - height) <= 1
+        # DOM scroll sizes are integer CSS pixels. Never use them as a crop.
+        matches = abs(sw * scale - size["width"]) <= scale and abs(sh * scale - size["height"]) <= scale
+        if matches and previous == (layout, size):
+            return size
+        previous = (layout, size) if matches else None
+    raise AssertionError(("Unstable screenshot geometry", layout, size))
+
+
+def screenshot(page, path, zoom):
     # Playwright full_page clips at CSS pixels under native Chromium zoom.
     # Capture the entire document in device pixels, including any overflow.
     cdp = page.context.new_cdp_session(page)
     try:
-        size = cdp.send("Page.getLayoutMetrics")["contentSize"]
-        data = cdp.send("Page.captureScreenshot", {
-            "clip": dict(size, scale=1), "captureBeyondViewport": True,
-        })
+        page.evaluate("window.scrollTo(0, 0)")
+        size = settled_size(page, cdp, zoom)
+        cdp.send("DOM.enable")
+        cdp.send("CSS.enable")
+        root = cdp.send("DOM.getDocument")["root"]["nodeId"]
+        heading = cdp.send("DOM.querySelector", {"nodeId": root, "selector": "main h1"})
+        fonts = cdp.send("CSS.getPlatformFontsForNode", heading)["fonts"]
+        assert {font["familyName"] for font in fonts} == {"Liberation Sans"}, fonts
+        # For a document exactly filling the viewport, capture its surface
+        # directly. Beyond-viewport emulation can re-evaluate media queries.
+        options = {}
+        if (size["width"], size["height"]) != CAPTURES[zoom]:
+            options = {"clip": dict(size, scale=1), "captureBeyondViewport": True}
+        data = cdp.send("Page.captureScreenshot", options)
+        assert cdp.send("Page.getLayoutMetrics")["contentSize"] == size
         path.write_bytes(b64decode(data["data"]))
+        with Image.open(path) as png:
+            assert png.size == (size["width"], size["height"])
     finally:
         cdp.detach()
 
 
+def test_stale_content_size_is_not_accepted():
+    """Replay the CI mismatch even on hosts where Chromium settles immediately."""
+    class Page:
+        def evaluate(self, script):
+            return [1366, 768, 1, 1366, 768, 768]
+
+    class Metrics:
+        def __init__(self):
+            self.heights = [864, 864, 768, 768]
+
+        def send(self, method):
+            assert method == "Page.getLayoutMetrics"
+            return {
+                "layoutViewport": {"clientWidth": 1366, "clientHeight": 768},
+                "contentSize": {"width": 1366, "height": self.heights.pop(0)},
+            }
+
+    cdp = Metrics()
+    assert settled_size(Page(), cdp, 100)["height"] == 768
+    assert not cdp.heights
+
+
+def test_capture_after_resize(tmp_path):
+    """A previous 864px viewport must not pad a 768px page or truncate a tall one."""
+    with sync_playwright() as pw, browser_context(pw, tmp_path / "resize", 100) as context:
+        page = context.pages[0]
+        page.set_content("""<!doctype html><style>
+          body {margin:0;min-height:100vh;font-family:Arial,sans-serif} h1 {margin:0}
+        </style><main><h1>Заявки на карты из архива</h1></main>""")
+        for content, expected in ((0, 768), (1040, 1040), (0, 768)):
+            page.set_viewport_size(dict(width=1536, height=864))
+            page.evaluate("h => document.querySelector('main').style.height = h + 'px'", content)
+            assert page.evaluate("innerHeight") == 864
+            page.set_viewport_size(dict(width=1366, height=768))
+            path = tmp_path / "resize.png"
+            screenshot(page, path, 100)
+            with Image.open(path) as png:
+                assert png.size == (1366, expected)
+
+
+# Q39 has its own empty database. Keep visible login, shelf and card values stable.
+@pytest.mark.parametrize("postgres_browser_server", ["000000000039"], indirect=True)
 def test_q39(workspaces, tmp_path):
     url, suffix, box, placed = workspaces
     out = Path(os.environ.get("MEDARCHIVE_Q39_ARTIFACTS", tmp_path / "q39"))
@@ -225,8 +312,8 @@ def test_q39(workspaces, tmp_path):
             with browser_context(pw, tmp_path / str(zoom), zoom) as context:
                 page = context.pages[0]
                 page.set_default_timeout(7000)
-                page.on("dialog", unexpected_dialog)
-                page.on("pageerror", lambda error: events.append(str(error)))
+                context.on("dialog", unexpected_dialog)
+                context.on("weberror", lambda error: events.append(str(error.error)))
                 for role, paths in cases.items():
                     context.clear_cookies()
                     _login(page, url, f"browser-{role}-{suffix}")
@@ -238,6 +325,18 @@ def test_q39(workspaces, tmp_path):
                         prepare(page, key)
                         page.mouse.move(0, 0)
                         page.evaluate("window.scrollTo(0,0)")
+                        if zoom in CAPTURES and key in REVIEW:
+                            # A new page inherits the fixed context viewport, with no
+                            # previous resize, focus traversal or scroll position.
+                            with context.new_page() as visual:
+                                response = visual.goto(url + path)
+                                assert response.status == 200 and visual.url == url + path
+                                prepare(visual, key)
+                                visual.mouse.move(0, 0)
+                                if key in ("branch-requests", "central-requests"):
+                                    expect(visual.locator("tbody tr")).to_have_count(1)
+                                    expect(visual.locator("tbody .co-tag")).to_have_text("Черновик")
+                                screenshot(visual, out / f"{key}-{zoom}.png", zoom)
                         for width, height in SIZES:
                             page.set_viewport_size(dict(width=width, height=height))
                             page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => resolve()))")
@@ -247,8 +346,6 @@ def test_q39(workspaces, tmp_path):
                             assert abs(metrics["dpr"] - zoom / 100) < .01
                             assert abs(metrics["vw"] - width * 100 / zoom) <= 1
                             assert abs(metrics["vh"] - height * 100 / zoom) <= 1
-                            if key in REVIEW and (width, zoom) in ((1366, 100), (1024, 150)):
-                                screenshot(page, out / f"{key}-{zoom}.png")
                             page.locator(".skip-link").focus()
                             page.keyboard.press("Tab")
                             assert page.evaluate("document.activeElement.matches(':focus-visible')")

@@ -16,7 +16,7 @@ HEAD проверять в GitHub; контрольная точка не озн
 
 ## Следующий шаг
 
-Проверить P07-06B на точном HEAD PR из `feature/uat-p07-06b-design-system`. Сверить обязательные CI, [пары скриншотов](docs/uat/p07/design-system/README.md) и артефакт medarchive-q39. F03, F04, F05, F19 и F23 остаются на проверке. Следующие пакеты не начаты.
+Проверить P07-06B с исправлением воспроизводимости Q39 (P07-06B-FIX-01) на точном HEAD [PR #12](https://github.com/destorrr/medarchive/pull/12) из `feature/uat-p07-06b-design-system`. Сверить обязательные CI, [пары скриншотов](docs/uat/p07/design-system/README.md) и артефакт medarchive-q39. F03, F04, F05, F19 и F23 остаются на проверке. Следующие пакеты не начаты.
 
 ## Предыдущие решения и границы работы
 
