@@ -75,6 +75,8 @@
 
 ## P07-F03
 
+**Актуальный статус: технически принят 15.12.2026; PR #12 интегрирован (230a9a3). Пользовательская UAT открыта.** См. [протокол](P07-06B-DESIGN-SYSTEM.md).
+
 [Реализация P07-06B](P07-06B-DESIGN-SYSTEM.md#трассировка) на проверке · [До и после](p07/design-system/README.md). Исходное наблюдение сохранено.
 
 **P1 · Кнопки филиала разрываются между строками** · Ф, S13 · Q9, Q16–17
@@ -91,6 +93,8 @@
 
 ## P07-F04
 
+**Актуальный статус: технически принят 15.12.2026; PR #12 интегрирован (230a9a3). Пользовательская UAT открыта.** См. [протокол](P07-06B-DESIGN-SYSTEM.md).
+
 [Реализация P07-06B](P07-06B-DESIGN-SYSTEM.md#трассировка) на проверке · [До и после](p07/design-system/README.md). Исходное наблюдение сохранено.
 
 **P1 · В архиве перекрыты ссылки печати** · АР, S20 · Q16, Q28
@@ -106,6 +110,8 @@
 Компоненты — [postgresql_placement.html:97](../../src/medarchive/templates/postgresql_placement.html#L97) · [box_print.html:1](../../src/medarchive/templates/components/box_print.html#L1) · [app.css:292](../../src/medarchive/static/app.css#L292) · [app.css:330](../../src/medarchive/static/app.css#L330)
 
 ## P07-F05
+
+**Актуальный статус: технически принят 15.12.2026; PR #12 интегрирован (230a9a3). Пользовательская UAT открыта.** См. [протокол](P07-06B-DESIGN-SYSTEM.md).
 
 [Реализация P07-06B](P07-06B-DESIGN-SYSTEM.md#трассировка) на проверке · [До и после](p07/design-system/README.md). Исходное наблюдение сохранено.
 
@@ -309,6 +315,8 @@
 
 ## P07-F19
 
+**Актуальный статус: технически принят 15.12.2026; PR #12 интегрирован (230a9a3). Пользовательская UAT открыта.** См. [протокол](P07-06B-DESIGN-SYSTEM.md).
+
 [Реализация P07-06B](P07-06B-DESIGN-SYSTEM.md#трассировка) на проверке · [До и после](p07/design-system/README.md). Исходное наблюдение сохранено.
 
 **P2 · Ссылка на аналитику почти сливается с шапкой** · АД, АР, ЦО по праву, S03 и S33 · Q9, Q18, Q35
@@ -366,6 +374,8 @@
 Компоненты — [postgresql_dashboard.py:1276](../../src/medarchive/routers/postgresql_dashboard.py#L1276) · [postgresql_admin_pages.py:786](../../src/medarchive/routers/postgresql_admin_pages.py#L786) · [postgresql_user_detail.html:47](../../src/medarchive/templates/admin/postgresql_user_detail.html#L47)
 
 ## P07-F23
+
+**Актуальный статус: технически принят 15.12.2026; PR #12 интегрирован (230a9a3). Пользовательская UAT открыта.** См. [протокол](P07-06B-DESIGN-SYSTEM.md).
 
 [Реализация P07-06B](P07-06B-DESIGN-SYSTEM.md#трассировка) на проверке · [До и после](p07/design-system/README.md). Исходное наблюдение сохранено.
 
