@@ -1,0 +1,29 @@
+BEGIN
+PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit|2026-12-15|0069_box_logistics
+uq_card_identity|UNIQUE (card_number, full_name, date_of_birth, service_year, origin_branch_id)
+ck_card_year|CHECK (((service_year >= 1) AND (service_year <= 9999)))
+ck_box_mode|CHECK ((((packing_mode = 'initial'::text) AND (origin_branch_id IS NOT NULL) AND (service_year IS NOT NULL) AND ((service_year >= 1) AND (service_year <= 9999))) OR ((packing_mode = 'mixed'::text) AND (service_year IS NULL))))
+boxes|initial|2|1
+boxes|initial|1899|1
+boxes|initial|1900|2
+boxes|initial|2000|2
+boxes|initial|2024|3
+boxes|initial|2025|1
+boxes|initial|2026|4
+boxes|initial|2027|2
+boxes|initial|9999|1
+boxes|mixed||6
+cards|2023|72
+cards|2024|3
+cards|2025|1
+cards|2026|3
+cards|2027|4
+route|1|branch|archive|received
+route|2|archive|branch|received
+route|3|branch|central_office|received
+route|4|central_office|archive|received
+route|5|archive|central_office|received
+route|6|branch|archive|cancelled
+route|7|branch|archive|received
+route|8|central_office|archive|cancelled
+COMMIT
