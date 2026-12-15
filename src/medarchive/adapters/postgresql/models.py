@@ -113,7 +113,7 @@ class Card(Base):
     __table_args__ = (
         UniqueConstraint("card_number", "full_name", "date_of_birth", "service_year", "origin_branch_id",
                          name="uq_card_identity"),
-        CheckConstraint("service_year BETWEEN 1 AND 9999", name="ck_card_year"),
+        CheckConstraint("service_year BETWEEN 1900 AND 9999", name="ck_card_year"),
         CheckConstraint("status IN ('active', 'inactive', 'under_review', 'written_off')", name="cards_status_check"),
         CheckConstraint(
             "custody_status IN ('available', 'at_court', 'at_insurance', 'at_external_organization')",
@@ -166,7 +166,7 @@ class Box(Base):
     __table_args__ = (
         CheckConstraint("status IN ('active', 'written_off', 'under_review')", name="boxes_status_check"),
         CheckConstraint("(packing_mode='initial' AND origin_branch_id IS NOT NULL AND service_year IS NOT NULL "
-                        "AND service_year BETWEEN 1 AND 9999) OR (packing_mode='mixed' AND service_year IS NULL)",
+                        "AND service_year BETWEEN 1900 AND 9999) OR (packing_mode='mixed' AND service_year IS NULL)",
                         name="ck_box_mode"),
         CheckConstraint(
             "(current_location_id IS NOT NULL AND current_shipment_id IS NULL) OR "

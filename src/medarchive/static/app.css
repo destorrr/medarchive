@@ -1004,6 +1004,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .branch-v8 .btn { font-size:inherit; font-weight:400; border-radius:9px; padding:10px 14px; min-height:0; line-height:1.25; }
 .branch-v8 .branch-actions { display:flex; flex-wrap:wrap; align-items:center; gap:9px; }
 .branch-v8 .branch-create { margin:22px 0 8px; }
+.branch-v8 #year-hint { display:block; font-size:13px; font-weight:400; }
 .branch-v8 .branch-small { font-size:13px; }
 .branch-v8 .branch-chip { background:#e4f4ed; color:#13674c; border-radius:30px; padding:7px 11px; font-size:13px; font-weight:700; }
 .branch-v8 .branch-print { margin-left:auto; }

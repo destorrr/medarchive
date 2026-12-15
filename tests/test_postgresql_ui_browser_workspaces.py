@@ -1340,3 +1340,52 @@ def test_p05_print(postgres_browser_server, print_examples, postgres_chromium, t
         assert admin.request.get(url + "/label").status == 200
     finally:
         admin.close()
+
+
+def test_q15_branch_year(postgres_browser_server, postgres_chromium, tmp_path):
+    base_url, suffix, target = postgres_browser_server
+    assert target
+    context = postgres_chromium.new_context(timezone_id="Pacific/Kiritimati", viewport={"width": 1024, "height": 600})
+    try:
+        page = context.new_page()
+        _login(page, base_url, f"browser-branch-{suffix}")
+        page.wait_for_url("**/packing")
+        field = page.locator('input[name="service_year"]')
+        current = int(field.get_attribute("data-year"))
+        hint = page.locator("#year-hint")
+        assert "1900" in hint.inner_text() and str(current) in hint.inner_text()
+        mode = page.locator('select[name="packing_mode"]')
+        field.fill("2")
+        mode.select_option("mixed")
+        assert field.is_hidden() and field.is_disabled()
+        assert field.evaluate("e => !new FormData(e.form).has('service_year') && e.form.checkValidity()")
+        mode.select_option("initial")
+        assert field.is_visible() and field.input_value() == "2"
+        artifact_dir = Path(os.environ.get("MEDARCHIVE_UI_ARTIFACTS", tmp_path))
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        for action, accepted in [("Создать коробку", 1900), ("Сохранить год", current)]:
+            if accepted == current:
+                page.get_by_text("Изменить год", exact=True).click()
+            button = page.get_by_role("button", name=action, exact=True)
+            for raw in ("", "2", "1899", "01900", "+1900", "1900 ", "2e3", "2000.0", "１９００", str(current + 1)):
+                field.fill(raw)
+                assert field.evaluate("e => !e.checkValidity() && e.validationMessage.includes('1900')")
+            button.click()
+            assert field.input_value() == str(current + 1)
+            field.fill(str(accepted))
+            assert field.evaluate("e => e.checkValidity()")
+            assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+            page.screenshot(path=artifact_dir / f"q15-{accepted}.png", full_page=True)
+            with page.expect_navigation(wait_until="domcontentloaded"):
+                button.click()
+        page.get_by_text("Изменить год", exact=True).click()
+        assert field.input_value() == str(current)
+        field.fill(str(current + 1))
+        assert not field.evaluate("e => e.checkValidity()")
+        # A tab wakes up after midnight. Only the server signal changes its limit.
+        page.route("**/packing", lambda route: route.fulfill(json={"year": current + 1, "remaining_ms": 60000}))
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        page.wait_for_function("document.querySelector('[name=service_year]').checkValidity()")
+        assert str(current + 1) in hint.inner_text() and field.input_value() == str(current + 1)
+    finally:
+        context.close()

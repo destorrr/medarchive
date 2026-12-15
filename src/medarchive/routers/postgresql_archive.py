@@ -33,6 +33,7 @@ from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.postgresql_archive_workflow import PostgreSQLArchiveWorkflow
 from medarchive.services.postgresql_grouped_requests import PostgreSQLGroupedRequests
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
+from medarchive.services.service_year import reject_year_override
 from medarchive.services.postgresql_manifest import manifest_cards
 
 
@@ -586,6 +587,7 @@ async def create_internal_box(
         archive = await _archive_location(session)
         if archive is None:
             raise ValueError("Архивная локация не настроена")
+        await reject_year_override(request)
         box = await PostgreSQLShipmentWorkflow(session).create_box(
             location_id=archive.id, actor_id=user.id, card_ids=card_ids, command_id=command_id
         )
@@ -1156,6 +1158,7 @@ async def grouped_archive_action(
                     AND NOT EXISTS (SELECT FROM shipments WHERE request_id=r.id))
             """), {"rid": request_id}):
                 raise HTTPException(409)
+            await reject_year_override(request)
             await PostgreSQLShipmentWorkflow(session).create_box(
                 location_id=archive.id, actor_id=user.id, command_id=command_id)
         elif action == "draft" and courier_id:

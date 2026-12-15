@@ -43,7 +43,7 @@ jobs:
         run: |
           expected_head="$(python -c 'from alembic.config import Config; from alembic.script import ScriptDirectory; h=ScriptDirectory.from_config(Config("alembic.ini")).get_current_head(); assert h; print(h)')"
           test -n "$expected_head"
-          test "$expected_head" = 0069_box_logistics
+          test "$expected_head" = 0071_service_year
           echo "CURRENT_HEAD=$expected_head" >> "$GITHUB_ENV"
           echo "EXPECTED_ALEMBIC_HEAD=0067_system_units" >> "$GITHUB_ENV"
       - name: Bootstrap isolated database principals
@@ -244,6 +244,28 @@ jobs:
           grep -q 'box_origin' "$RUNNER_TEMP/0068-blocked.log"
           test "$(psql "$ADMIN_URL" -XAtc 'SELECT version_num FROM alembic_version')" = "$EXPECTED_ALEMBIC_HEAD"
           export MEDARCHIVE_0068_EVIDENCE_FILE="$RUNNER_TEMP/0068-evidence.json"
+          cp "$MEDARCHIVE_0068_EVIDENCE_FILE" "$RUNNER_TEMP/q15-evidence.json"
+          MEDARCHIVE_Q15_READ_URL="$ADMIN_URL" python scripts/q15_preflight.py
+          # Consistent evidence still fails Q15 when the entire initial box has year 2.
+          bad="$RUNNER_TEMP/q15-invalid.json"
+          python - "$MEDARCHIVE_0068_EVIDENCE_FILE" "$bad" <<'PYTHON'
+          import json, sys
+          from pathlib import Path
+          evidence = json.loads(Path(sys.argv[1]).read_text())
+          for row in evidence["years"] + evidence["origins"]:
+              row["service_year"] = 2
+          Path(sys.argv[2]).write_text(json.dumps(evidence))
+          PYTHON
+          if MEDARCHIVE_0068_EVIDENCE_FILE="$bad" MEDARCHIVE_Q15_READ_URL="$ADMIN_URL" python scripts/q15_preflight.py >"$RUNNER_TEMP/q15-import.json"; then
+            exit 1
+          fi
+          grep -q '"card_year": 3' "$RUNNER_TEMP/q15-import.json"
+          if MEDARCHIVE_0068_EVIDENCE_FILE="$bad" alembic upgrade head >"$RUNNER_TEMP/q15-import.log" 2>&1; then
+            exit 1
+          fi
+          grep -q 'Q15 preflight blocked: box_year, card_year' "$RUNNER_TEMP/q15-import.log"
+          test "$(psql "$ADMIN_URL" -XAtc 'SELECT version_num FROM alembic_version')" = "$EXPECTED_ALEMBIC_HEAD"
+          rm -f "$bad"
           alembic upgrade 0068_cards_boxes
           python -m tests.migrations.check_cards_boxes
       - name: Check 0068 blockers, populated 0069, ACL, history and competing reservations
@@ -258,9 +280,42 @@ jobs:
           fi
           grep -q '0069 preflight blocked' "$RUNNER_TEMP/0069-blocked.log"
           python -m tests.migrations.check_box_logistics before
+          alembic upgrade 0069_box_logistics
+          export EXPECTED_ALEMBIC_HEAD=0069_box_logistics
+          python -m tests.migrations.check_box_logistics after
+      - name: P07-06A Q15 populated 0069, restore, dirty rollback, staged validation and year race
+        env:
+          P00_RUNTIME_PASSWORD: ci-runtime-only
+        run: |
+          export EXPECTED_ALEMBIC_HEAD=0069_box_logistics
+          python -m tests.migrations.check_q15 before
+          export PATH="$RUNNER_TEMP/postgresql16-client:$PATH"
+          export MEDARCHIVE_BACKUP_DIR="$(mktemp -d "$RUNNER_TEMP/q15.XXXXXX")"
+          dump="$MEDARCHIVE_BACKUP_DIR/q15.dump"
+          # Synthetic data only. Keep the 0069 grants and owners in this same-cluster rehearsal.
+          pg_dump --format=custom --file="$dump" "$ADMIN_URL"
+          psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE medarchive_i01_q15'
+          copy="${ADMIN_URL}_q15"
+          psql "$copy" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE, CREATE ON SCHEMA public TO medarchive_owner'
+          pg_restore --exit-on-error --dbname="$copy" "$dump"
+          (
+            export MEDARCHIVE_MIGRATION_DATABASE_URL="${MEDARCHIVE_MIGRATION_DATABASE_URL}_q15"
+            python -m tests.migrations.check_q15 seed
+            if alembic upgrade head >"$RUNNER_TEMP/q15-blocked.log" 2>&1; then
+              echo 'Invalid historical years accepted' >&2
+              exit 1
+            fi
+            grep -q 'Q15 preflight blocked: box_year, card_year' "$RUNNER_TEMP/q15-blocked.log"
+            python -m tests.migrations.check_q15 blocked
+            alembic upgrade 0070_year_guards
+            EXPECTED_ALEMBIC_HEAD=0070_year_guards python -m tests.migrations.check_q15 guarded
+            alembic upgrade head
+            MEDARCHIVE_Q15_READ_URL="$copy" python scripts/q15_preflight.py
+          )
           alembic upgrade head
           export EXPECTED_ALEMBIC_HEAD="$CURRENT_HEAD"
-          python -m tests.migrations.check_box_logistics after
+          python -m tests.migrations.check_q15 after
+          rm -f "$dump" "$RUNNER_TEMP"/q15-{before,dirty,evidence}.json
           echo "EXPECTED_ALEMBIC_HEAD=$CURRENT_HEAD" >> "$GITHUB_ENV"
       - name: Verify dedicated offline rejection and legacy fallback
         run: |
@@ -335,7 +390,7 @@ jobs:
           psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $cutover$
           BEGIN
-            IF (SELECT version_num FROM public.alembic_version) <> '0069_box_logistics'
+            IF (SELECT version_num FROM public.alembic_version) <> '0071_service_year'
               OR to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
               OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard' AND tgenabled='O')
               OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
