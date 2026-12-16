@@ -1,9 +1,10 @@
+{% if workspace != "archive" %}
 <form method="post" action="/packing/resolve-qr" data-lookup="scan" hx-post="/packing/resolve-qr"
       hx-target="#qr-matches-{{ target.id }}" hx-sync="this:replace" class="{{ scan_class }}">
   <input type="hidden" name="box_id" value="{{ target.id }}">
-  {% if workspace == "archive" %}<input type="hidden" name="scan_source" value="{{ 'storage' if request.url.path == '/storage' else 'placement' }}">{% endif %}
   <label for="scan-{{ target.id }}"><strong>▣ Сканируйте QR медицинской карты</strong></label>
   <input id="scan-{{ target.id }}" name="qr_payload" aria-describedby="qr-matches-{{ target.id }}" autocomplete="off" spellcheck="false"
          placeholder="Поиск зарегистрированной карты" required>
 </form>
 <div id="qr-matches-{{ target.id }}" aria-live="polite"></div>
+{% endif %}

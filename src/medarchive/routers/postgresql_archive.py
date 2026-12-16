@@ -492,6 +492,7 @@ async def archive_add_card_to_internal_box(
     box_id: uuid.UUID = Form(...),
     card_id: uuid.UUID = Form(...),
     command_id: uuid.UUID | None = Form(None),
+    return_storage: bool = Form(False),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
@@ -503,18 +504,20 @@ async def archive_add_card_to_internal_box(
     except ValueError as exc:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(str(exc), safe=""), 303)
         return await placement_page(request, error=str(exc), user=user, session=session)
     except IntegrityError:
         await session.rollback()
         await session.refresh(user)
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote("Не удалось изменить состав коробки.", safe=""), 303)
         return await placement_page(
             request, error="Не удалось изменить состав коробки.",
             user=user, session=session,
         )
-    origin = (await request.form()).get("scan_source")
-    if origin in ("storage", "placement"):
-        target = f"/storage?box_id={box_id}&" if origin == "storage" else "/placement?"
-        return RedirectResponse(f"{target}message=Карта+добавлена+во+внутреннюю+коробку#scan-{box_id}", 303)
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={box_id}&message=Карта+добавлена+во+внутреннюю+коробку", 303)
     return RedirectResponse("/placement?message=Карта+добавлена+во+внутреннюю+коробку", status_code=303)
 
 

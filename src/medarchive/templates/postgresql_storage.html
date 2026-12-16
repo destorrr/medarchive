@@ -121,7 +121,13 @@ function archiveReportToggle(button,kind) {
 {% for c in detail.cards %}<tr><td>{{ c.card_number }} {% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card/{{ c.id }}">История</a>{% endif %}</td><td>{{ c.full_name }} · {{ c.service_year }} · {{ c.origin_branch_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% if workspace == 'archive' %}
-{% with target=detail.box, scan_class="archive-v14-sub" %}{% include "components/packing_scan.html" %}{% endwith %}
+{% if available_cards %}
+<form method="post" action="/placement/add-card" class="archive-v14-sub">
+<h3>Добавить карту в коробку</h3>
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
+<label>Карта без коробки <select name="card_id" required><option value="">Выберите карту</option>{% for card in available_cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin }}</option>{% endfor %}</select></label>
+<button class="btn btn-primary">Добавить карту</button></form>
+{% endif %}
 <div class="archive-v14-sub"><h3>Перегруппировка карт</h3><p class="muted">Выберите конкретные карты и коробку назначения. Для новой коробки размещение выполняется отдельно.</p><button type="button" class="btn btn-secondary" {% if not detail.cards or not (detail.cards|rejectattr('reserved')|list) %}disabled{% endif %} onclick="document.getElementById('repack-dialog').showModal()">Переложить карты</button>
 <dialog id="repack-dialog"><h2>Перегруппировка из {{ detail.box.box_number }}</h2>
 <form method="post" action="/placement/repack" data-selection="card_ids">

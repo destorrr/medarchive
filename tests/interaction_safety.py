@@ -341,16 +341,12 @@ def test_scan_and_dispatch(examples, ui):
             page.screenshot(path=out / "scan-choice.png")
         return field, target
 
-    for role, path in [("branch", "/packing?box_id="), ("archive", "/placement?selected_box="),
-                       ("central", "/central/packing?box_id=")]:
+    for role, path in [("branch", "/packing?box_id="), ("central", "/central/packing?box_id=")]:
         page = open_as(role)
         if role == "branch":
             page.goto(url + "/packing")
             cancel(page, page.locator('form[action="/packing/write-off-box"] button:enabled').first)
         field, target = scan(page, role, path)
-        if role == "archive":
-            cancel(page, page.locator('form[action="/placement/write-off-box"] button'))
-            field, target = scan(page, role, "/storage?box_id=")
         with page.expect_navigation():
             target.locator("form").filter(has_text="2022").locator("button").click()
         expect(field).to_be_focused()
@@ -362,6 +358,22 @@ def test_scan_and_dispatch(examples, ui):
         if role == "branch":
             cancel(page, page.locator('form[action="/packing/remove-card"] button'))
 
+    archive_page = open_as("archive")
+    box = boxes["archive"]
+    archive_page.goto(url + "/placement?selected_box=" + box)
+    expect(archive_page.locator('[name="qr_payload"]')).to_have_count(0)
+    cancel(archive_page, archive_page.locator('form[action="/placement/write-off-box"] button'))
+    archive_page.goto(url + "/storage?box_id=" + box)
+    expect(archive_page.locator('[name="qr_payload"]')).to_have_count(0)
+    manual = archive_page.locator('form[action="/placement/add-card"]')
+    manual.locator("select").select_option(str(cards["archive", 2022]))
+    manual.get_by_role("button", name="Добавить карту").click()
+    expect(archive_page.locator(".flash-success")).to_be_visible()
+    assert read("select count(*), min(card_id::text) from box_card_memberships where box_id=$1",
+                box) == (1, str(cards["archive", 2022]))
+    archive_page.screenshot(path=out / "archive-manual-packing.png", full_page=True)
+
+    page = open_as("central")
     box = boxes["central"]
     for origin in ("packing", "transfer"):
         page.goto(url + "/central/" + origin)

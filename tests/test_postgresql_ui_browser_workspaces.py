@@ -936,7 +936,16 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 _login(unauthorized_page, base_url, f"browser-archive-{suffix}")
                 assert unauthorized_page.goto(cycle_url).status == 403
             open_object("requests", request_number, request_number)
-            assert admin_page.get_by_role("region", name="Состав").get_by_role("cell", name=number, exact=True).is_visible()
+            # Removing and re-adding a card retains the removed historical item.
+            request_rows = admin_page.get_by_role("region", name="Состав").get_by_role("row").filter(
+                has=admin_page.get_by_role("cell", name=number, exact=True)
+            )
+            assert request_rows.count() == 2, request_rows.all_inner_texts()
+            excluded = request_rows.filter(has_text="Исключена заявителем")
+            assert excluded.count() == 1 and excluded.is_visible()
+            current = request_rows.filter(has_not_text="Исключена заявителем")
+            assert current.count() == 1 and current.is_visible()
+            assert "2024" in current.inner_text()
     finally:
         context.close()
 

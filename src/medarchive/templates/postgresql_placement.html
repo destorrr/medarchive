@@ -60,7 +60,6 @@
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><button class="btn btn-danger-ghost" type="submit">Списать пустую коробку</button></form></div>
             {% endif %}
             {% if cards %}
-            {% with target=item.box, scan_class="placement-inline-form" %}{% include "components/packing_scan.html" %}{% endwith %}
     <form method="post" action="/placement/add-card" class="placement-inline-form">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><label class="sr-only" for="add-card-{{ item.box.id }}">Добавить карту в коробку</label><select id="add-card-{{ item.box.id }}" name="card_id" required><option value="">— Добавить отдельную карту —</option>{% for card in cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</option>{% endfor %}</select><button class="btn btn-secondary" type="submit">Добавить</button></form>
             {% endif %}

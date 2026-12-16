@@ -843,6 +843,24 @@ async def storage_page(
     def link(**updates):
         return request.url.path + "?" + urlencode({**filters,"view":view,**updates})
     ctx = _dashboard_context(request,user,None)
+    available_cards = []
+    if detail and user.role == "archive":
+        available_cards = (await session.execute(text("""
+            SELECT c.id,c.card_number,c.full_name,c.service_year,br.name AS origin
+            FROM cards c JOIN branches br ON br.id=c.origin_branch_id
+            JOIN boxes b ON b.id=:box_id AND b.current_location_id=c.current_location_id
+            WHERE c.status='active' AND c.custody_status='available' AND c.current_shipment_id IS NULL
+              AND (b.service_year IS NULL OR b.service_year=c.service_year)
+              AND NOT EXISTS (SELECT 1 FROM box_card_memberships m WHERE m.card_id=c.id AND m.removed_at IS NULL)
+              AND NOT EXISTS (SELECT 1 FROM card_placements p WHERE p.card_id=c.id AND p.removed_at IS NULL)
+              AND NOT EXISTS (SELECT 1 FROM archive_request_items i WHERE i.card_id=c.id AND i.reservation_active)
+              AND NOT EXISTS (SELECT 1 FROM card_writeoff_requests w WHERE w.card_id=c.id AND w.status IN ('submitted','processing'))
+              AND NOT EXISTS (SELECT 1 FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
+                  WHERE sc.card_id=c.id AND s.status IN ('draft','in_transit','partially_received') AND sc.received_at IS NULL)
+              AND NOT EXISTS (SELECT 1 FROM shipment_boxes sb JOIN shipments s ON s.id=sb.shipment_id
+                  WHERE sb.box_id=b.id AND s.status IN ('draft','in_transit','partially_received','exception') AND sb.received_at IS NULL)
+            ORDER BY c.full_name,c.card_number,c.service_year,c.id
+        """), {"box_id": box_id})).mappings().all()
     occupancy_rows = await storage_rows(session, placement="placed") if archive_occupancy else []
     report_sections = {}
     if archive_occupancy:
@@ -858,7 +876,7 @@ async def storage_page(
                rows=rows[(page-1)*50:page*50], total=len(rows),
                total_cards=sum(r["card_count"] for r in rows),
                placed=sum(r["placement_id"] is not None for r in rows),
-               detail=detail, page=page, has_next=page*50<len(rows), link=link)
+               detail=detail, available_cards=available_cards, page=page, has_next=page*50<len(rows), link=link)
     return request.app.state.templates.TemplateResponse(
         request=request,name="postgresql_storage.html",context=ctx)
 
