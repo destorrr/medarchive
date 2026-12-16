@@ -1,22 +1,24 @@
 {% extends "base.html" %}
 {% from "components/box_print.html" import print_actions %}
+{% from "components/feedback.html" import entered, invalid, error_at with context %}
 {% block content %}
 {% set states = {'free':'Свободна','draft':'В черновике','transit':'Передана'} %}
 <section class="co-v11-request">
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 {% if not selected_box %}
 <h1>Отправка коробок из ЦО в архив</h1>
 <p class="co-muted">Создание и наполнение коробок. Добавлять можно только карты на балансе ЦО, не находящиеся на внешнем хранении. Новые карты здесь не создаются.</p>
 <div class="co-actions"><form method="post" action="/central/packing/new-box"><input type="hidden" name="command_id" value="{{ command_key() }}"><button class="btn btn-primary">Создать коробку</button></form><a class="btn btn-secondary" href="/shipments">К списку отправлений</a></div>
 <h3>Коробки</h3>
 {% for item in box_items %}<div class="co-item co-row co-between packing-box-item"><div><b>{{ item.box.box_number }}</b> · <span class="co-tag" data-state="{{ item.state }}">{{ states[item.state] }}</span> · {{ item.cards|length }} карт
-<div><small>Создана: {{ item.box.created_at.strftime('%d.%m.%Y %H:%M') }}</small></div></div><div class="co-row"><a class="btn btn-secondary" href="/central/packing?box_id={{ item.box.id }}">Открыть</a>{% if item.state == 'free' and not item.cards %}<form method="post" action="/central/packing/write-off-box" data-co-confirm="Списать пустую коробку?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><button class="btn btn-secondary">Списать</button></form>{% endif %}</div></div>{% else %}<p class="co-muted">Коробок пока нет.</p>{% endfor %}
+<div><small>Создана: {{ item.box.created_at.strftime('%d.%m.%Y %H:%M') }}</small></div></div><div class="co-row"><a class="btn btn-secondary" href="/central/packing?box_id={{ item.box.id }}">Открыть</a>{% if item.state == 'free' and not item.cards %}<form method="post" action="/central/packing/write-off-box" inert data-confirm="Списать пустую коробку?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><button class="btn btn-secondary">Списать</button></form>{% endif %}</div></div>{% else %}<p class="co-muted">Коробок пока нет.</p>{% endfor %}
 <h3>Подготовка отправления</h3><p>Отметьте непустые свободные коробки, выберите курьера и создайте черновик.</p>
-<form method="post" action="/central/transfer/draft" id="co-dispatch">
+<form method="post" data-selection="box_id" action="/central/transfer/draft" id="co-dispatch">
+<input type="hidden" name="source" value="packing">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
 {% if destination %}<input type="hidden" name="to_location_id" value="{{ destination.id }}">{% endif %}
-{% for item in box_items if item.state == 'free' and item.cards %}<div class="co-item"><label><input type="checkbox" name="box_id" value="{{ item.box.id }}"> {{ item.box.box_number }} · {{ item.cards|length }} карт</label></div>{% else %}<p class="co-muted">Нет наполненных свободных коробок.</p>{% endfor %}
-<div class="co-row"><label>Курьер <select name="courier_id" required><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}">{{ courier.full_name }}</option>{% endfor %}</select></label><button class="btn btn-primary" id="co-draft-submit" disabled>Создать черновик отправления</button></div>
+{% for item in box_items if item.state == 'free' and item.cards %}<div class="co-item"><label><input type="checkbox" name="box_id" {% if loop.first %}{{ invalid('box_id') }}{% endif %} value="{{ item.box.id }}" {% if item.box.id in entered.get('box_ids', []) %}checked{% endif %}> {{ item.box.box_number }} · {{ item.cards|length }} карт</label></div>{% else %}<p class="co-muted">Нет наполненных свободных коробок.</p>{% endfor %}
+{{ error_at('box_id') }}
+<div class="co-row"><label>Курьер <select name="courier_id" required><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}" {% if courier.id == entered.courier_id %}selected{% endif %}>{{ courier.full_name }}</option>{% endfor %}</select></label><button class="btn btn-primary" id="co-draft-submit" disabled>Создать черновик отправления</button></div>
 </form>
 {% else %}{% set item = box_items[0] %}
 <h1>Наполнение коробки</h1>
@@ -37,10 +39,5 @@
 const dispatch=document.getElementById('co-dispatch');
 if(dispatch){const submit=document.getElementById('co-draft-submit');const update=()=>{submit.disabled=!dispatch.querySelector('input[name="box_id"]:checked')||!dispatch.querySelector('select').value||!dispatch.querySelector('input[name="to_location_id"]');};dispatch.addEventListener('change',update);update();}
 const scan=document.querySelector('.co-scan-panel input[name=qr_payload]');
-if(scan){const matches=[...document.querySelectorAll('.co-box-match')],pane=document.getElementById('co-box-search'),query=document.getElementById('co-box-query'),hint=document.getElementById('co-box-search-hint');const normalize=value=>value.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');document.getElementById('co-box-search-toggle').onclick=()=>{pane.hidden=!pane.hidden;if(!pane.hidden)query.focus();};query.addEventListener('input',()=>{const q=normalize(query.value);let count=0;matches.forEach(row=>{row.hidden=q.length<2||!normalize(row.dataset.name).includes(q);if(!row.hidden)count++;});hint.textContent=q.length<2?'Введите не менее двух символов ФИО.':count?'':'Подходящих карт нет.';});document.body.addEventListener('htmx:afterSwap', event => {
-    if (!event.detail.target.id.startsWith('qr-matches-')) return;
-    const choices = event.detail.target.querySelectorAll('form');
-    if (choices.length === 1) choices[0].requestSubmit();
-});
-scan.focus({preventScroll:true});}
+if(scan){const matches=[...document.querySelectorAll('.co-box-match')],pane=document.getElementById('co-box-search'),query=document.getElementById('co-box-query'),hint=document.getElementById('co-box-search-hint');const normalize=value=>value.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');document.getElementById('co-box-search-toggle').onclick=()=>{pane.hidden=!pane.hidden;if(!pane.hidden)query.focus();};query.addEventListener('input',()=>{const q=normalize(query.value);let count=0;matches.forEach(row=>{row.hidden=q.length<2||!normalize(row.dataset.name).includes(q);if(!row.hidden)count++;});hint.textContent=q.length<2?'Введите не менее двух символов ФИО.':count?'':'Подходящих карт нет.';});}
 </script>{% endblock %}

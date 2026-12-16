@@ -292,3 +292,25 @@
   .ma-design :is(.badge-info, .badge-new, [data-state="submitted"]) { color: #2457a6; background: #eaf1ff; }
   .ma-design .badge-packing { color: #6941a5; background: #f2edfa; }
 }
+
+@media screen {
+  .ma-design .ma-confirm {
+    max-height: 90dvh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  .ma-design .ma-confirm h2 { margin-top: 0; }
+  .ma-design .ma-confirm p:first-child { font-weight: 600; }
+  .ma-design .ma-confirm .co-actions { justify-content: flex-end; }
+  .ma-design form[aria-busy="true"] button { cursor: progress; opacity: .7; }
+  .ma-progress { display: inline-block; padding: 6px; }
+  .ma-design .ma-unknown { display: block; margin: 8px 0; overflow-wrap: anywhere; }
+  .ma-design .main [aria-invalid="true"] { border-color: #a12a23; }
+  .ma-design #field-error {
+    display: block;
+    margin: 6px 0;
+    max-width: 100%;
+    width: fit-content;
+  }
+  .ma-design .main .flash[role="alert"] { overflow-wrap: anywhere; }
+}

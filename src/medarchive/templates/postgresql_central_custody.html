@@ -5,7 +5,6 @@
 <button type="button" class="btn btn-secondary" data-return-card="{{ card.id }}">{{ label }}</button>
 {% endmacro %}
 <section class="co-v11-request co-v11-cards">
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 {% if not selected_card %}
 <h1>Реестр карт на балансе ЦО</h1>
 <p class="co-muted">Карты ЦО, включая переданные в архив. Выберите доступные карты для оформления внешнего хранения.</p>
@@ -28,7 +27,7 @@
 {% elif not card.in_transit and not card.box_number %}<button type="button" class="btn btn-primary" id="co-external-open" data-single-card="{{ card.id }}">Оформить внешнее хранение этой карты</button>
 {% else %}<p class="co-muted">Карта находится в коробке или отправлении; внешнее хранение недоступно.</p>{% endif %}
 {% endif %}
-<form data-co-confirm="Оформить внешнее хранение выбранных карт?" id="co-external-form" class="co-external-form" method="post" action="/central/custody/mark" hidden>
+<form inert data-confirm="Оформить внешнее хранение выбранных карт?" id="co-external-form" class="co-external-form" method="post" action="/central/custody/mark" hidden>
 <input type="hidden" name="command_id" value="{{ command_key() }}">{% if selected_card %}<input type="hidden" name="selected_card" value="{{ selected_card }}">{% endif %}<div id="co-external-ids"></div>
 <h3>Оформление внешнего хранения</h3><p class="co-muted">Выбрано карт: <span id="co-external-count">0</span>. Укажите получателя и подробности передачи.</p>
 <label>Куда переданы карты *<select name="custody_status" id="co-external-target" required><option value="">Выберите из справочника</option><option value="at_court">Суд</option><option value="at_insurance">Страховая компания</option><option value="at_external_organization">Другая организация</option></select></label>

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "components/box_print.html" import print_actions %}
+{% from "components/feedback.html" import entered, invalid, error_at with context %}
 {% block content %}
 <header class="page-header operation-page-header archive-page-header">
     <div>
@@ -16,8 +17,6 @@
     </form>
     {% endif %}
 </header>
-{% if error %}<div class="flash flash-error" role="alert">{{ error }}</div>{% endif %}
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 
 {% if not focused_box %}
 <section class="operation-summary">
@@ -57,7 +56,7 @@
                 {% endfor %}
             </div>
             {% else %}
-            <div class="placement-empty-box"><span>Коробка пуста</span><form method="post" action="/placement/write-off-box" onsubmit="return confirm('Списать пустую коробку? Повторное использование будет запрещено.');">
+            <div class="placement-empty-box"><span>Коробка пуста</span><form method="post" action="/placement/write-off-box" inert data-confirm="Списать пустую коробку? Повторное использование будет запрещено.">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><button class="btn btn-danger-ghost" type="submit">Списать пустую коробку</button></form></div>
             {% endif %}
             {% if cards %}
@@ -95,7 +94,9 @@
     <div class="panel-heading"><div><p class="eyebrow">Физический архив</p><h2>Коробки на полках</h2></div><span class="badge badge-neutral">{{ placed_boxes|length }} размещено</span></div>
     {% if placed_boxes %}<form id="batch-move" method="post" action="/placement/batch-boxes" class="placement-inline-form">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="operation" value="move"><select name="shelf_id" aria-label="Целевая полка" required><option value="">— Выберите полку —</option>{% for shelf in shelves %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit">Переместить выбранные</button></form><div class="table-wrap" role="region" tabindex="0" aria-label="Коробки на полках"><table class="data operation-data-table"><thead><tr><th>Коробка</th><th>Место хранения</th><th>Действие</th></tr></thead><tbody>{% for box, placement, shelf in placed_boxes %}<tr><td><input type="checkbox" form="batch-move" name="box_ids" value="{{ box.id }}" aria-label="Выбрать коробку {{ box.box_number }}"> <strong class="operation-card-number">{{ box.box_number }}</strong>{{ print_actions(box.id) }}</td><td>{{ shelf.section_name }} / {{ shelf.shelf_name }}</td><td><form method="post" action="/placement/move-box" class="placement-inline-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><select name="shelf_id" aria-label="Новая полка" required><option value="">— Новая полка —</option>{% for target in shelves if target.id != shelf.id %}<option value="{{ target.id }}">{{ target.section_name }} / {{ target.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit">Переместить</button></form>{% if can_correct_placement %}<details><summary>Исправить фактическое размещение</summary><form method="post" action="/placement/correct-box" class="placement-inline-form"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><select name="shelf_id" required aria-label="Фактическая полка"><option value="">— Фактическая полка —</option>{% for target in shelves if target.id != shelf.id %}<option value="{{ target.id }}">{{ target.section_name }} / {{ target.shelf_name }}</option>{% endfor %}</select><select name="reason_code" required aria-label="Причина исправления"><option value="">— Причина —</option><option value="wrong_shelf">Ошибочно указана полка</option><option value="unrecorded_move">Фактическое перемещение не отражено</option></select><button class="btn btn-secondary" type="submit">Исправить</button></form></details>{% endif %}{% if box.id in empty_box_ids %}<form method="post" action="/placement/remove-box">
+<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><select name="shelf_id" aria-label="Новая полка" required><option value="">— Новая полка —</option>{% for target in shelves if target.id != shelf.id %}<option value="{{ target.id }}">{{ target.section_name }} / {{ target.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit">Переместить</button></form>{% if can_correct_placement %}{% set failed = entered.box_id == box.id %}
+<details {% if failed %}open{% endif %}><summary>Исправить фактическое размещение</summary><form method="post" action="/placement/correct-box" class="placement-inline-form">
+{% if focused_box %}<input type="hidden" name="focused" value="true">{% endif %}<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><select name="shelf_id" {% if failed %}{{ invalid('shelf_id') }}{% endif %} required aria-label="Фактическая полка"><option value="">— Фактическая полка —</option>{% for target in shelves if target.id != shelf.id %}<option value="{{ target.id }}" {% if failed and entered.shelf_id == target.id %}selected{% endif %}>{{ target.section_name }} / {{ target.shelf_name }}</option>{% endfor %}</select>{% if failed %}{{ error_at('shelf_id') }}{% endif %}<select name="reason_code" required aria-label="Причина исправления"><option value="">— Причина —</option><option value="wrong_shelf" {% if failed and entered.reason_code == "wrong_shelf" %}selected{% endif %}>Ошибочно указана полка</option><option value="unrecorded_move" {% if failed and entered.reason_code == "unrecorded_move" %}selected{% endif %}>Фактическое перемещение не отражено</option></select><button class="btn btn-secondary" type="submit">Исправить</button></form></details>{% endif %}{% if box.id in empty_box_ids %}<form method="post" action="/placement/remove-box">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><button class="btn btn-secondary" type="submit">Снять с полки</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state compact-empty"><strong>Размещённых коробок пока нет</strong></div>{% endif %}
 </section>
 {% endif %}

@@ -2,7 +2,6 @@
 {% block content %}
 {% set labels = {'in_transit':'Ожидает получения','partially_received':'Частично получено','received':'Получено полностью'} %}
 <section class="co-v11-request">
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 {% if not selected_shipment %}
 <h1>Получение карт</h1>
 <p class="co-muted">Подтверждайте получение каждой коробки после сверки с бумажным реестром.</p>

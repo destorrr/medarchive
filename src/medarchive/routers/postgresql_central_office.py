@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from medarchive.feedback import reject_field, wants_html
 from medarchive.adapters.postgresql.models import (
     Box,
     BoxCardMembership,
@@ -372,17 +373,18 @@ async def central_transfer_confirm(
         number = shipment.shipment_number
         shipment_id = shipment.id
         await session.commit()
-    except ValueError as exc:
+    except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
-        return await central_packing_page(request, error=str(exc), user=user, session=session)
-    except IntegrityError:
-        await session.rollback()
-        await session.refresh(user)
-        return await central_packing_page(
-            request, error="Отправка заблокирована ограничениями целостности.",
-            user=user, session=session,
-        )
+        message = str(exc) if isinstance(exc, ValueError) else "Отправка заблокирована ограничениями целостности."
+        if not wants_html(request):
+            return await central_packing_page(request, error=message, user=user, session=session)
+        # Source selects presentation only. Both pages rebuild their own scoped lists.
+        origin = (await request.form()).get("source")
+        page = central_transfer_page if origin == "transfer" else central_packing_page
+        reject_field(request, "box_id", message, box_ids=box_id,
+                     to_location_id=to_location_id, courier_id=courier_id)
+        return await page(request, user=user, session=session)
     message = f"Черновик № {number} сохранён." if is_draft else f"Отправление № {number} передано курьеру."
     return RedirectResponse(
         url=f"/shipments/{shipment_id}?message={quote(message, safe='')}" if is_draft else f"/central/transfer?message={quote(message, safe='')}", status_code=303

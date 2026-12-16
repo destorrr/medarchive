@@ -1,13 +1,11 @@
 {% extends "base.html" %}
 {% block head %}{% if role_label != "Архив" %}
 <link rel="stylesheet" href="/static/css/archive-v14.css">
-<script src="/static/archive-v14.js?v=2" defer></script>
 {% endif %}{% endblock %}
 {% block content %}
 <div class="archive-v14">
 <h1>Приёмка отправлений</h1>
 <p class="muted">Пересчитайте карты в каждой коробке и проверьте состав по бумажному реестру.</p>
-{% if success %}<div class="flash flash-success" role="status">{{ success }}</div>{% endif %}
 <nav class="archive-v14-tabs" aria-label="Реестр приёмки">
 {% for key,label in [('active','В работе'),('done','Завершённые'),('all','Все')] %}
 <a class="btn btn-{{ 'primary' if mode == key else 'secondary' }}" href="/receive?mode={{ key }}&amp;created_from={{ created_from }}&amp;created_to={{ created_to }}"{% if mode == key %} aria-current="page"{% endif %}>{{ label }}</a>

@@ -1,0 +1,8 @@
+{% set feedback = request.state.feedback|default({}) %}
+{% set entered = feedback.get('values', {}) %}
+{% macro invalid(name) -%}
+{% if feedback.field == name %}aria-invalid="true" aria-describedby="field-error" autofocus{% endif %}
+{%- endmacro %}
+{% macro error_at(name) -%}
+{% if feedback.field == name %}<span class="flash flash-error" id="field-error" role="alert">{{ feedback.message }}</span>{% endif %}
+{%- endmacro %}

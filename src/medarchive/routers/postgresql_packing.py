@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from urllib.parse import quote
 
@@ -24,12 +25,20 @@ from medarchive.adapters.postgresql.models import (
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
 from medarchive.services.service_year import calendar, parse_year, reject_year_override
-from medarchive.services.postgresql_card_intake import PostgreSQLCardIntakeService
+from medarchive.services.postgresql_card_intake import PostgreSQLCardIntakeService, QRFormatError
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 
 
 router = APIRouter()
 branch_only = require_pg_role("branch")
+
+
+def _scan_error(exc: ValueError) -> str:
+    if isinstance(exc, QRFormatError):
+        # Only the fixed parser diagnostic, never the payload or exception chain.
+        logging.getLogger(__name__).info("QR format: %s", exc)
+        return "Не удалось прочитать QR-код медицинской карты. Проверьте код и отсканируйте его ещё раз."
+    return str(exc)
 
 
 async def _packing_context(
@@ -281,7 +290,7 @@ async def scan_card(
         await session.rollback()
         await session.refresh(user)
         return await _render_packing(
-            request, user, session, box_id=box_id, error=str(exc)
+            request, user, session, box_id=box_id, error=_scan_error(exc)
         )
     except IntegrityError:
         await session.rollback()
@@ -481,6 +490,7 @@ async def resolve_qr(request: Request, box_id: uuid.UUID = Form(...), qr_payload
             ORDER BY c.service_year,br.name,c.id
         """), {**data, "box": box_id, "role": user.role, "branch": user.branch_id})).mappings().all()
     except ValueError as exc:
-        error = str(exc)
+        error = _scan_error(exc)
     return request.app.state.templates.TemplateResponse(request=request, name="components/packing_matches.html",
-        context=dict(rows=rows, error=error, action=actions[user.role], box_id=box_id, command_key=uuid.uuid4))
+        context=dict(rows=rows, error=error, action=actions[user.role], box_id=box_id,
+                     scan_source=(await request.form()).get("scan_source"), command_key=uuid.uuid4))

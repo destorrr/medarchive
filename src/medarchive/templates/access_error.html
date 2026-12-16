@@ -1,0 +1,11 @@
+{% if not fragment %}
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ошибка {{ status }} — МедАрхив</title><link rel="stylesheet" href="/static/app.css"></head>
+<body class="login-page"><main class="login-layout"><section class="login-card">
+<h1>Операция недоступна</h1>
+{% endif %}
+<p class="flash flash-error" role="alert">{{ message }}</p>
+{% if status != 401 %}<a class="btn btn-secondary" href="/dashboard">К рабочему экрану</a>{% endif %}
+<a class="btn btn-primary" href="/login">Войти</a>
+{% if not fragment %}</section></main></body></html>{% endif %}

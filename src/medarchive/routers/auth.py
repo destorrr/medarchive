@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 import logging
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+from medarchive.feedback import reject_field, wants_html
 from medarchive.adapters.postgresql.models import User, AdminSecurityAudit
 from medarchive.dependencies import get_pg_current_user, get_pg_session
 from fastapi.responses import RedirectResponse
@@ -54,15 +55,16 @@ async def login(
         return request.app.state.templates.TemplateResponse(
             request,
             "login.html",
-            {"error": "Слишком много попыток входа. Повторите позже."},
+            {"error": "Слишком много попыток входа. Повторите позже.", "username": username},
             status_code=429,
-            headers={"Retry-After": str(retry_after)},
+            headers={"Retry-After": str(retry_after), "Cache-Control": "no-store"},
         )
     if user is None:
         return request.app.state.templates.TemplateResponse(
             request,
             "login.html",
-            {"error": "Неверный логин или пароль"},
+            {"error": "Неверный логин или пароль", "username": username},
+            headers={"Cache-Control": "no-store"},
             status_code=200,
         )
 
@@ -120,16 +122,26 @@ async def password_change(
     user: User = Depends(get_pg_current_user), session: AsyncSession = Depends(get_pg_session),
     auth: AuthService = Depends(get_auth),
 ):
+    def invalid_password(status, field, message):
+        if not wants_html(request):
+            raise HTTPException(status, message)
+        reject_field(request, field, message)
+        return request.app.state.templates.TemplateResponse(
+            request=request, name="password_change.html", status_code=status,
+            context={"required": user.password_change_required, "command_id": uuid4()},
+            headers={"Cache-Control": "no-store"},
+        )
+
     if len(new_password) < 4 or len(new_password.encode("utf-8")) > 72:
-        raise HTTPException(422, "Пароль должен содержать от 4 символов до 72 байт")
+        return invalid_password(422, "new_password", "Пароль должен содержать от 4 символов до 72 байт")
     await session.execute(text("SELECT pg_advisory_xact_lock(741928363)"))
     locked = await session.get(User, user.id, populate_existing=True)
     # Revalidate the presented session after obtaining the mutation lock.
     await get_pg_current_user(request, session)
     if not locked.password_change_required and not auth.verify_password(current_password, locked.password_hash):
-        raise HTTPException(403, "Неверный действующий пароль")
+        return invalid_password(403, "current_password", "Неверный действующий пароль")
     if auth.verify_password(new_password, locked.password_hash):
-        raise HTTPException(422, "Укажите новый пароль")
+        return invalid_password(422, "new_password", "Укажите новый пароль")
     hashed = auth.hash_password(new_password)
     if await protected_credential(session, actor=locked, target_id=locked.id, action="change", password_hash=hashed, command_id=command_id):
         await session.refresh(locked)
