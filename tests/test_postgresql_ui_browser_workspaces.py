@@ -548,7 +548,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         page = context.new_page()
         _login(page, base_url, f"browser-branch-{suffix}")
         page.wait_for_url("**/packing")
-        assert page.locator(".sidebar nav a").all_inner_texts() == ["Коробки", "Отправления", "Заявки в архив", "Приёмка"]
+        assert page.locator(".sidebar nav a").all_inner_texts() == ["Коробки", "Поиск карт", "Отправления", "Заявки в архив", "Приёмка"]
         assert page.get_by_role("link", name="Зарегистрировать карту отдельно").count() == 0
         assert page.request.get(f"{base_url}/cards/register").status == 404
         number = "QR-" + uuid.uuid4().hex
