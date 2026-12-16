@@ -200,6 +200,7 @@ def test_browser(history_data, postgres_chromium, tmp_path):
     capture(branch, "denied")
     assert branch.goto(url + cases["branch"]["manifest"]).status == 200
     assert not branch.locator('a[href^="/history/"]').count()
+    box_label = branch.locator(".shipment-manifest-group h3").first.inner_text()
     capture(branch, "without-grant")
     expect(grant("branch")).to_contain_text("Назначено")
     capture(admin, "granted")
@@ -207,6 +208,8 @@ def test_browser(history_data, postgres_chromium, tmp_path):
     branch.locator('a[href^="/history/"]').click()
     expect(branch).to_have_url(shipment)
     assert branch.locator('a[href^="/history/box/"]').count() == 0
+    expect(branch.locator(".history-row").filter(has_text="Коробка принята")).to_contain_text(box_label)
+    expect(branch.locator(".history-row").filter(has_text="Сверка с реестром")).to_contain_text(box_label)
     assert "SECRET-P07" not in branch.content()
     for name in ("card", "box"):
         path = cases["archive"]["card"] if name == "card" else cases["admin"]["box"]
