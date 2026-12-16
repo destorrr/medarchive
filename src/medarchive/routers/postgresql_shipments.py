@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from medarchive.adapters.postgresql.models import (
-    Box, Branch, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox,
+    Box, Branch, Courier, DomainEvent, Location, Shipment, ShipmentBox,
     ShipmentCard, User,
 )
 from medarchive.routers.date_filters import OptionalFilterDate
@@ -28,22 +28,6 @@ from medarchive.services.postgresql_shipment_workflow import (
 
 router = APIRouter()
 shipment_reader = require_pg_role("branch", "central_office", "archive")
-
-EVENT_LABELS = {
-    "shipment.created": "Отправление создано",
-    "shipment.draft_created": "Черновик создан",
-    "shipment.draft_edited": "Состав черновика изменён",
-    "shipment.cancelled": "Черновик отменён",
-    "shipment.courier_changed": "Курьер изменён",
-    "shipment.handed_over": "Передано курьеру",
-    "shipment.exception_registered": "Зарегистрировано расхождение",
-    "shipment.received": "Отправление принято",
-    "shipment.reopened": "Отправление повторно открыто",
-    "shipment.box_counted": "Сверка с реестром",
-    "shipment.box_received": "Коробка принята",
-    "shipment.box_receipt_corrected": "Приёмка коробки исправлена",
-    "shipment.exception_resolved": "Инцидент разрешён",
-}
 
 STATUS_LABELS = {
     "draft": "Черновик", "in_transit": "В пути", "received": "Принято",
@@ -241,6 +225,7 @@ async def shipment_list(
             box_numbers = list((await session.scalars(select(Box.box_number).join(ShipmentBox, ShipmentBox.box_id == Box.id).where(ShipmentBox.shipment_id == shipment.id).order_by(Box.box_number))).all())
         items.append({
             "box_numbers": box_numbers,
+            "show_history": request.state.history_view and (shipment.status != "draft" or shipment.issued_by == user.id),
             "id": shipment.id, "number": shipment.shipment_number,
             "request_id": request_ids.get(shipment.id),
             "request_number": request_numbers.get(shipment.id),
@@ -287,26 +272,22 @@ async def shipment_detail(
     shipment, origin, target, courier = result
     central_outgoing = user.role == "central_office" and origin.id == location.id and target.kind == "archive"
     boxes, standalone, box_count, card_count = await _manifest(session, shipment)
-    timeline_rows = (await session.execute(
-        select(DomainEvent, User)
-        .outerjoin(User, User.id == DomainEvent.actor_user_id)
-        .where(
-            DomainEvent.aggregate_type == "shipment",
-            DomainEvent.aggregate_id == shipment.id,
-        )
-        .order_by(DomainEvent.occurred_at, DomainEvent.id)
-    )).all()
-    latest_box_events = {event.payload.get("box_id"): event.id for event, _ in timeline_rows if event.event_type in ("shipment.box_received", "shipment.box_receipt_corrected")}
-    corrected_ids = {event.correction_of_event_id for event, _ in timeline_rows if event.event_type == "shipment.box_receipt_corrected"}
-    timeline = [{
-        "id": event.id,
-        "can_reconfirm": shipment.boxed and target.id == location.id and event.event_type == "shipment.box_receipt_corrected" and latest_box_events.get(event.payload.get("box_id")) == event.id,
-        "invalidated": event.id in corrected_ids,
-        "can_correct": shipment.boxed and target.id == location.id and event.event_type == "shipment.box_received" and event.id not in corrected_ids and latest_box_events.get(event.payload.get("box_id")) == event.id,
-        "event_type": event.event_type, "event_label": EVENT_LABELS.get(event.event_type, event.event_type),
-        "occurred_at": event.occurred_at,
-        "actor": actor.full_name if actor else "Система", "payload": event.payload or {},
-    } for event, actor in timeline_rows]
+    receipt_actions = []
+    if shipment.boxed and target.id == location.id:
+        receipt_actions = (await session.execute(text("""
+            SELECT DISTINCT ON (b.id) b.id AS box_id,b.box_number,e.id,
+                   e.event_type='shipment.box_received' AS can_correct
+            FROM shipment_boxes sb JOIN boxes b ON b.id=sb.box_id
+            JOIN domain_events e ON e.aggregate_type='shipment' AND e.aggregate_id=sb.shipment_id
+                AND e.payload->>'box_id'=b.id::text
+            WHERE sb.shipment_id=:id
+              AND e.event_type IN ('shipment.box_received','shipment.box_receipt_corrected')
+              AND NOT EXISTS (SELECT FROM domain_events correction
+                  WHERE correction.correction_of_event_id=e.id
+                    AND correction.event_type='shipment.box_receipt_corrected')
+            ORDER BY b.id,e.id DESC
+        """), {"id":shipment_id})).mappings().all()
+    show_history = request.state.history_view and (shipment.status != "draft" or shipment.issued_by == user.id)
     courier_names = await _courier_names_at_assignment(session, [shipment.id])
     detail = {
         "id": shipment.id, "number": shipment.shipment_number,
@@ -322,7 +303,7 @@ async def shipment_detail(
         request=request, name="postgresql_shipment_detail.html",
         context=_context(
             request, user, location, shipment=detail, boxes=boxes,
-            standalone_cards=standalone, timeline=timeline, error=error, success=message,
+            standalone_cards=standalone, receipt_actions=receipt_actions, show_history=show_history, error=error, success=message,
             correction_reasons=RECEIPT_CORRECTION_REASONS, command_key=uuid.uuid4,
             central_outgoing=central_outgoing,
             can_manage_draft=central_outgoing and shipment.status == "draft" and shipment.issued_by == user.id,

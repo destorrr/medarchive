@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request, HTTPException
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +22,6 @@ from medarchive.adapters.postgresql.models import (
     Card,
     CardPlacement,
     Courier,
-    DomainEvent,
     Location,
     Shipment,
     ShipmentBox,
@@ -214,42 +213,9 @@ async def receive_page(
     if selected_shipment and not incoming:
         raise HTTPException(404)
     if selected_shipment:
-        event_rows = (await session.execute(
-            select(DomainEvent, User.full_name).outerjoin(User, User.id == DomainEvent.actor_user_id).where(
-                DomainEvent.aggregate_type == "shipment",
-                DomainEvent.aggregate_id == selected_shipment,
-            ).order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
-        )).all()
-        box_numbers = {str(b["id"]): b["box_number"] for b in incoming[0]["boxes"]}
-        events = []
-        for event, actor in event_rows:
-            payload = event.payload or {}
-            label = {
-                "shipment.created": "Создано отправление",
-                "shipment.draft_created": "Создан черновик",
-                "shipment.handed_over": "Передано курьеру",
-                "shipment.received": "Отправление принято",
-                "shipment.box_received": "Принята коробка",
-                "shipment.discrepancy_recorded": "Расхождение зафиксировано",
-                "shipment.discrepancy_resolved": "Расхождение обработано",
-            }.get(event.event_type, event.event_type)
-            if event.event_type == "shipment.box_counted":
-                number = box_numbers.get(str(payload.get("box_id")))
-                label = f"{number} · по реестру {payload['expected']}, фактически {payload['actual']}"
-                if payload["composition_mismatch"]:
-                    label += " · состав расходится"
-                if not payload["accepted"]:
-                    label += " · приёмка заблокирована"
-            if event.event_type == "shipment.box_receipt_corrected":
-                label = "Приёмка отменена · " + str(box_numbers.get(str(payload.get("box_id"))))
-            if event.event_type == "shipment.box_received":
-                number = payload.get("box_number") or box_numbers.get(str(payload.get("box_id")))
-                if number:
-                    label += " " + number
-            events.append(dict(timestamp=event.occurred_at, actor=payload.get("actor_name") or actor or "Система", label=label))
         return await _render_page(
             request, user, session, "postgresql_receive_detail.html",
-            shipment=incoming[0], events=events, error=error, success=message, command_key=uuid.uuid4,
+            shipment=incoming[0], error=error, success=message, command_key=uuid.uuid4,
         )
     return await _render_page(
         request, user, session, "postgresql_receive.html",
@@ -334,7 +300,7 @@ async def receive_box(
         if not result["accepted"]:
             reason = f"По реестру {result['expected']}, фактически {result['actual']}."
             if result["composition_mismatch"]:
-                reason += " Состав расходится с реестром."
+                reason += " Фактический состав расходится с реестром."
             reason += " Коробка не принята. Устраните расхождение и повторите проверку."
             return RedirectResponse(f"/receive?selected_shipment={shipment_id}&error={quote(reason)}", 303)
         message = "Коробка принята."
@@ -932,18 +898,7 @@ async def grouped_requests_page(
             WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
             ORDER BY c.full_name,c.card_number
         """), {"id": parent["id"]})).mappings().all()
-        history = []
-        if selected_request:
-            history = (await session.execute(text("""
-                SELECT e.occurred_at,u.full_name AS actor,e.event_type,
-                       (SELECT concat_ws(' · ',c.card_number,c.service_year,br.name)
-                        FROM cards c JOIN branches br ON br.id=c.origin_branch_id WHERE c.id::text=e.payload->>'card_id') AS card_number
-                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
-                WHERE (e.aggregate_type='archive_request' AND e.aggregate_id=:id)
-                   OR (e.aggregate_type='shipment' AND e.aggregate_id=:shipment)
-                ORDER BY e.occurred_at DESC,e.id DESC
-            """), {"id": parent["id"], "shipment": parent["shipment_id"]})).mappings().all()
-        requests.append({"parent": parent, "items": items, "history": history})
+        requests.append({"parent": parent, "items": items})
     cards = []
     query = query.strip()
     if len(query) >= 2 and selected_request and parents[0]["status"] == "draft":
@@ -1071,49 +1026,7 @@ async def grouped_archive_page(
             WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
             ORDER BY c.full_name,c.card_number
         """), {"id": parent["id"]})).mappings().all()
-        history = []
-        if selected_request:
-            history = (await session.execute(text("""
-                SELECT e.occurred_at,u.full_name AS actor,
-                    CASE e.event_type
-                        WHEN 'archive_request.created' THEN 'Заявка создана'
-                        WHEN 'archive_request.item_added' THEN 'Карта добавлена в заявку'
-                        WHEN 'archive_request.submitted' THEN 'Заявка направлена в архив'
-                        WHEN 'archive_request.item_received' THEN 'Карта получена'
-                        WHEN 'archive_request.receipt_corrected' THEN 'Приёмка исправлена'
-                        WHEN 'archive_request.processing_started' THEN 'Начата обработка'
-                        WHEN 'archive_request.item_extracted' THEN 'Карта извлечена'
-                        WHEN 'archive_request.item_marked_not_found' THEN 'Карта не найдена'
-                        WHEN 'archive_request.item_removed_by_archive' THEN 'Карта исключена архивом'
-                        WHEN 'archive_request.item_result_corrected' THEN 'Результат исправлен'
-                        WHEN 'archive_request.completed' THEN 'Заявка завершена'
-                        WHEN 'archive_request.cancelled' THEN 'Заявка отменена'
-                        ELSE e.event_type END AS label
-                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
-                WHERE e.aggregate_type='archive_request' AND e.aggregate_id=:id
-                ORDER BY e.occurred_at DESC,e.id DESC
-            """), {"id":parent["id"]})).mappings().all()
-        shipment_history = []
-        if selected_request and parent["shipment_id"]:
-            shipment_history = (await session.execute(text("""
-                SELECT e.occurred_at,u.full_name AS actor,
-                    CASE e.event_type
-                        WHEN 'shipment.created' THEN 'Отправление создано'
-                        WHEN 'shipment.draft_created' THEN 'Создан черновик'
-                        WHEN 'shipment.handed_over' THEN 'Передано курьеру'
-                        WHEN 'shipment.received' THEN 'Получено'
-                        WHEN 'shipment.box_counted' THEN 'Сверка с реестром'
-                        WHEN 'shipment.box_received' THEN 'Коробка принята'
-                        WHEN 'shipment.box_receipt_corrected' THEN 'Приёмка исправлена'
-                        WHEN 'shipment.cancelled' THEN 'Отправление отменено'
-                        WHEN 'shipment.courier_changed' THEN 'Курьер изменён'
-                        ELSE e.event_type END AS label
-                FROM domain_events e LEFT JOIN users u ON u.id=e.actor_user_id
-                WHERE e.aggregate_type='shipment' AND e.aggregate_id=:id
-                ORDER BY e.occurred_at DESC,e.id DESC
-            """), {"id":parent["shipment_id"]})).mappings().all()
-        entries.append({"parent": parent, "items": items, "history": history,
-                        "shipment_history": shipment_history})
+        entries.append({"parent": parent, "items": items})
     couriers = (await session.execute(text("""
         SELECT id,full_name FROM couriers WHERE is_active ORDER BY full_name
     """))).mappings().all()

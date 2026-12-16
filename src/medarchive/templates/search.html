@@ -32,3 +32,25 @@
     {% include "search_fragment.html" %}
 </div>
 {% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+// Preserve a live HTMX search in its own browser entry, never in the history URL.
+const search = document.querySelector('#search-q');
+document.querySelector('#search-results').addEventListener('click', event => {
+    if (event.target.closest('a[href^="/history/"]')) {
+        history.replaceState({...history.state, historySearch: search.value}, '');
+    }
+});
+window.addEventListener('pageshow', () => {
+    const query = history.state?.historySearch;
+    if (query) {
+        search.value = query;
+        history.replaceState({...history.state, historySearch: null}, '');
+        search.dispatchEvent(new Event('input', {bubbles:true}));
+    }
+});
+})();
+</script>
+{% endblock %}

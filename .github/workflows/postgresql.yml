@@ -143,7 +143,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
           MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
-          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0071_service_year
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0072_history_view
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
       - name: Verify request numbering upgrade with retained data
         working-directory: .historical-0067
@@ -189,6 +189,22 @@ jobs:
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
         run: python -m pytest -p tests.p06_required -q -rs tests/adapters/test_postgresql_box_logistics.py tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py tests/routers/test_postgresql_packing_integration.py
+      - name: P07-07A history ACL, live revocation, keyset and Q39
+        env:
+          MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_history
+          HISTORY_ARTIFACTS: ${{ runner.temp }}/medarchive-history
+        run: |
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_history
+          alembic upgrade head
+          python -m pytest -p tests.p06_required -q -rs tests/history_contract.py tests/history_browser.py
+      - name: Publish P07-07A history evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medarchive-history
+          path: ${{ runner.temp }}/medarchive-history/
+          if-no-files-found: error
+          retention-days: 14
       - name: P07-06D A4, page geometry, freshness and scope
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_print
@@ -253,7 +269,7 @@ jobs:
             ${{ runner.temp }}/medarchive-ui-artifacts/p05-*.pdf
           if-no-files-found: ignore
           retention-days: 7
-      - name: P06 disposable PG16 UAT, real runtime login and recovery on 0071
+      - name: P06 disposable PG16 UAT, real runtime login and recovery on 0072
         run: python scripts/local_uat.py --check
       - name: Verify encrypted PostgreSQL backup and restore
         env:

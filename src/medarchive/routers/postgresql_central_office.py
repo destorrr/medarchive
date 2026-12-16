@@ -445,7 +445,6 @@ async def central_custody_page(
         raise HTTPException(422)
     location = await _central_location(session)
     cards = []
-    history = []
     if location is not None:
         rows = (await session.execute(text("""
             SELECT c.*, (SELECT name FROM branches WHERE id=c.origin_branch_id) AS origin_branch_name, b.box_number, b.in_draft,
@@ -483,15 +482,6 @@ async def central_custody_page(
                       or (mode == "transit" and c["in_transit"])
                       or (mode == "external" and c["custody_status"] != "available")
                       or (mode == "local" and not c["in_transit"] and c["custody_status"] == "available"))]
-        if selected_card and cards:
-            history = (await session.execute(text("""
-                SELECT occurred_at,event_type,payload,
-                       to_char(NULLIF(payload->'previous_external_custody'->>'external_since','')::timestamptz AT TIME ZONE 'UTC','DD.MM.YYYY HH24:MI') AS external_since_display
-                FROM domain_events
-                WHERE aggregate_type='card' AND aggregate_id=:id
-                  AND event_type='card.external_custody_returned'
-                ORDER BY occurred_at DESC,id DESC
-            """), {"id": selected_card})).mappings().all()
     if selected_card and not cards:
         raise HTTPException(404)
     responsibility = None
@@ -500,7 +490,7 @@ async def central_custody_page(
     return await _render(
         request, user, session, "postgresql_central_custody.html",
         cards=cards, error=error, success=message, mode=mode,
-        selected_card=selected_card, history=history, responsibility=responsibility,
+        selected_card=selected_card, responsibility=responsibility,
     )
 
 

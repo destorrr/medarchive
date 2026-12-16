@@ -33,7 +33,7 @@
         {% else %}
         <div class="ci-nobox">нет активной коробки</div>
         {% endif %}
-        {% if patient_only %}<div class="ci-detail"><a href="/history/card/{{ c.id }}">История карты</a></div>{% endif %}
+{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card/{{ c.id }}">История</a>{% endif %}
         {% if patient_only and c.can_correct %}<div class="ci-detail"><a href="/cards/{{ c.id }}/correct">Исправить данные</a></div>{% endif %}
         {% if c.responsibility %}<div class="ci-detail">Учётная ответственность: {{ c.responsibility }}</div>{% endif %}
         {% if c.stale %}<div class="ci-stale">не выписана из коробок: {{ c.stale|join(", ") }}</div>{% endif %}
@@ -46,7 +46,7 @@
     <h3>Коробки <span class="cnt">({{ boxes|length }})</span></h3>
     {% for b in boxes %}
     <div class="bi">
-        {% if object_search %}<a class="bi-num" href="/history/box/{{ b.id }}">{{ b.box_number }}</a>{% else %}<span class="bi-num">{{ b.box_number }}</span>{% endif %}
+        <span class="bi-num">{{ b.box_number }}</span>
         <span class="badge {{ b.status_badge }}">{{ b.status_label }}</span>
         <span class="bi-meta">{{ b.place or '' }}{% if b.card_count is defined %} · {{ cards_plural(b.card_count) }}{% endif %}</span>
     </div>

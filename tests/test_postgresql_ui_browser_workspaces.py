@@ -97,6 +97,12 @@ async def postgres_browser_server(request):
         # The system-unit assignment trigger requires persisted locations.
         await session.flush()
         session.add_all(users)
+        if target and request.node.name == "test_postgresql_role_workspaces_render_responsively_in_chromium":
+            from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
+            await session.flush()
+            for employee in users[1:]:
+                await PostgreSQLAdminService(session).set_permission(
+                    employee.id, code="history_view", enabled=True, actor_id=users[0].id)
         await session.commit()
 
     with socket.socket() as sock:
@@ -719,7 +725,9 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             archive_page.locator(".sidebar nav").get_by_role("link", name="Приёмка").click()
             shipment = archive_page.locator(".receipt-shipment").filter(has_text=courier_name)
             shipment.get_by_role("link", name="Открыть отправление").click()
-            assert archive_page.get_by_role("heading", name="Хронология").is_visible()
+            assert "Хронология" not in archive_page.content()
+            assert archive_page.locator('a[href^="/history/"]').count() == 0
+            assert archive_page.get_by_role("link", name="Состав и исправление приёмки").is_visible()
             archive_page.screenshot(path=artifact_dir / "archive-receipt-application.png", full_page=True)
             archive_page.locator('form[action="/receive/discrepancy"] button[aria-label^="Не поступила"]').click()
             archive_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
@@ -874,7 +882,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 row.get_by_role("link", name="Открыть", exact=True).click()
                 assert admin_page.get_by_role("heading", name="Карточка объекта").is_visible()
                 assert admin_page.get_by_role("region", name="Реквизиты объекта").get_by_text(expected, exact=True).is_visible()
-                assert admin_page.get_by_role("heading", name="История объекта").is_visible()
+                assert admin_page.get_by_role("link", name="История", exact=True).is_visible()
+                assert admin_page.locator(".history-row").count() == 0
                 assert admin_page.locator("main form[method=post]").count() == 0
                 admin_page.screenshot(path=artifact_dir / f"admin-v6-{registry}-detail-application.png", full_page=True)
 
@@ -891,12 +900,14 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert composition.get_by_role("cell", name=number, exact=True).is_visible(), composition.inner_text()
             open_object("boxes", box_number, box_number)
             assert admin_page.locator("summary").filter(has_text="История циклов хранения").count() == 0
-            admin_page.locator("summary").filter(has_text="История состава").click()
-            history = admin_page.get_by_role("region", name="История состава")
-            row = history.get_by_role("row").filter(has=admin_page.get_by_role("cell", name=number, exact=True)).first
-            assert row.get_by_role("cell", name="2024", exact=True).is_visible()
-            for column in (2, 3, 4, 5, 6):
-                assert row.get_by_role("cell").nth(column).inner_text().strip() not in ("", "—")
+            assert "История состава" not in admin_page.content()
+            admin_page.get_by_role("link", name="История", exact=True).click()
+            assert admin_page.get_by_role("heading",name="История объекта").is_visible()
+            for action in ("Карта добавлена в коробку", "Карта извлечена из коробки"):
+                row = admin_page.locator(".history-row").filter(has_text=number).filter(has_text=action).first
+                assert "2024" in row.inner_text() and "Browser Test Branch" in row.inner_text()
+                assert row.locator("time").inner_text().strip()
+                assert "не указан" not in row.locator(".history-by").inner_text()
             cycle_url = f"{base_url}/admin/objects/boxes/{uuid.uuid4()}/cycles/{uuid.uuid4()}"
             assert admin_page.goto(cycle_url).status == 404
             with postgres_chromium.new_context() as unauthorized:

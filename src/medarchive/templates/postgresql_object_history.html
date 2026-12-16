@@ -1,20 +1,88 @@
 {% extends "base.html" %}
 {% block title %}История объекта — МедАрхив{% endblock %}
+{% block head %}
+<style>
+.history-view {max-width: 62rem; overflow-wrap: anywhere}
+.history-view h1 {margin: 1rem 0 .5rem}
+.history-view .history-links {display:flex;flex-wrap:wrap;gap:.6rem;margin:1rem 0}
+.history-row {padding:1rem 0;border-bottom:1px solid #d5dee6;display:grid;grid-template-columns:12rem minmax(0,1fr);gap:.5rem}
+.history-row a {display:inline-block;max-width:100%;padding:.3rem 0}
+.history-row p {margin:.3rem 0 0}
+.history-row time,.history-by {color:#465b70}
+@media(max-width:760px){.history-row {grid-template-columns:1fr}}
+</style>
+{% endblock %}
 {% block content %}
-<header class="page-header"><div><h1>История объекта</h1>{% if subject %}<p>{{ subject }}</p>{% endif %}</div></header>
+<section class="card history-view" hx-history="false">
+<a href="/search" id="history-back">← Назад</a>
+<h1>История объекта</h1>
 {% if history_landing %}
-<section class="card"><p>Откройте историю конкретной карты, коробки или отправления.</p><a class="btn btn-secondary" href="/search">Найти карту</a> <a class="btn btn-secondary" href="/shipments">Отправления</a>{% if role_label in ['Архив','Администратор'] %} <a class="btn btn-secondary" href="/storage">Хранение</a>{% endif %}</section>
+<p>Выберите объект в соответствующем реестре и нажмите «История».</p>
+<div class="history-links">
+<a class="btn btn-secondary" href="/search">Найти карту</a>
+{% if role == 'admin' %}
+{% for key,label in [('boxes','Коробки'),('shipments','Отправления'),('requests','Заявки'),('writeoffs','Запросы на списание')] %}
+<a class="btn btn-secondary" href="/search?registry={{ key }}">{{ label }}</a>
+{% endfor %}
 {% else %}
-<section class="card"><p>Всего событий: {{ total }}</p>
-<div class="object-timeline">
-{% for item in items %}
-<article><strong>{{ item.action }}</strong><p>{{ item.timestamp.strftime('%d.%m.%Y %H:%M:%S') }} · {{ item.actor }}</p>
-{% if item.reason %}<p>Причина: {{ item.reason }}</p>{% endif %}
-{% if item.before and item.after %}<p>До: {{ item.before.full_name }} · {{ item.before.date_of_birth }}</p><p>После: {{ item.after.full_name }} · {{ item.after.date_of_birth }}</p>{% endif %}
-</article>
-{% else %}<p>Нет доступных событий.</p>{% endfor %}
-</div>
-{% if page>1 %}<a href="{{ base_path }}?page={{ page-1 }}">Новее</a>{% endif %} {% if has_next %}<a href="{{ base_path }}?page={{ page+1 }}">Старее</a>{% endif %}
-<p><a href="/history">К выбору объекта</a></p></section>
+<a class="btn btn-secondary" href="/shipments">Отправления</a>
+<a class="btn btn-secondary" href="{{ '/requests/archive/grouped' if role=='archive' else '/requests/grouped' }}">Заявки</a>
+<a class="btn btn-secondary" href="{{ {'archive':'/storage','central_office':'/central/packing','branch':'/packing'}[role] }}">Коробки</a>
+{% if role != 'branch' %}<a class="btn btn-secondary" href="/writeoff">Запросы на списание</a>{% endif %}
 {% endif %}
+</div>
+{% else %}
+<h2>{{ subject }}</h2>
+<p>Время Красноярска (UTC+7)</p>
+<div id="history-feed">
+{% for item in items %}
+<article class="history-row">
+<time datetime="{{ item.timestamp.isoformat() }}">{{ item.timestamp.strftime('%d.%m.%Y %H:%M:%S') }}</time>
+<div><strong>{{ item.action }}</strong>
+<p class="history-by">{{ item.actor }} · {{ item.unit }}</p>
+{% if item.detail %}<p>{{ item.detail }}</p>{% endif %}
+{% if item.reason %}<p>Причина: {{ item.reason }}</p>{% endif %}
+{% for url,label in item.links %}<p><a href="{{ url }}">{{ label }}</a></p>{% endfor %}
+</div></article>
+{% else %}<p>Нет доступных событий</p>{% endfor %}
+{% if more %}<a class="btn btn-secondary" id="history-more" href="?cursor={{ more|urlencode }}">Показать ещё</a>{% endif %}
+</div>
+{% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+const back = document.querySelector('#history-back');
+// Return to the original browser entry. Never accept a redirect URL from the client.
+if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1) {
+    back.onclick = event => { event.preventDefault(); history.back(); };
+}
+const feed = document.querySelector('#history-feed');
+feed?.addEventListener('click', async event => {
+    const link = event.target.closest('#history-more');
+    if (!link) return;
+    event.preventDefault();
+    if (link.ariaBusy === 'true') return;
+    link.ariaBusy = 'true';
+    try {
+        const response = await fetch(link.href, {cache:'no-store'});
+        const html = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const next = html.querySelector('#history-feed');
+        if (!response.ok || !next) {
+            feed.textContent = 'Просмотр истории недоступен';
+            return;
+        }
+        const first = next.firstElementChild;
+        link.replaceWith(...next.children);
+        first.tabIndex = -1;
+        first.focus({preventScroll:true});
+    } catch {
+        link.ariaBusy = 'false';
+        link.textContent = 'Повторить загрузку';
+    }
+});
+})();
+</script>
 {% endblock %}

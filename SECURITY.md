@@ -13,3 +13,7 @@ DB-SEC: application-authenticated actor (не независимое доказ�
 Эксплуатация: TLS, HTTP-only cookies, secure cookie в production, уникальный секрет, отдельный backup principal, зашифрованные age-копии, закрытый ключ вне сервера, отдельная проверка восстановления. Не объявлять соответствие нормативным требованиям или готовность production без отдельной проверки.
 
 Источники: [решения DB-SEC](docs/ux-audit/PRODUCT-DECISIONS-DB-SECURITY.md), [архитектура транзакций](docs/ux-audit/UX-06-DB-SECURITY-TRANSACTION-ARCHITECTURE.md), [ACL](docs/ux-audit/UX-03-target-role-permission-matrix.md), [матрица DB grants](docs/ux-audit/UX-06-DB-GRANTS-MATRIX.md), [контракт административного аудита](docs/ux-audit/UX-06-ADMIN-SECURITY-AUDIT-CONTRACT.md), [README](README.md). При обнаружении уязвимости фиксировать обезличенное описание и безопасный план устранения; не публиковать секреты.
+
+## 2026-12-16 · P07-07A
+
+Активный администратор читает историю по роли. Для остальных рабочих ролей history_view назначается индивидуально. Проверять право в БД на каждом запросе, затем область объекта и события. Смена только этого права сохраняет сессию. Смена роли или филиала снимает назначение. Доступ к вложенным объектам проверяется независимо. [Контракт и доказательства](docs/uat/p07-07a/README.md).

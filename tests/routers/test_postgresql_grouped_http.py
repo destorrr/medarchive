@@ -184,6 +184,9 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             """), {"sid": shipment, "box": str(boxes[1])})
             await post(f"/shipments/{shipment}/correct-receipt", box_id=str(boxes[1]),
                        original_event_id=eid, reason_code="wrong_box")
+            corrected = await client.get(f"/shipments/{shipment}")
+            assert "Повторная сверка коробки" in corrected.text
+            assert "Хронология" not in corrected.text and 'href="/history/' not in corrected.text
             assert await status("shipments", shipment) == "partially_received"
             assert await status("archive_requests", parent) == "processing"
             await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))

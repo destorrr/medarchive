@@ -12,13 +12,13 @@
     {% endif %}
 {% elif workspace == 'central' %}
     {% if path in ['/search', '/writeoff', '/history'] %}
-        {{ section_links('Работа с картами ЦО', [('/search', 'Поиск карт'), ('/central/custody', 'Внешнее хранение'), ('/writeoff', 'Запросы на списание'), ('/history', 'История')]) }}
+        {{ section_links('Работа с картами ЦО', [('/search', 'Поиск карт'), ('/central/custody', 'Внешнее хранение'), ('/writeoff', 'Запросы на списание')]) }}
     {% elif path == '/central/transfer' %}
         {{ section_links('Подготовка коробок к отправке', [('/central/packing', 'Комплектование коробок'), ('/central/transfer', 'Распределение и черновики')]) }}
     {% endif %}
 {% elif workspace == 'archive' %}
     {% if path in ['/placement', '/search', '/history'] %}
-        {{ section_links('Работа с хранилищем', [('/storage', 'Реестр коробок'), ('/placement', 'Размещение и перегруппировка'), ('/search', 'Поиск карт'), ('/history', 'История объектов')]) }}
+        {{ section_links('Работа с хранилищем', [('/storage', 'Реестр коробок'), ('/placement', 'Размещение и перегруппировка'), ('/search', 'Поиск карт')]) }}
     {% elif path == '/requests' or path == '/writeoff' %}
         {{ section_links('Работа с заявками', [('/requests', 'Заявки'), ('/writeoff', 'Запросы на списание')]) }}
     {% endif %}

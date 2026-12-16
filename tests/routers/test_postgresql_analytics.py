@@ -163,6 +163,13 @@ async def test_context_history_scope(pg_session):
             yield session
         app.dependency_overrides[get_pg_session] = override
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url="http://test") as client:
+            admin = User(username=uuid4().hex, password_hash="x", full_name="Admin", role="admin", is_active=True)
+            session.add(admin)
+            await session.flush()
+            for actor in (branch_user,co_user,archive_user):
+                client.cookies.set("session",get_auth().create_session_token(actor))
+                assert (await client.get(f"/history/card/{card.id}")).status_code == 403
+                await PostgreSQLAdminService(session).set_permission(actor.id, code="history_view", enabled=True, actor_id=admin.id)
             for actor in (branch_user,co_user):
                 client.cookies.set("session",get_auth().create_session_token(actor))
                 assert (await client.get(f"/history/card/{card.id}")).status_code == 404

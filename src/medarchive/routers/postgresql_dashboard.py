@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from itsdangerous import BadData, URLSafeSerializer
 from markupsafe import Markup, escape
 import re
 from sqlalchemy import and_, func, or_, select, text
@@ -18,12 +19,10 @@ from medarchive.adapters.postgresql.models import (
     ArchiveShelf,
     Box,
     BoxCardMembership,
-    BoxCycle,
     BoxPlacement,
     Branch,
     Card,
     CardPlacement,
-    DomainEvent,
     Location,
     Shipment,
     ShipmentBox,
@@ -31,7 +30,7 @@ from medarchive.adapters.postgresql.models import (
     User,
 )
 from medarchive.dependencies import get_pg_session, require_pg_role
-from medarchive.adapters.postgresql.repositories import CardRepository
+from medarchive.services import postgresql_history as history
 from medarchive.services.postgresql_responsibility import current_responsibilities
 from medarchive.services.postgresql_manifest import manifest_cards
 
@@ -46,45 +45,6 @@ ROLE_LABELS = {
     "admin": "Администратор",
 }
 
-EVENT_LABELS = {
-    "shipment.box_received": "Коробка принята",
-    "card.service_year_corrected": "Исправлен год оказания услуг",
-    "box.service_year_changed": "Изменён год коробки",
-    "archive_request.submitted": "Заявка отправлена в архив",
-    "archive_request.processing_started": "Начата обработка заявки",
-    "archive_request.completed": "Заявка исполнена",
-    "archive_request.cancelled": "Заявка отменена",
-    "shipment.box_counted": "Сверка с реестром",
-    "shipment.box_receipt_corrected": "Приёмка исправлена",
-    "shipment.reopened": "Отправление открыто повторно",
-    "archive_request.receipt_corrected": "Приёмка выдачи исправлена",
-    "shipment.handed_over": "Отправление передано курьеру",
-    "shipment.received": "Отправление принято",
-    "archive_request.created": "Создана заявка в архив",
-    "archive_request.not_found": "Карта не найдена в архиве",
-    "box.created": "Создана коробка",
-    "box.cycle_started": "Начат новый цикл коробки",
-    "box.cycle_closed": "Цикл коробки закрыт",
-    "box.placed_in_archive": "Коробка размещена в архиве",
-    "box.removed_from_archive_shelf": "Коробка снята с архивной полки",
-    "box.written_off": "Коробка списана",
-    "card.added_to_box": "Карта добавлена в коробку",
-    "card.removed_from_box": "Карта извлечена из коробки",
-    "card.placed_in_archive": "Карта размещена в архиве",
-    "card.removed_from_archive_shelf": "Карта снята с архивной полки",
-    "card.shipment_handed_over": "Карта передана курьеру",
-    "card.shipment_received": "Карта принята получателем",
-    "box.shipment_handed_over": "Коробка передана курьеру",
-    "box.shipment_received": "Коробка принята получателем",
-    "shipment.created": "Создано отправление",
-    "shipment.exception_registered": "Зарегистрирован инцидент отправления",
-    "shipment.exception_resolved": "Инцидент отправления разрешён",
-    "card.external_custody_started": "Карта передана внешней организации",
-    "card.external_custody_returned": "Карта возвращена в ЦО",
-    "card.corrected": "Исправлены данные карты",
-    "card.written_off": "Карта списана",
-    "card.restored": "Карта восстановлена",
-}
 
 
 def _dashboard_context(request: Request, user: User, branch_name: str | None) -> dict:
@@ -272,58 +232,6 @@ async def postgresql_dashboard(
 
     open_requests = int(await session.scalar(open_requests_query) or 0)
 
-    events_query = select(DomainEvent).order_by(DomainEvent.occurred_at.desc())
-    if user.role in {"branch", "central_office", "archive"}:
-        if scope_location_id is None:
-            events_query = events_query.where(False)
-        else:
-            visible_card_ids = select(Card.id).where(Card.current_location_id == scope_location_id)
-            visible_shipment_ids = select(Shipment.id).where(
-                or_(
-                    Shipment.from_location_id == scope_location_id,
-                    Shipment.to_location_id == scope_location_id,
-                )
-            )
-            events_query = events_query.where(
-                or_(
-                    (DomainEvent.aggregate_type == "card") & DomainEvent.aggregate_id.in_(visible_card_ids),
-                    (DomainEvent.aggregate_type == "shipment") & DomainEvent.aggregate_id.in_(visible_shipment_ids),
-                )
-            )
-    events = list((await session.scalars(events_query.limit(5))).all())
-    card_ids = {
-        event.aggregate_id for event in events if event.aggregate_type == "card"
-    }
-    cards_by_id = {}
-    if card_ids:
-        cards_by_id = {
-            card.id: card
-            for card in (
-                await session.scalars(select(Card).where(Card.id.in_(card_ids)))
-            ).all()
-        }
-    locations = {
-        location.id: location.name
-        for location in (await session.scalars(select(Location))).all()
-    }
-
-    recent_movements = []
-    for event in events:
-        payload = event.payload or {}
-        card = cards_by_id.get(event.aggregate_id)
-        destination_id = payload.get("to_location_id")
-        if destination_id:
-            try:
-                destination_id = uuid.UUID(str(destination_id))
-            except (TypeError, ValueError):
-                destination_id = None
-        recent_movements.append({
-            "timestamp": event.occurred_at,
-            "card_name": f"{card.full_name} · {card.service_year} · {card.origin_branch_name}" if card else event.aggregate_type,
-            "action": EVENT_LABELS.get(event.event_type, event.event_type),
-            "to_location": locations.get(destination_id) if destination_id else None,
-        })
-
     ctx = _dashboard_context(request, user, branch_name)
     ctx.update({
         "total_cards": total_cards,
@@ -332,7 +240,6 @@ async def postgresql_dashboard(
         "cards_in_transit": cards_in_transit,
         "total_boxes": total_boxes,
         "open_requests": open_requests,
-        "recent_movements": recent_movements,
     })
     return request.app.state.templates.TemplateResponse(
         request=request, name="dashboard.html", context=ctx
@@ -535,6 +442,7 @@ async def _search_context(
 
 
 ADMIN_OBJECT_HEADS = {
+    "writeoffs": ["Номер карты", "Инициатор", "Статус", "Дата и время запроса"],
     "cards": ["ФИО", "Номер карты", "Дата рождения", "Телефон", "Местонахождение", "Год", "Филиал происхождения"],
     "boxes": ["Номер коробки", "Размещение", "Статус"],
     "shipments": ["Номер отправления", "Маршрут", "Статус", "Дата и время создания"],
@@ -582,11 +490,19 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
         "shipments": """SELECT sh.id,'№ ' || sh.shipment_number::text,src.name || ' → ' || dst.name,sh.status,
             to_char(sh.created_at,'DD.MM.YYYY HH24:MI') FROM public.shipments sh
             JOIN public.locations src ON src.id=sh.from_location_id JOIN public.locations dst ON dst.id=sh.to_location_id""",
+        "writeoffs": """SELECT w.id,c.card_number,
+            coalesce((SELECT payload->>'actor_name' FROM domain_events WHERE aggregate_id=w.id
+                AND aggregate_type='card_writeoff_request' AND event_type='card_writeoff_request.submitted'
+                ORDER BY id LIMIT 1),'Не указан'),
+            CASE w.status WHEN 'submitted' THEN 'Подан' WHEN 'processing' THEN 'В работе'
+              WHEN 'completed' THEN 'Исполнен' WHEN 'rejected' THEN 'Отклонён' ELSE 'Отменён' END,
+            to_char(w.requested_at AT TIME ZONE 'Asia/Krasnoyarsk','DD.MM.YYYY HH24:MI')
+            FROM card_writeoff_requests w JOIN cards c ON c.id=w.card_id""",
         "requests": f"""SELECT r.id,{request_number},
             coalesce((SELECT name FROM locations WHERE id=r.requester_location_id),'Центральный офис'),r.status,to_char(r.created_at,'DD.MM.YYYY HH24:MI')
             FROM public.archive_requests r""",
     }
-    identifiers = {"cards": ("c.id", "c.full_name"), "boxes": ("b.id", "b.box_number"),
+    identifiers = {"writeoffs": ("w.id","c.card_number"), "cards": ("c.id", "c.full_name"), "boxes": ("b.id", "b.box_number"),
                    "shipments": ("sh.id", "sh.shipment_number::text"), "requests": ("r.id", request_number)}
     identity, searchable = identifiers[registry]
     params = {"selected": selected, "query": query.lower().replace("ё", "е"),
@@ -600,7 +516,7 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             values[2] = ADMIN_OBJECT_STATUS.get(values[2], values[2])
         rows.append({"id": row[0], "values": values})
     ctx = dict(registry=registry, heads=ADMIN_OBJECT_HEADS[registry], rows=rows,
-               query=query, page=page, has_next=len(result)>50, selected=selected, composition=[], events=[], cycles=[])
+               query=query, page=page, has_next=len(result)>50, selected=selected, composition=[])
     if selected:
         if not rows:
             raise HTTPException(404)
@@ -630,44 +546,7 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
                  card.card_number)
                 for box_id, card in packed_cards
             )
-        if registry == "boxes":
-            from medarchive.services.postgresql_dashboard_read import box_membership_history
-            ctx["membership"] = await box_membership_history(session, selected)
-            ctx["cycles"] = (await session.execute(text("""
-                SELECT cy.id, cy.started_at, cy.ended_at, count(DISTINCT m.card_id)
-                FROM public.box_cycles cy
-                LEFT JOIN public.box_card_memberships m ON m.box_cycle_id=cy.id
-                WHERE cy.box_id=:selected AND cy.ended_at IS NOT NULL
-                GROUP BY cy.id, cy.started_at, cy.ended_at
-                ORDER BY cy.started_at DESC, cy.id
-            """), params)).all()
-        kind = {"cards":"card","boxes":"box","shipments":"shipment","requests":"archive_request"}[registry]
-        events = (await session.execute(select(DomainEvent.occurred_at, DomainEvent.event_type, DomainEvent.payload, User.full_name)
-            .outerjoin(User, User.id == DomainEvent.actor_user_id)
-            .where(DomainEvent.aggregate_type == kind, DomainEvent.aggregate_id == selected)
-            .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc()))).all()
-        admin_event_labels = {
-            "card.service_year_corrected": "Исправлен год оказания услуг",
-            "box.service_year_changed": "Изменён год коробки",
-            "archive_request.cancelled": "Заявка отменена",
-            "shipment.cancelled": "Отправление отменено",
-            "card.registered_manually": "Карта зарегистрирована вручную",
-            "card.registered_from_medical_system_qr": "Карта зарегистрирована по QR-коду МИС",
-            "shipment.box_counted": "Сверка с реестром",
-            "shipment.box_receipt_corrected": "Приёмка исправлена",
-            "archive_request.receipt_corrected": "Приёмка выдачи исправлена",
-            "shipment.box_received": "Коробка принята",
-            "shipment.discrepancy_resolved": "Расхождение устранено",
-            "archive_request.completed": "Заявка исполнена",
-            "archive_request.item_received": "Карта получена",
-            "archive_request.processing_started": "Начата обработка заявки",
-            "archive_request.item_extracted": "Карта извлечена по заявке",
-            "archive_request.submitted": "Заявка отправлена в архив",
-            "archive_request.item_added": "Карта добавлена в заявку",
-        }
-        ctx["events"] = [(stamp, admin_event_labels.get(event, EVENT_LABELS.get(event, event)),
-                          (payload or {}).get("actor_name") or actor or "Не указан")
-                         for stamp,event,payload,actor in events]
+    ctx["kind"] = {"writeoffs":"card_writeoff_request","cards":"card","boxes":"box","shipments":"shipment","requests":"archive_request"}[registry]
     return ctx
 
 
@@ -679,55 +558,7 @@ async def admin_box_cycle_detail(
     user: User = Depends(require_pg_role("admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
-    cycle = await session.scalar(select(BoxCycle).where(
-        BoxCycle.id == cycle_id, BoxCycle.box_id == box_id,
-        BoxCycle.ended_at.is_not(None),
-    ))
-    if cycle is None:
-        raise HTTPException(404)
-    box = await session.get(Box, box_id)
-    if box is None:
-        raise HTTPException(404)
-    memberships = (await session.execute(
-        select(Card.card_number, Card.full_name, BoxCardMembership.added_at,
-               BoxCardMembership.removed_at, BoxCardMembership.added_by,
-               BoxCardMembership.removed_by, Card.service_year, Card.origin_branch_name)
-        .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
-        .where(BoxCardMembership.box_cycle_id == cycle_id)
-        .order_by(BoxCardMembership.added_at, BoxCardMembership.id)
-    )).all()
-    # Membership and cycle timestamps are persisted facts, not inferred event matches.
-    # Older packing commands use cycle_id for lifecycle events and omit cycle IDs
-    # from card events. Project the authoritative membership ledger instead.
-    history = [(cycle.started_at, "Начат цикл коробки", cycle.started_by),
-               (cycle.ended_at, "Цикл коробки завершён", cycle.ended_by)]
-    for number, name, added, removed, added_by, removed_by, year, origin in memberships:
-        number = f"{number} · {year} · {origin}"
-        history.append((added, "Карта добавлена в коробку: " + number, added_by))
-        if removed is not None:
-            history.append((removed, "Карта извлечена из коробки: " + number, removed_by))
-    events = (await session.execute(
-        select(DomainEvent.occurred_at, DomainEvent.event_type, DomainEvent.actor_user_id)
-        .where(DomainEvent.aggregate_type == "box", DomainEvent.aggregate_id == box_id,
-               DomainEvent.event_type.notin_(("box.cycle_started", "box.cycle_closed")),
-               ((DomainEvent.payload["cycle_id"].astext == str(cycle_id)) |
-                (DomainEvent.payload["box_cycle_id"].astext == str(cycle_id))))
-        .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
-    )).all()
-    history.extend((stamp, EVENT_LABELS.get(event, event), actor_id) for stamp, event, actor_id in events)
-    actor_ids = {actor_id for _, _, actor_id in history if actor_id is not None}
-    actor_names = dict((await session.execute(
-        select(User.id, User.full_name).where(User.id.in_(actor_ids))
-    )).all()) if actor_ids else {}
-    history.sort(key=lambda item: item[0], reverse=True)
-    ctx = _dashboard_context(request, user, None)
-    ctx.update(box=box, cycle=cycle, memberships=[(*row[:4], *row[6:]) for row in memberships],
-               events=[(stamp, event, actor_names.get(actor_id) or "Не указан")
-                       for stamp, event, actor_id in history])
-    return request.app.state.templates.TemplateResponse(
-        request=request, name="admin/postgresql_box_cycle.html", context=ctx,
-        headers={"Cache-Control": "no-store"},
-    )
+    raise HTTPException(404, headers=history.HEADERS)
 
 
 @router.get("/search")
@@ -778,205 +609,6 @@ async def postgresql_search_submit(
     from fastapi.responses import RedirectResponse
 
     return RedirectResponse(url=f"/search?query={quote(query)}", status_code=303)
-
-
-@router.get("/history")
-async def postgresql_history_page(
-    request: Request,
-    page: int = 1,
-    user: User = Depends(require_pg_role("branch", "archive", "central_office", "viewer", "admin")),
-    session: AsyncSession = Depends(get_pg_session),
-):
-    if await session.scalar(text("SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL")):
-        return await object_history_landing(request, user)
-    page = max(1, page)
-    page_size = 50
-    event_filters = []
-    if user.role in {"branch", "central_office", "archive"}:
-        if user.role == "branch":
-            scope_location_id = await session.scalar(
-                select(Location.id).where(
-                    Location.kind == "branch",
-                    Location.branch_id == user.branch_id,
-                    Location.is_active.is_(True),
-                )
-            )
-        else:
-            scope_location_id = await session.scalar(
-                select(Location.id).where(
-                    Location.kind == user.role, Location.is_active.is_(True)
-                )
-            )
-        if scope_location_id is not None:
-            visible_shipments = select(Shipment.id).where(
-                or_(
-                    Shipment.from_location_id == scope_location_id,
-                    Shipment.to_location_id == scope_location_id,
-                )
-            )
-            if user.role == "branch":
-                # A branch retains access to the audit trail of cards it
-                # originally registered, even after they leave its premises.
-                visible_cards = select(Card.id).where(
-                    Card.origin_branch_id == user.branch_id
-                )
-            else:
-                visible_cards = select(Card.id).where(
-                    or_(
-                        Card.current_location_id == scope_location_id,
-                        Card.current_shipment_id.in_(visible_shipments),
-                    )
-                )
-            visible_boxes = select(Box.id).where(
-                or_(
-                    Box.current_location_id == scope_location_id,
-                    Box.current_shipment_id.in_(visible_shipments),
-                )
-            )
-            visible_requests = select(ArchiveRequest.id).where(
-                or_(
-                    ArchiveRequest.card_id.in_(visible_cards),
-                    ArchiveRequest.fulfillment_shipment_id.in_(visible_shipments),
-                )
-            )
-            event_filters = [
-                (DomainEvent.aggregate_type == "card")
-                & DomainEvent.aggregate_id.in_(visible_cards),
-                (DomainEvent.aggregate_type == "box")
-                & DomainEvent.aggregate_id.in_(visible_boxes),
-                (DomainEvent.aggregate_type == "shipment")
-                & DomainEvent.aggregate_id.in_(visible_shipments),
-                (DomainEvent.aggregate_type == "archive_request")
-                & DomainEvent.aggregate_id.in_(visible_requests),
-            ]
-        else:
-            event_filters = [False]
-    history_filter = or_(*event_filters) if event_filters else None
-    history_query = select(DomainEvent)
-    count_query = select(func.count(DomainEvent.id))
-    if history_filter is not None:
-        history_query = history_query.where(history_filter)
-        count_query = count_query.where(history_filter)
-    total = int(await session.scalar(count_query) or 0)
-    events = list((await session.scalars(
-        history_query
-        .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    )).all())
-
-    card_ids = {event.aggregate_id for event in events if event.aggregate_type == "card"}
-    box_ids = {event.aggregate_id for event in events if event.aggregate_type == "box"}
-    shipment_ids = {event.aggregate_id for event in events if event.aggregate_type == "shipment"}
-    request_ids = {event.aggregate_id for event in events if event.aggregate_type == "archive_request"}
-    actor_ids = {event.actor_user_id for event in events if event.actor_user_id is not None}
-    location_ids, shelf_ids = set(), set()
-    for event in events:
-        payload = event.payload or {}
-        for key in ("from_location_id", "to_location_id", "location_id"):
-            value = payload.get(key)
-            if value:
-                try:
-                    location_ids.add(uuid.UUID(str(value)))
-                except (TypeError, ValueError):
-                    pass
-        value = payload.get("shelf_id")
-        if value:
-            try:
-                shelf_ids.add(uuid.UUID(str(value)))
-            except (TypeError, ValueError):
-                pass
-
-    boxes = {item.id: item for item in (await session.scalars(
-        select(Box).where(Box.id.in_(box_ids))
-    )).all()} if box_ids else {}
-    shipments = {item.id: item for item in (await session.scalars(
-        select(Shipment).where(Shipment.id.in_(shipment_ids))
-    )).all()} if shipment_ids else {}
-    archive_requests = {item.id: item for item in (await session.scalars(
-        select(ArchiveRequest).where(ArchiveRequest.id.in_(request_ids))
-    )).all()} if request_ids else {}
-    card_ids.update(item.card_id for item in archive_requests.values() if item.card_id)
-    location_ids.update(item.requester_location_id for item in archive_requests.values()
-                        if item.requester_location_id)
-    cards = {item.id: item for item in (await session.scalars(
-        select(Card).where(Card.id.in_(card_ids))
-    )).all()} if card_ids else {}
-    actors = {item.id: item for item in (await session.scalars(
-        select(User).where(User.id.in_(actor_ids))
-    )).all()} if actor_ids else {}
-    locations = {item.id: item.name for item in (await session.scalars(
-        select(Location).where(Location.id.in_(location_ids))
-    )).all()} if location_ids else {}
-    shelves = {item.id: f"{item.section_name} / {item.shelf_name}" for item in (
-        await session.scalars(select(ArchiveShelf).where(ArchiveShelf.id.in_(shelf_ids)))
-    ).all()} if shelf_ids else {}
-
-    history_items = []
-    for event in events:
-        payload = event.payload or {}
-        if event.aggregate_type == "card":
-            card = cards.get(event.aggregate_id)
-            subject = f"{card.card_number} · {card.full_name} · {card.service_year} · {card.origin_branch_name}" if card else "Медицинская карта"
-        elif event.aggregate_type == "box":
-            box = boxes.get(event.aggregate_id)
-            subject = box.box_number if box else payload.get("box_number", "Коробка")
-        elif event.aggregate_type == "shipment":
-            shipment = shipments.get(event.aggregate_id)
-            subject = f"Отправление № {shipment.shipment_number}" if shipment else "Отправление"
-        elif event.aggregate_type == "archive_request":
-            archive_request = archive_requests.get(event.aggregate_id)
-            card = cards.get(archive_request.card_id) if archive_request else None
-            subject = "Заявка в архив"
-            if archive_request:
-                unit = locations.get(archive_request.requester_location_id, "—")
-                subject = f"Заявка № {archive_request.request_number} · {unit}"
-            if card:
-                subject += f" · {card.card_number} · {card.service_year} · {card.origin_branch_name}"
-        else:
-            subject = event.aggregate_type
-        from_id = payload.get("from_location_id")
-        to_id = payload.get("to_location_id") or payload.get("location_id")
-        try:
-            from_id = uuid.UUID(str(from_id)) if from_id else None
-        except (TypeError, ValueError):
-            from_id = None
-        try:
-            to_id = uuid.UUID(str(to_id)) if to_id else None
-        except (TypeError, ValueError):
-            to_id = None
-        destination = locations.get(to_id) if to_id else None
-        if payload.get("shelf_id"):
-            try:
-                destination = shelves.get(uuid.UUID(str(payload["shelf_id"])), destination)
-            except (TypeError, ValueError):
-                pass
-        if payload.get("organization"):
-            destination = payload["organization"]
-        action = EVENT_LABELS.get(event.event_type, event.event_type)
-        if event.event_type == "shipment.box_counted":
-            outcome = "принято" if payload.get("accepted") else "расхождение"
-            action += f" · {payload.get('actual')} из {payload.get('expected')} · {outcome}"
-        history_items.append({
-            "timestamp": event.occurred_at,
-            "subject": subject,
-            "action": action,
-            "from_location": locations.get(from_id) if from_id else None,
-            "to_location": destination,
-            "actor": actors[event.actor_user_id].full_name if event.actor_user_id in actors else "—",
-        })
-
-    ctx = _dashboard_context(request, user, None)
-    ctx.update({
-        "history_items": history_items,
-        "page": page,
-        "has_previous": page > 1,
-        "has_next": page * page_size < total,
-        "total_events": total,
-    })
-    return request.app.state.templates.TemplateResponse(
-        request=request, name="postgresql_history.html", context=ctx
-    )
 
 
 @router.get("/cards/{card_id}/correct")
@@ -1211,16 +843,6 @@ async def storage_page(
     def link(**updates):
         return request.url.path + "?" + urlencode({**filters,"view":view,**updates})
     ctx = _dashboard_context(request,user,None)
-    if detail:
-        history = (await session.execute(
-            select(DomainEvent, User.full_name).outerjoin(User, User.id == DomainEvent.actor_user_id)
-            .where(DomainEvent.aggregate_type == "box", DomainEvent.aggregate_id == box_id)
-            .order_by(DomainEvent.occurred_at.desc(), DomainEvent.id.desc())
-        )).all()
-        detail["history"] = [dict(timestamp=event.occurred_at,
-            action=EVENT_LABELS.get(event.event_type, event.event_type),
-            actor=(event.payload or {}).get("actor_name") or actor or "Система")
-            for event, actor in history]
     occupancy_rows = await storage_rows(session, placement="placed") if archive_occupancy else []
     report_sections = {}
     if archive_occupancy:
@@ -1242,60 +864,31 @@ async def storage_page(
 
 
 
-async def object_history_landing(request, user):
-    ctx = _dashboard_context(request, user, None)
-    ctx.update(history_landing=True)
-    return request.app.state.templates.TemplateResponse(
-        request=request, name="postgresql_object_history.html", context=ctx)
-
-
+@router.get("/history")
 @router.get("/history/{kind}/{object_id}")
 async def object_history(
-    request: Request, kind: str, object_id: uuid.UUID, page: int = 1,
+    request: Request, kind: str | None = None, object_id: uuid.UUID | None = None,
+    cursor: str | None = None,
     user: User = Depends(require_pg_role("branch", "archive", "central_office", "admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
-    models = {"card": Card, "box": Box}
-    if kind not in models:
-        raise HTTPException(404)
-    model = models[kind]
-    query = select(model).where(model.id == object_id)
-    if user.role != "admin":
-        scope = select(Location.id).where(Location.kind == user.role, Location.is_active.is_(True))
-        if user.role == "branch":
-            scope = scope.where(Location.branch_id == user.branch_id)
-        shipments = select(Shipment.id).where(
-            Shipment.status.in_(("in_transit", "partially_received")),
-            or_(Shipment.from_location_id.in_(scope), Shipment.to_location_id.in_(scope)))
-        query = query.where(or_(model.current_location_id.in_(scope),
-                                model.current_shipment_id.in_(shipments)))
-    obj = await session.scalar(query)
-    if obj is None:
-        raise HTTPException(404)
-    # Branch staff must not see events occurring outside their own workspace.
-    # For branch history, show only events authored by their branch staff.
-    predicates = [DomainEvent.aggregate_type == kind, DomainEvent.aggregate_id == object_id]
-    if user.role == "branch":
-        predicates.append(DomainEvent.actor_user_id.in_(select(User.id).where(
-            User.role == "branch", User.branch_id == user.branch_id)))
-    page = max(1,page)
-    total = int(await session.scalar(select(func.count()).select_from(DomainEvent).where(*predicates)) or 0)
-    rows = (await session.execute(
-        select(DomainEvent,User.full_name).outerjoin(User, User.id == DomainEvent.actor_user_id)
-        .where(*predicates).order_by(DomainEvent.occurred_at.desc(),DomainEvent.id.desc())
-        .offset((page-1)*50).limit(50))).all()
-    items = []
-    for event, actor in rows:
-        payload = event.payload or {}
-        items.append(dict(timestamp=event.occurred_at,
-            action=EVENT_LABELS.get(event.event_type,event.event_type),
-            actor=payload.get("actor_name") or actor or "Система",
-            reason=payload.get("reason") or payload.get("reason_code"),
-            before=payload.get("before") if event.event_type == "card.corrected" else None,
-            after=payload.get("after") if event.event_type == "card.corrected" else None))
-    ctx = _dashboard_context(request,user,None)
-    ctx.update(subject=(f"{obj.card_number} · {obj.full_name} · {obj.service_year} · {obj.origin_branch_name}" if kind=="card" else obj.box_number),
-               items=items, page=page, total=total, has_next=page*50<total,
-               base_path=f"/history/{kind}/{object_id}")
+    if not request.state.history_view:
+        raise HTTPException(403, "Просмотр истории недоступен", headers=history.HEADERS)
+    ctx = _dashboard_context(request, user, None)
+    if request.url.path == "/history":
+        kind = None
+    ctx.update(history_landing=kind is None, role=user.role)
+    if kind:
+        title = await history.subject(session, user, kind, object_id)
+        if title is None:
+            raise HTTPException(404, "Объект не найден", headers=history.HEADERS)
+        codec = URLSafeSerializer(request.app.state.config.effective_secret_key,
+                                  salt=f"history:{user.id}:{kind}:{object_id}")
+        try:
+            boundary = codec.loads(cursor) if cursor is not None else None
+        except BadData:
+            raise HTTPException(400, "Неверная граница страницы", headers=history.HEADERS) from None
+        items, more = await history.page(session, user, kind, object_id, boundary)
+        ctx.update(subject=title, items=items, more=codec.dumps(more) if more else None)
     return request.app.state.templates.TemplateResponse(
-        request=request,name="postgresql_object_history.html",context=ctx)
+        request=request, name="postgresql_object_history.html", context=ctx, headers=history.HEADERS)

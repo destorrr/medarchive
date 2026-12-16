@@ -13,7 +13,7 @@ from tests.migrations.check_p00 import command, connect, runtime_boundary
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 GUARDS = "0070_year_guards"
-HEAD = "0071_service_year"
+HEAD = "0072_history_view"
 MARKERS = dict(PREVIOUS)
 for name in ("pack(uuid,uuid,uuid,uuid[],text,boolean,integer,uuid)",
              "register_card_command(uuid,uuid,text,text,date,text,text,boolean,uuid,uuid)",
@@ -72,8 +72,8 @@ async def race(db, first, second, actors, location):
 
 
 async def run(phase):
-    revision = {"before": BASE, "seed": BASE, "blocked": BASE, "guarded": GUARDS, "after": HEAD}[phase]
-    target = "seed" if phase in ("before", "after") else "q15"
+    revision = {"before": BASE, "seed": BASE, "blocked": BASE, "guarded": GUARDS, "populated": "0071_service_year", "after": HEAD}[phase]
+    target = "seed" if phase in ("before", "populated", "after") else "q15"
     temp = Path(os.environ["RUNNER_TEMP"])
     path = temp / "q15-before.json"
     dirty = temp / "q15-dirty.json"
@@ -87,12 +87,17 @@ async def run(phase):
         require(len(actors) == 2 and actors[0][1] == actors[1][1], "expected two branch users")
         actor, other = (r["id"] for r in actors)
         loc = await db.fetchval("SELECT id FROM locations WHERE branch_id=$1", actors[0]["branch_id"])
-        if phase in ("before", "seed", "after"):
+        if phase in ("before", "seed", "populated", "after"):
             require(not result["blockers"] and result["review"]["reservations"] > 0, "unexpected preflight")
             if phase == "before":
                 path.write_text(json.dumps(data))
                 return
             require(data == json.loads(path.read_text()), "Q15 changed populated data or restore")
+            if phase == "populated":
+                return
+            if phase == "after":
+                require(not await db.fetchval("SELECT EXISTS (SELECT FROM user_permissions WHERE permission_code='history_view')"), "automatic history grant")
+                require(await db.fetchval("SELECT count(*) FROM pg_trigger WHERE tgname='history_actor' AND tgenabled='O'")==1, "history attribution trigger")
             admin = await db.fetchval("SELECT id FROM users WHERE role='admin'")
             for user in (actor, other):
                 await command(first, "set_permission", admin, user, "card_correct", True)
