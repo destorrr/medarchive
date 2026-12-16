@@ -289,6 +289,16 @@ async def shipment_detail(
         """), {"id":shipment_id})).mappings().all()
     show_history = request.state.history_view and (shipment.status != "draft" or shipment.issued_by == user.id)
     courier_names = await _courier_names_at_assignment(session, [shipment.id])
+    courier_change_request = None
+    if (
+        user.role == "archive" and origin.id == location.id and shipment.request_id
+        and shipment.boxed and shipment.status == "draft" and shipment.issued_by == user.id
+    ):
+        courier_change_request = await session.scalar(text("""
+            SELECT r.id FROM archive_requests r
+            JOIN locations l ON l.id=r.requester_location_id
+            WHERE r.id=:request_id AND r.status='processing' AND l.is_active
+        """), {"request_id": shipment.request_id})
     detail = {
         "id": shipment.id, "number": shipment.shipment_number,
         "source": await _department_name(session, origin), "destination": await _department_name(session, target),
@@ -305,7 +315,7 @@ async def shipment_detail(
             request, user, location, shipment=detail, boxes=boxes,
             standalone_cards=standalone, receipt_actions=receipt_actions, show_history=show_history, error=error, success=message,
             correction_reasons=RECEIPT_CORRECTION_REASONS, command_key=uuid.uuid4,
-            central_outgoing=central_outgoing,
+            central_outgoing=central_outgoing, courier_change_request=courier_change_request,
             can_manage_draft=central_outgoing and shipment.status == "draft" and shipment.issued_by == user.id,
         ),
     )

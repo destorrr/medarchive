@@ -991,7 +991,7 @@ async def grouped_archive_page(
         SELECT r.id,r.request_number,r.status,r.created_at,u.full_name AS requester,
                coalesce((SELECT name FROM locations WHERE id=r.requester_location_id),'Центральный офис') AS destination,
                s.id AS shipment_id,s.status AS shipment_status,s.issued_by,
-               s.shipment_number,s.created_at AS shipment_created_at,cs.courier_name
+               s.shipment_number,s.created_at AS shipment_created_at,s.courier_id,cs.courier_name
         FROM archive_requests r JOIN users u ON u.id=r.requested_by
         LEFT JOIN shipments s ON s.request_id=r.id
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id

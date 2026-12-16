@@ -36,6 +36,7 @@
       <div><dt>Принято</dt><dd>{{ shipment.received_at.strftime("%d.%m.%Y %H:%M") if shipment.received_at else "—" }}</dd></div>
       <div><dt>Состав</dt><dd>{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</dd></div>
     </dl>
+    {% if courier_change_request %}<a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ courier_change_request }}#change-courier">Изменить курьера</a>{% endif %}
     {% if shipment.exception_note %}<div class="shipment-exception"><strong>Инцидент</strong><p>{{ shipment.exception_note }}</p></div>{% endif %}
   </article>
   <article class="card shipment-manifest">
