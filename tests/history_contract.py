@@ -301,7 +301,18 @@ async def test_scope_loss_between_pages_and_discrepancy_source(pg_session):
         assert (await client.get(path + cursor)).status_code == 404
         history = await client.get(f"/history/shipment/{shipment.id}")
         assert history.text.count("Коробка не поступила") == 1 and "Расхождение обработано" in history.text
+        assert history.status_code == 200
         assert f"/history/box/{box.id}" not in history.text
+        assert (await client.get(f"/history/box/{box.id}")).status_code == 404
         assert "Пациент Контрольный" in (await client.get(f"/shipments/{shipment.id}")).text
+        box_label = f"Коробка {box.box_number}"
+        items, _ = await page(db, author, "shipment", shipment.id, None)
+        for action in ("Коробка принята", "Сверка с реестром"):
+            matching = [item for item in items if item["action"] == action]
+            assert matching and all(box_label in item["detail"] for item in matching)
+            assert all(not item.get("links") for item in matching)
+        assert box_label in history.text
         client.cookies.set("session", get_auth().create_session_token(admin))
+        admin_history = await client.get(f"/history/shipment/{shipment.id}")
+        assert f"/history/box/{box.id}" in admin_history.text
         assert (await client.get(f"/history/box/{box.id}")).text.count("Карта добавлена в коробку") == 1
