@@ -164,8 +164,10 @@ async def test_year_batch_and_name_conflicts_rollback_then_handover(pg_session):
     assert {(bid, card.id) for bid, card in await manifest_cards(db, ship)} == cargo
     original = await storage_detail(db, b.id)
     assert [row["id"] for row in original["cards"]] == [second.id]
-    assert not original["cycles"] and len(original["membership"]) == 2
-    assert sum(m["removed_at"] is not None for m in original["membership"]) == 1
+    assert "cycles" not in original and "membership" not in original
+    assert not await db.scalar(text("SELECT count(*) FROM box_cycles WHERE box_id=:id"), {"id": b.id})
+    assert (await db.execute(text("""SELECT count(*), count(removed_at) FROM box_card_memberships
+                                    WHERE box_id=:id"""), {"id": b.id})).one() == (2,1)
     await db.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
 
 
