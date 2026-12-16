@@ -784,8 +784,21 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             central_page.locator(".sidebar nav").get_by_role("link", name="Заявки в архив").click()
             central_page.get_by_role("button", name="Создать заявку", exact=True).click()
             central_page.get_by_role("button", name="Найти карту по ФИО").click()
-            central_page.get_by_placeholder("Введите фамилию").fill(f"Synthetic QR patient {suffix}")
+            query = central_page.get_by_placeholder("Введите фамилию")
+            query.fill(f"Synthetic QR patient {suffix}")
             central_page.get_by_role("button", name="Добавить в заявку").click()
+            central_page.locator("#draft-feedback .flash-success").wait_for()
+            assert query.input_value() == f"Synthetic QR patient {suffix}" and query.is_visible()
+            central_page.locator("#co-matches").get_by_text("Подходящих карт нет.", exact=True).wait_for()
+            assert central_page.locator("#draft-composition").get_by_role("button", name="Убрать").count() == 1
+            central_page.get_by_role("button", name="Убрать", exact=True).click()
+            central_page.locator("#co-matches").get_by_role("button", name="Добавить в заявку").wait_for()
+            assert query.input_value() == f"Synthetic QR patient {suffix}"
+            central_page.get_by_role("button", name="Добавить в заявку").click()
+            central_page.locator("#draft-composition").get_by_role("button", name="Убрать").wait_for()
+            central_page.locator("#co-matches").get_by_text("Подходящих карт нет.", exact=True).wait_for()
+            assert query.is_visible()
+            central_page.screenshot(path=artifact_dir / "p07-f14-preserved-search.png", full_page=True)
             central_page.get_by_role("button", name="Отправить заявку в архив").wait_for()
             central_page.screenshot(path=artifact_dir / "central-request-draft-application.png", full_page=True)
             request_id = parse_qs(urlsplit(central_page.url).query)["selected_request"][0]

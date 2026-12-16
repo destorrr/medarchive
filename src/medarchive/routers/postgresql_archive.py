@@ -897,7 +897,8 @@ async def grouped_requests_page(
         raise HTTPException(422)
     if request.query_params.get("register") == "completed":
         mode = "all"
-        parents = [p for p in parents if p["status"] in ("completed", "cancelled")]
+        if not selected_request:
+            parents = [p for p in parents if p["status"] in ("completed", "cancelled")]
     if not selected_request:
         parents = [p for p in parents if (not work or p["status"] in ("submitted", "processing")) and
                    (not period_from or p["created_at"].date() >= period_from)
@@ -936,13 +937,15 @@ async def grouped_requests_page(
             AND c.custody_status='available' AND c.current_shipment_id IS NULL
             AND strpos(replace(lower(c.full_name),\'ё\',\'е\'),replace(lower(:query),\'ё\',\'е\'))>0
             AND NOT EXISTS (SELECT 1 FROM archive_request_items i
-                WHERE i.card_id=c.id AND i.reservation_active)
+                WHERE i.card_id=c.id AND (i.reservation_active OR
+                    (i.request_id=:selected_id AND i.status<>'removed_by_central_office')))
             AND NOT EXISTS (SELECT 1 FROM card_writeoff_requests w WHERE w.card_id=c.id AND w.status IN (\'submitted\',\'processing\'))
             AND NOT EXISTS (SELECT 1 FROM shipment_cards sc JOIN shipments s
                 ON s.id=sc.shipment_id WHERE sc.card_id=c.id
                 AND s.status IN ('draft','in_transit','partially_received'))
             ORDER BY c.full_name,c.card_number
-        """), {"query": query, "role": user.role, "branch": user.branch_id})).mappings().all()
+        """), {"query": query, "role": user.role, "branch": user.branch_id,
+               "selected_id": selected_request})).mappings().all()
     list_params = _request_list_params(period_from, period_to, mode, work, request.query_params.get("register", ""))
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_grouped_central.html",

@@ -93,6 +93,11 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
                 "selected_request": str(parent), "mode": "all", "period_from": "2020-01-01"
             })
             assert 'href="/requests/grouped?period_from=2020-01-01&amp;mode=all"' in filtered_detail.text
+            await post("/requests/grouped/edit", request_id=str(parent), card_ids=ids[:1])
+            refreshed = await client.get("/requests/grouped", params={"selected_request": str(parent), "query": name})
+            assert refreshed.status_code == 200
+            matches = refreshed.text.split('id="co-matches"', 1)[1].split('id="draft-composition"', 1)[0]
+            assert numbers[0] not in matches and all(n in matches for n in numbers[1:])
             await post("/requests/grouped/edit", request_id=str(parent), card_ids=ids)
             detail = await client.get("/requests/grouped", params={"selected_request": str(parent)})
             assert detail.status_code == 200

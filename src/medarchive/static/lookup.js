@@ -36,6 +36,11 @@ for (const source of document.querySelectorAll('[data-lookup]')) {
         timer = setTimeout(search, Number(source.dataset.lookup));
     });
     if (!scan) {
+        source.addEventListener('lookup:cancel', () => {
+            current = null;
+            clearTimeout(timer);
+            htmx.trigger(source, 'htmx:abort');
+        });
         field.form.addEventListener('submit', event => {
             event.preventDefault();
             search();

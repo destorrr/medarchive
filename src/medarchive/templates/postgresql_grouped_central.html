@@ -3,7 +3,7 @@
 {% set states = {'draft':'Черновик','submitted':'Отправлена в архив','processing':'Обрабатывается','completed':'Завершена','cancelled':'Отменена','pending':'Ожидает обработки','extracted':'Подготовлена к отправке','not_found':'Не найдена','removed_by_archive':'Исключена архивом','issued_pending_receipt':'Отправлена','received':'Отправлена'} %}
 {% macro list_fields(prefix='list_') %}{% for key, value in list_params.items() %}<input type="hidden" name="{{ prefix }}{{ key }}" value="{{ value }}">{% endfor %}{% endmacro %}
 {% macro edit_form(entry, label, add=none, remove=none, primary=false) %}
-<form method="post" action="/requests/grouped/edit">
+<form method="post" action="/requests/grouped/edit" data-draft-edit>
 <input type="hidden" name="request_id" value="{{ entry.parent.id }}">{{ list_fields() }}
 <input type="hidden" name="command_id" value="{{ command_key() }}">
 {% for item in entry['items'] if item.card_id != remove %}<input type="hidden" name="card_ids" value="{{ item.card_id }}">{% endfor %}
@@ -11,7 +11,7 @@
 <button class="btn btn-{{ 'primary' if primary else 'secondary' }}">{{ label }}</button>
 </form>
 {% endmacro %}
-<section class="co-v11-request">
+<section class="co-v11-request" id="grouped-request-workspace" hx-history="false">
 {% if not selected_request %}
 <h1>Заявки на карты из архива</h1>
 <div class="co-row co-between"><p class="co-muted">Черновик виден только автору.</p>
@@ -33,6 +33,7 @@
 <div class="co-row"><a class="btn btn-secondary" href="/requests/grouped{% if list_query %}?{{ list_query }}{% endif %}">← К заявкам</a><span class="co-tag" data-state="{{ parent.status }}">{{ states.get(parent.status,parent.status) }}</span></div>
 <p><b>Создана:</b> {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · <b>Автор:</b> {{ parent.requester }} · <b>Карт:</b> {{ entry['items']|length }}</p>
 {% if draft %}
+<div id="draft-feedback" aria-live="polite"></div>
 <h3>Добавить карты из архива</h3><p class="co-muted">Доступны карты на балансе архива, включая принятые без размещения.</p>
 <button type="button" class="btn btn-primary" id="co-search-toggle" aria-controls="co-search-pane" aria-expanded="{{ 'true' if query else 'false' }}">Найти карту по ФИО</button>
 <div id="co-search-pane" class="co-searchpane"{% if not query %} hidden{% endif %}>
@@ -48,11 +49,11 @@
 <p class="co-muted">В поиск входят только карты на балансе архива, в том числе принятые без размещения.</p>
 {% endif %}
 <h3>Карты в заявке</h3>
-<div class="table-wrap" role="region" tabindex="0" aria-label="Состав заявки"><table><thead><tr><th>Карта и пациент</th><th>Результат архива</th><th>Получение</th><th></th></tr></thead><tbody>
+<div class="table-wrap" id="draft-composition" role="region" tabindex="0" aria-label="Состав заявки"><table><thead><tr><th>Карта и пациент</th><th>Результат архива</th><th>Получение</th><th></th></tr></thead><tbody>
 {% for item in entry['items'] %}<tr><td><b>{{ item.card_number }}</b> · {{ item.full_name }} · {{ item.date_of_birth.strftime('%d.%m.%Y') }} · {{ item.service_year }} · {{ item.origin }}</td><td>{{ '—' if draft else states.get(item.status,'—') }}</td><td>{% if item.received_at %}<span class="co-tag" data-state="received">Получена</span>{% elif item.status == 'issued_pending_receipt' %}Ожидается{% else %}—{% endif %}</td><td>{% if draft %}{{ edit_form(entry,'Убрать',remove=item.card_id) }}{% endif %}</td></tr>
 {% else %}<tr><td colspan="4">Пока нет карт.</td></tr>{% endfor %}
 </tbody></table></div>
-{% if draft %}<div class="co-actions">
+{% if draft %}<div class="co-actions" id="draft-actions">
 <form method="post" action="/requests/grouped/submit" inert data-confirm="Отправить заявку в архив? Состав нельзя будет изменить.">{{ list_fields() }}<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-primary"{% if not entry['items'] %} disabled{% endif %}>Отправить заявку в архив</button></form>
 <form method="post" action="/requests/grouped/cancel" inert data-confirm="Отменить черновик?">{{ list_fields() }}<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-secondary">Отменить черновик</button></form></div>
 {% else %}
@@ -66,4 +67,4 @@
 {% block scripts %}<script>
 const toggle=document.getElementById('co-search-toggle');
 if(toggle){const pane=document.getElementById('co-search-pane');toggle.addEventListener('click',()=>{pane.hidden=!pane.hidden;toggle.setAttribute('aria-expanded',String(!pane.hidden));if(!pane.hidden)document.getElementById('query').focus();});}
-</script>{% endblock %}
+</script><script src="/static/request_draft.js" defer></script>{% endblock %}
