@@ -1338,11 +1338,14 @@ def test_p05_print(postgres_browser_server, print_examples, postgres_chromium, t
         page = postgres_chromium.new_page(locale="ru-RU")
         try:
             _login(page, base_url, f"browser-{role}-{suffix}")
-            page.emulate_media(media="print")
+            page.add_init_script("window.print = () => { window.readyToPrint = true; }")
             for form in ("label", "register"):
                 name = f"p05-{role}-{year or 'mixed'}-{form}"
                 response = page.goto(f"{base_url}/boxes/{bid}/{form}")
                 assert response.status == 200 and "no-store" in response.headers["cache-control"]
+                page.get_by_role("button", name="Печать", exact=True).click()
+                page.wait_for_function("window.readyToPrint")
+                page.emulate_media(media="print")
                 main = page.locator("main")
                 assert main.locator("h1").inner_text() == str(number)
                 assert ("Browser Test Branch" in main.locator("p").all_inner_texts()) == (role == "branch")
@@ -1354,12 +1357,15 @@ def test_p05_print(postgres_browser_server, print_examples, postgres_chromium, t
                 if form == "label":
                     assert "Синтетический" not in page.content()
                 else:
-                    assert main.locator("th").all_inner_texts() == ["№", "Номер карты", "ФИО"]
+                    assert main.locator("table").count() > 0
+                    for table in main.locator("table").all():
+                        assert table.locator("th").all_inner_texts() == ["№", "Номер карты", "ФИО"]
                     assert main.locator("tbody tr").count() == size
                     assert main.locator("strong").inner_text() == f"Всего карт — {size}"
                     assert main.locator("td").last.evaluate("el => el.scrollWidth <= el.clientWidth")
                 page.screenshot(path=directory / f"{name}.png", full_page=True)
                 pdf = page.pdf(prefer_css_page_size=True, path=directory / f"{name}.pdf")
+                page.emulate_media(media="screen")
                 pages = len(re.findall(rb"/Type\s*/Page\b", pdf))
                 assert pages > 1 if form == "register" and size > 2 else pages == 1
         finally:

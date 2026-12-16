@@ -1,19 +1,73 @@
 @page { size: A4 portrait; margin: 15mm; }
-body.ma-design { display:block; margin:0; background:#edf2f7; font:12pt/1.35 "Segoe UI",sans-serif; color:#152e43; }
-nav { display:flex; justify-content:center; gap:12px; margin:18px auto; }
-main { margin:auto; box-sizing:border-box; max-width:210mm; padding:15mm; background:white; overflow-wrap:anywhere; }
-.mark { text-align:center; display:flex; flex-direction:column; justify-content:center; min-height:260mm; font-size:26pt; }
-.mark h1 { font-size:72pt; line-height:1.15; margin-bottom:10mm; }
-h1,p { margin:0 0 4mm; }
-table { width:100%; border-collapse:collapse; table-layout:fixed; margin:6mm 0; font:inherit; }
-th,td { border:1px solid; padding:2mm; text-align:left; vertical-align:top; white-space:normal; }
-th:first-child { width:12mm; }
-th:nth-child(2) { width:43mm; }
-thead { display:table-header-group; }
-tr { break-inside:avoid; }
-tr:last-child,table { break-after:avoid; }
+* { box-sizing: border-box; }
+body.ma-design { margin: 0; --color-primary-hover: #095766; }
+section {
+    width: 180mm;
+    padding-inline: 1mm;
+    color: black;
+    font: 11pt/1.2 Arial, sans-serif;
+    overflow-wrap: anywhere;
+}
+.heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1mm 4mm; margin-bottom: 3mm; }
+h1, p { margin: 0; font-size: inherit; max-width: 100%; }
+h1 { font-size: 15pt; }
+.mark .heading {
+    height: 265mm;
+    flex-flow: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 5mm;
+    font-size: 26pt;
+}
+.mark h1 { font-size: 72pt; line-height: 1.15; }
+table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font: inherit; }
+th, td {
+    position: relative;
+    padding: 1mm 1.8mm calc(1mm + 1px);
+    text-align: left;
+    vertical-align: top;
+}
+/* Device pixel snapping of a real cell border changes row heights at browser zoom. */
+th::after, td::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: solid black;
+    border-width: 0 1px 1px 0;
+    pointer-events: none;
+}
+th::after { border-top-width: 1px; }
+tr > :first-child::after { border-left-width: 1px; }
+th:first-child { width: 13mm; }
+th:nth-child(2) { width: 47mm; }
+tr { break-inside: avoid; }
+strong { position: relative; display: block; padding-top: 2mm; text-align: right; }
+
+@media screen {
+    body.ma-design { background: var(--ma-page); display: flex; flex-direction: column; height: 100dvh; }
+    .workspace-header, nav, .zoom { display: flex; align-items: center; gap: 8px; }
+    .workspace-header, nav { justify-content: space-between; padding: 9px 3%; flex-wrap: wrap; }
+    .workspace-header { background: var(--ma-header); color: white; font-size: 14px; }
+    nav { background: white; border-bottom: 1px solid var(--ma-border); }
+    .btn { border: 1px solid transparent; cursor: pointer; }
+    .zoom { flex-wrap: wrap; }
+    #fit[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--ma-primary); }
+    output { width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+    #notice:not(:empty), noscript { display: block; padding: 10px 3%; color: var(--ma-warning); background: var(--ma-warning-bg); }
+    main { flex: 1; overflow: auto; padding: 12px; }
+    article { margin: auto; width: var(--width); }
+    article + article { margin-top: 16px; }
+    .folio { text-align: center; font-size: 14px; line-height: 24px; color: var(--ma-muted); }
+    .frame { height: var(--height); background: white; box-shadow: 0 1px 5px #153d5233; outline: 1px solid var(--ma-control-border); overflow: clip; }
+    section { transform-origin: top left; transform: scale(var(--ratio, 1)); position: relative; left: calc(100% * 15 / 210); top: calc(100% * 15 / 297); }
+}
 @media print {
-    nav { display:none; }
-    body.ma-design { background:white; color:black; }
-    main { padding:0; max-width:none; }
+    header, .folio, body:not(.verified) main { display: none; }
+    article { container-type: inline-size; break-after: page; }
+    article:last-child { break-after: auto; }
+    /* Leave a rounding allowance on both axes inside the 180 × 267 mm print area. */
+    .frame { position: relative; margin: auto; width: min(180mm, 100%); aspect-ratio: 180 / 266; overflow: hidden; }
+    section { height: 265mm; overflow: hidden; contain: strict; position: absolute; left: 50%; transform-origin: top center;
+        transform: translateX(-50%) scale(min(1, tan(atan2(100cqw, 180mm)))); }
 }

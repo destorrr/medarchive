@@ -3,37 +3,49 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ number }} · {{ 'Реестр' if register else 'Маркировка' }}</title>
+{% set kind = 'Реестр' if register else 'Маркировка' %}
+<title>{{ number }} · {{ kind }}</title>
 <link rel="stylesheet" href="/static/css/design-system.css">
 <link rel="stylesheet" href="/static/css/box-print.css">
+<script defer src="/static/box-print.js"></script>
 </head>
-<body class="ma-design">
-<nav><button class="btn btn-primary" type="button" onclick="location.replace('?print=1')">Печать {{ 'реестра' if register else 'маркировки' }}</button>
-<a class="btn btn-secondary" href="{{ request.url.path }}">Обновить</a></nav>
-<main class="{{ 'register' if register else 'mark' }}">
-{% if register %}<p>Реестр медицинских карт</p>{% endif %}
-<h1>{{ number }}</h1>
-{% if year %}<p>{{ year }}</p>{% endif %}
-{% if origin %}<p>{{ origin }}</p>{% endif %}
-{% if register %}
-<table>
-<thead><tr><th>№</th><th>Номер карты</th><th>ФИО</th></tr></thead>
-<tbody>
-{% for number, name in cards %}
-<tr><td>{{ loop.index }}</td><td>{{ number }}</td><td>{{ name }}</td></tr>
-{% endfor %}
-</tbody>
-</table>
-<strong>Всего карт — {{ cards|length }}</strong>
-{% endif %}
-</main>
-{% if request.query_params.get('print') == '1' %}
-<script>
-window.addEventListener('load', () => {
-    history.replaceState(null, '', location.pathname);
-    window.print();
-});
-</script>
-{% endif %}
+<body class="ma-design" data-workspace="print">
+<header class="main">
+  <div class="workspace-header"><b>МедАрхив</b><span>Предпросмотр · {{ kind }} · A4</span></div>
+  <nav aria-label="Предпросмотр">
+    <a class="btn btn-secondary" href="{{ back }}">← К коробке {{ number }}</a>
+    <div class="zoom">
+      <button class="btn btn-secondary" id="fit" aria-pressed="true">Весь лист</button>
+      <button class="btn btn-secondary" id="minus" aria-label="Уменьшить">−</button>
+      <output id="scale"></output>
+      <button class="btn btn-secondary" id="plus" aria-label="Увеличить">+</button>
+    </div>
+    <button class="btn btn-primary" id="print" disabled>Печать</button>
+  </nav>
+  <div id="notice" role="alert"></div>
+  <noscript>Для проверки и печати документа включите JavaScript.</noscript>
+</header>
+<template id="source" data-revision="{{ revision }}">
+  <section class="{{ 'register' if register else 'mark' }}">
+    <div class="heading">
+      {% if register %}<p>Реестр медицинских карт</p>{% endif %}
+      <h1>{{ number }}</h1>
+      {% if year %}<p>{{ year }}</p>{% endif %}
+      {% if origin %}<p>{{ origin }}</p>{% endif %}
+    </div>
+    {% if register %}
+    <table>
+      <thead><tr><th>№</th><th>Номер карты</th><th>ФИО</th></tr></thead>
+      <tbody>
+      {% for number, name in cards %}
+        <tr><td>{{ loop.index }}</td><td>{{ number }}</td><td>{{ name }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <strong>Всего карт — {{ cards|length }}</strong>
+    {% endif %}
+  </section>
+</template>
+<main tabindex="0" aria-label="Листы документа"></main>
 </body>
 </html>
