@@ -1,0 +1,366 @@
+{
+  "before": "96d74e13a633f098e8f7396f2e6d31bd5c8a6906",
+  "after_application": "29da8d9baf995edce81c902f1ccb97f837ebaeac",
+  "viewport": [
+    1366,
+    768
+  ],
+  "zoom": 100,
+  "png": [
+    {
+      "path": "before/admin-box.png",
+      "scenario": "admin-box",
+      "sha256": "f4baeb7ace12645703e819a234539951be2dd522f61f9631794cfb8d0f48a604",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/admin-landing.png",
+      "scenario": "admin-landing",
+      "sha256": "b246d629b5d444a9dd3c1f48bc85ab0d8659c8e3b3c337611670487d1edb6719",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/admin-permissions.png",
+      "scenario": "admin-permissions",
+      "sha256": "f94c1247896097f82229edd118f4a6129ee1338cbec3af7741113cc45e8e7d4e",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/admin-registry.png",
+      "scenario": "admin-registry",
+      "sha256": "52a7d97748f4f95d8bd4f4d97e9a9ffc19d415215b5d086c46573ffe2f8e7f45",
+      "width": 1366,
+      "height": 797
+    },
+    {
+      "path": "before/archive-card.png",
+      "scenario": "archive-card",
+      "sha256": "bdb733f0572c6ef0746605711e0e233259593b6752e7c314c2fe6b115f0983ec",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/archive-incoming.png",
+      "scenario": "archive-incoming",
+      "sha256": "f2d2863064da0e5dcd3f2899004c7698e1d967deffd4c978044fbd9631a4aafe",
+      "width": 1366,
+      "height": 954
+    },
+    {
+      "path": "before/archive-processing.png",
+      "scenario": "archive-processing",
+      "sha256": "e88a7af5bb154d09af16e4791bf82439c944732a4642b244472e4d6631ab39c0",
+      "width": 1366,
+      "height": 846
+    },
+    {
+      "path": "before/archive-receipt.png",
+      "scenario": "archive-receipt",
+      "sha256": "4c565ac42ce0aad2e1b4381c5d2fbced7afd9971d7edd350e810a80742c7752e",
+      "width": 1366,
+      "height": 1188
+    },
+    {
+      "path": "before/archive-register.png",
+      "scenario": "archive-register",
+      "sha256": "4099fd520c69f1c362f376b1d5b9eec6deeed7c7ffe34d70d60e1cfadab9ebd9",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/archive-search.png",
+      "scenario": "archive-search",
+      "sha256": "4036eafb5b591c8c360cb407f37f5825cab0abbdd475b625f65471b14a0f4041",
+      "width": 1366,
+      "height": 964
+    },
+    {
+      "path": "before/archive-storage.png",
+      "scenario": "archive-storage",
+      "sha256": "8f7f85b4d61770129b7fff0a29376221c57571142810c4f41985e9f0a3ed98f7",
+      "width": 1366,
+      "height": 997
+    },
+    {
+      "path": "before/branch-manifest.png",
+      "scenario": "branch-manifest",
+      "sha256": "b6ecd2678f8ae81a5fa31d863a1a9a16e10bdeea635231dffa5b569e9c733dc9",
+      "width": 1366,
+      "height": 1230
+    },
+    {
+      "path": "before/branch-packing.png",
+      "scenario": "branch-packing",
+      "sha256": "87ee68749b9b048ff315f4e7c66373ce1f06074b031ebb4fbb4fab659a7c8bd6",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/central-custody.png",
+      "scenario": "central-custody",
+      "sha256": "cd5114ec848053f89feba7d2adcde23bb3aec0b5d9ac60c8b17c587fcbae6cd4",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/central-draft.png",
+      "scenario": "central-draft",
+      "sha256": "22ac18c7c5fbb39787b2ff0cceb52e723b52f6607a4e43d4d4063b7a48efbad9",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/central-empty.png",
+      "scenario": "central-empty",
+      "sha256": "b3960ca90b0e60a7b248a4ec799a4e7f8bfc06cd3afa0e7c77f7ad5af8821b26",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/central-packing.png",
+      "scenario": "central-packing",
+      "sha256": "67161965631c64d22870cc230a959d8717b34fee95a4dee5c2ab41a1b20cfe1e",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "before/central-review.png",
+      "scenario": "central-review",
+      "sha256": "95e72b0fc4892c5935b8adc6a11d65ddaa3cff391588fd3f463331279663d503",
+      "width": 1366,
+      "height": 768
+    },
+    {
+      "path": "after/admin-box.png",
+      "scenario": "admin-box",
+      "sha256": "47f819ea451666c1cc5f20378c71f6f56f8c45e579303836f4aa3a1f243eba57",
+      "width": 1366,
+      "height": 6025,
+      "overflow": 0
+    },
+    {
+      "path": "after/admin-landing.png",
+      "scenario": "admin-landing",
+      "sha256": "f5eeccac0cc2f5ef58efe3f3af6198dacd797a6a9856443a6086f340383c149a",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/admin-permissions.png",
+      "scenario": "admin-permissions",
+      "sha256": "302527b827622b8ace8a427825be219aa2ce2a3ad6a2e366e08f265959a0027e",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/admin-registry.png",
+      "scenario": "admin-registry",
+      "sha256": "4a4c06f291fab26fe4865cfe21f1a1546a58fe3292e1a49e72fbd763af04f9a7",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/admin-writeoff_registry.png",
+      "scenario": "admin-writeoff_registry",
+      "sha256": "5f6846d9887d8df58a733b75100b73470e05a516d1fcc6130712441544690d45",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/archive-card.png",
+      "scenario": "archive-card",
+      "sha256": "d9493551e790da1eb32c5f23dcb37b0183327101b5c7d9f345c1471f01dea500",
+      "width": 1366,
+      "height": 914,
+      "overflow": 0
+    },
+    {
+      "path": "after/archive-incoming.png",
+      "scenario": "archive-incoming",
+      "sha256": "ab07f5e14f10f06ed7fed0d9aa9dd2307e18179a070bf50aa2d77603212a5392",
+      "width": 1366,
+      "height": 802,
+      "overflow": 0
+    },
+    {
+      "path": "after/archive-processing.png",
+      "scenario": "archive-processing",
+      "sha256": "8a8e9dbe5fda29125ffccc150029d791a677968b90523f3658fe072ead6ad76a",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/archive-receipt.png",
+      "scenario": "archive-receipt",
+      "sha256": "c75c1cf120ea047aa088efead229869010638ff535e36fd2425a80fda3a9bc1a",
+      "width": 1366,
+      "height": 818,
+      "overflow": 0
+    },
+    {
+      "path": "after/archive-register.png",
+      "scenario": "archive-register",
+      "sha256": "4099fd520c69f1c362f376b1d5b9eec6deeed7c7ffe34d70d60e1cfadab9ebd9",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/archive-search.png",
+      "scenario": "archive-search",
+      "sha256": "189d32b6d5e85eb54f008c35616f9ba80453ff6bb7eb272b21ef7b3d187da83e",
+      "width": 1366,
+      "height": 987,
+      "overflow": 0
+    },
+    {
+      "path": "after/archive-storage.png",
+      "scenario": "archive-storage",
+      "sha256": "f9774483863ed1098317afe1c359472768c9d803f7c30f1ee348589cbfedb395",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/branch-manifest.png",
+      "scenario": "branch-manifest",
+      "sha256": "aff61b3764bb158d0e9de064b96cfde616ea38afaeb077a1de44d97c4ad3f46e",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/branch-packing.png",
+      "scenario": "branch-packing",
+      "sha256": "3c1ba428049de2db8416ebf4cc863b14060bd1154458876abc9f3f7823821d6b",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/branch-shipment.png",
+      "scenario": "branch-shipment",
+      "sha256": "c1315a90793910a914bafb6bacf5272a81dfaee0a74cf4eed630a2f38003dc45",
+      "width": 1366,
+      "height": 802,
+      "overflow": 0
+    },
+    {
+      "path": "after/central-custody.png",
+      "scenario": "central-custody",
+      "sha256": "c46242d9335d20604bc073d9b25a12b0273efbb0ec748dd18d5e074c3f0b79ae",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/central-draft.png",
+      "scenario": "central-draft",
+      "sha256": "56eb1938cc740a701503d6dccaf308e5a50dae3bb00e589bf2c45440ffc49132",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/central-empty.png",
+      "scenario": "central-empty",
+      "sha256": "8de98f2f447d90911808bc9c545c39e5b49b31e4eb8fd32e58f6554030ed58b7",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/central-packing.png",
+      "scenario": "central-packing",
+      "sha256": "a97c00ca7c004edede46dc837eba1007b2d034da2eaad7253792ca933da09c82",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/central-request.png",
+      "scenario": "central-request",
+      "sha256": "cf08703242a64ff20bd518754d5c8461f0568f5646bc297dfb6934c42370339d",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/central-review.png",
+      "scenario": "central-review",
+      "sha256": "ca046892e6ec860465b4e14ad3f17fa81ab7ef6563608a0346ca0e6cd89722b6",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/central-writeoff.png",
+      "scenario": "central-writeoff",
+      "sha256": "5f9b4d684389b2a616dff13d5b5b78a810775d3cb95c6f80529e46329eb01a72",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/correct-without-grant.png",
+      "scenario": "correct-without-grant",
+      "sha256": "7a0c3345dff2eceee885c4ebff9806d9afd729e25bd2c5303f5bb4b941c1f426",
+      "width": 1366,
+      "height": 818,
+      "overflow": 0
+    },
+    {
+      "path": "after/denied.png",
+      "scenario": "denied",
+      "sha256": "dec48a1d2b5e9a92969e09aae27768e2d8688f014084bb879d5d1ae59b6b5a5e",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/granted.png",
+      "scenario": "granted",
+      "sha256": "302527b827622b8ace8a427825be219aa2ce2a3ad6a2e366e08f265959a0027e",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/more.png",
+      "scenario": "more",
+      "sha256": "6fea53ca163dcc8d981d1625d80e8a5762f7699d7bc46194286c7c1c9cf353e0",
+      "width": 1366,
+      "height": 6555,
+      "overflow": 0
+    },
+    {
+      "path": "after/revoked.png",
+      "scenario": "revoked",
+      "sha256": "0f64486ff3b51b03d4f4639f8800aa86fc9de88ffeca5caede883c3814e99546",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    },
+    {
+      "path": "after/without-grant.png",
+      "scenario": "without-grant",
+      "sha256": "550b8c7fd38acbf355fb21ced0a79b196e30ff8d79975f78e18d7d680a85da81",
+      "width": 1366,
+      "height": 768,
+      "overflow": 0
+    }
+  ],
+  "matrix": {
+    "path": "q39.json",
+    "sha256": "eddc32802640b67395bfd8dc734f342608f7b43cd2f675f8d3f9a1f7e09e343b",
+    "records": 330
+  }
+}
