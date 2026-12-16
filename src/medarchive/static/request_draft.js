@@ -4,7 +4,7 @@
     const workspace = document.getElementById('grouped-request-workspace');
     const field = document.getElementById('query');
     const feedback = document.getElementById('draft-feedback');
-    if (!workspace || !field || !feedback || !window.fetch) return;
+    if (!workspace || !field || !feedback || !window.fetch || typeof htmx === 'undefined') return;
     let busy = false, uncertain = false;
 
     function feedbackMessage(text, tone) {
@@ -65,6 +65,7 @@
             for (const [oldNode, newNode] of replacements) {
                 oldNode.replaceWith(document.importNode(newNode, true));
             }
+            workspace.dispatchEvent(new Event('ma:forms-updated', {bubbles: true}));
             document.querySelectorAll('#main-content > .flash-error, #main-content > .flash-success').forEach(node => node.remove());
             feedbackMessage(result.textContent.trim(), result.classList.contains('flash-error') ? 'error' : 'success');
             for (const [button, disabled] of controls) if (button.isConnected) button.disabled = disabled;
@@ -77,6 +78,8 @@
             // A failed connection may follow a committed command. Never repeat it
             // automatically or leave obsolete edit controls actionable.
             uncertain = true;
+            field.readOnly = true;
+            workspace.querySelectorAll('form button').forEach(button => button.disabled = true);
             document.getElementById('co-matches')?.replaceChildren();
             const message = feedbackMessage('Результат операции неизвестен или черновик недоступен. Проверьте состояние перед следующими действиями. ', 'error');
             const link = document.createElement('a');
