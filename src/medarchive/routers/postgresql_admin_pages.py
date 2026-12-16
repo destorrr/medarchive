@@ -852,6 +852,19 @@ async def admin_audit_page(
         "date_from": date_from,
         "date_to": date_to,
     }
+    filter_summary = []
+    if event_type:
+        filter_summary.append(("Событие", AUDIT_EVENT_LABELS.get(event_type, "Другой тип события")))
+    if aggregate_type:
+        filter_summary.append(("Объект", AUDIT_OBJECT_LABELS.get(aggregate_type, "Другой тип объекта")))
+    if actor_id:
+        actor_name = next((a.full_name for a in actors if a.id == actor_id), "Не найден")
+        filter_summary.append(("Инициатор", actor_name))
+    if parsed_from:
+        filter_summary.append(("С", parsed_from.strftime("%d.%m.%Y")))
+    if parsed_to:
+        filter_summary.append(("По", parsed_to.strftime("%d.%m.%Y")))
+
     def page_url(target_page: int) -> str:
         params = {key: value for key, value in query.items() if value}
         params["page"] = target_page
@@ -865,7 +878,7 @@ async def admin_audit_page(
             selected_event_type=event_type, selected_aggregate_type=aggregate_type,
             selected_actor_id=str(actor_id) if actor_id else "",
             date_from=date_from, date_to=date_to, page=page,
-            total=total, page_size=page_size,
+            total=total, page_size=page_size, filter_summary=filter_summary,
             has_previous=page > 1, has_next=page * page_size < total,
             previous_url=page_url(page - 1), next_url=page_url(page + 1),
         ),

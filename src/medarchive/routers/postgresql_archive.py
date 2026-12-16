@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, Request, HTTPException
 from fastapi.responses import RedirectResponse
@@ -852,6 +852,22 @@ async def _grouped_enabled(session: AsyncSession) -> bool:
     )))
 
 
+def _request_list_params(period_from=None, period_to=None, mode="active", work=False, register=""):
+    """Only non-sensitive, recognized list filters may survive a detail transition."""
+    params = {}
+    if period_from:
+        params["period_from"] = period_from.isoformat()
+    if period_to:
+        params["period_to"] = period_to.isoformat()
+    if mode in ("all", "cancelled"):
+        params["mode"] = mode
+    if work:
+        params["work"] = "true"
+    if register == "completed":
+        params["register"] = register
+    return params
+
+
 @router.get("/requests/grouped")
 async def grouped_requests_page(
     request: Request, query: str = "", selected_request: uuid.UUID | None = None, error: str | None = None,
@@ -927,12 +943,14 @@ async def grouped_requests_page(
                 AND s.status IN ('draft','in_transit','partially_received'))
             ORDER BY c.full_name,c.card_number
         """), {"query": query, "role": user.role, "branch": user.branch_id})).mappings().all()
+    list_params = _request_list_params(period_from, period_to, mode, work, request.query_params.get("register", ""))
     return request.app.state.templates.TemplateResponse(
         request=request, name="postgresql_grouped_central.html",
         context=_central_requests_context(request, user, requests=requests,
             cards=cards, query=query, error=error, success=message,
             selected_request=selected_request, command_key=uuid.uuid4, own_draft=own_draft,
-            period_from=period_from, period_to=period_to, mode=mode, work=work),
+            period_from=period_from, period_to=period_to, mode=mode, work=work,
+            list_params=list_params, list_query=urlencode(list_params)),
     )
 
 
@@ -942,12 +960,23 @@ async def grouped_central_action(
     request_id: uuid.UUID | None = Form(None),
     command_id: uuid.UUID | None = Form(None),
     card_ids: list[uuid.UUID] = Form(default=[]),
+    list_period_from: str = Form(""), list_period_to: str = Form(""),
+    list_mode: str = Form("active"), list_work: bool = Form(False), list_register: str = Form(""),
     user: User = Depends(requester),
     session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
         raise HTTPException(404)
     workflow = PostgreSQLGroupedRequests(session)
+    try:
+        list_params = _request_list_params(
+            date.fromisoformat(list_period_from) if list_period_from else None,
+            date.fromisoformat(list_period_to) if list_period_to else None,
+            list_mode, list_work, list_register,
+        )
+    except ValueError:
+        raise HTTPException(422, "Некорректный период списка")
+    list_suffix = "&" + urlencode(list_params) if list_params else ""
     try:
         if action == "create":
             unit = await _unit(session, user)
@@ -973,8 +1002,8 @@ async def grouped_central_action(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         return RedirectResponse("/requests/grouped?" + (f"selected_request={request_id}&" if request_id else "") + "error=" + quote(
-            str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
-    destination = "/requests/grouped?message=" + quote("Изменения сохранены.", safe="")
+            str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe="") + list_suffix, status_code=303)
+    destination = "/requests/grouped?message=" + quote("Изменения сохранены.", safe="") + list_suffix
     if action in ("create", "edit", "submit"):
         destination += f"&selected_request={request_id}"
     return RedirectResponse(destination, status_code=303)
@@ -983,10 +1012,12 @@ async def grouped_central_action(
 @router.get("/requests/archive/grouped")
 async def grouped_archive_page(
     request: Request, selected_request: uuid.UUID | None = None, error: str | None = None, message: str | None = None,
-    user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
+    register: str = "active", user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
         raise HTTPException(404)
+    if register not in ("active", "new", "completed", "all"):
+        raise HTTPException(422)
     parents = (await session.execute(text("""
         SELECT r.id,r.request_number,r.status,r.created_at,u.full_name AS requester,
                coalesce((SELECT name FROM locations WHERE id=r.requester_location_id),'Центральный офис') AS destination,
@@ -1043,7 +1074,7 @@ async def grouped_archive_page(
     """))).mappings().all()
     return await _render_page(request, user, session, "postgresql_grouped_archive.html",
         command_key=uuid.uuid4, entries=entries, couriers=couriers, boxes=boxes, actor_id=user.id,
-        error=error, success=message, selected_request=selected_request)
+        error=error, success=message, selected_request=selected_request, register=register)
 
 
 @router.post("/requests/archive/grouped/{action}")
@@ -1055,13 +1086,14 @@ async def grouped_archive_action(
     shipment_id: uuid.UUID | None = Form(None),
     box_id: uuid.UUID | None = Form(None),
     courier_id: uuid.UUID | None = Form(None),
-    comment: str = Form(""), reason: str = Form(""),
+    comment: str = Form(""), reason: str = Form(""), list_register: str = Form("active"),
     user: User = Depends(archive_only), session: AsyncSession = Depends(get_pg_session),
 ):
     if not await _grouped_enabled(session):
         raise HTTPException(404)
     workflow = PostgreSQLGroupedRequests(session)
     args = {"request_id": request_id, "actor_id": user.id}
+    list_suffix = "&register=" + list_register if list_register in ("new", "completed", "all") else ""
     try:
         if action == "start":
             await workflow.start_processing(**args, command_id=command_id)
@@ -1112,8 +1144,8 @@ async def grouped_archive_action(
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         return RedirectResponse(f"/requests/archive/grouped?selected_request={request_id}&error=" + quote(
-            str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe=""), status_code=303)
-    return RedirectResponse(f"/requests/archive/grouped?selected_request={request_id}&message=" + quote("Изменения сохранены.", safe=""), status_code=303)
+            str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe="") + list_suffix, status_code=303)
+    return RedirectResponse(f"/requests/archive/grouped?selected_request={request_id}&message=" + quote("Изменения сохранены.", safe="") + list_suffix, status_code=303)
 
 
 writeoff_roles = require_pg_role("central_office", "archive")

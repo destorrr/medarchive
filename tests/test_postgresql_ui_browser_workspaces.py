@@ -820,6 +820,14 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
                 fulfillment.get_by_role("button", name="Подтвердить", exact=True).click()
                 archive_page.get_by_role("link", name="Печать реестра", exact=True).wait_for()
                 archive_page.screenshot(path=artifact_dir / "p05-archive-issue.png", full_page=True)
+                archive_page.get_by_role("link", name="Коробки и состав отправления").click()
+                archive_page.get_by_role("link", name="Изменить курьера").click()
+                change_courier = archive_page.locator("#change-courier")
+                change_courier.get_by_role("combobox", name="Курьер").select_option(label=second_courier)
+                change_courier.get_by_role("button", name="Сохранить курьера").click()
+                archive_page.locator(".flash-success").wait_for()
+                assert archive_page.locator("#change-courier select").input_value() == archive_page.locator("#change-courier option").filter(has_text=second_courier).get_attribute("value")
+                archive_page.screenshot(path=artifact_dir / "p07-f26-courier-changed.png", full_page=True)
                 handover = archive_page.get_by_role("button", name="Передать все карты курьеру")
                 posts = []
                 archive_page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
@@ -840,7 +848,7 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             ).click()
             central_page.get_by_label("Фактическое количество").fill("1")
             issued_number = central_page.locator("article strong").first.inner_text()
-            assert central_page.get_by_text(f"Ответственность: Курьер — {courier_name}", exact=False).is_visible()
+            assert central_page.get_by_text(f"Ответственность: Курьер — {second_courier}", exact=False).is_visible()
             central_page.screenshot(path=artifact_dir / "p05-central-receipt.png", full_page=True)
             central_page.locator('form[action="/receive/box"] button').click()
             central_page.locator("dialog[open]").get_by_role("button", name="Подтвердить", exact=True).click()
@@ -966,7 +974,7 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
     if not target:
         pytest.skip("The approved navigation uses the active PostgreSQL schema")
     cases = {
-        "branch": ("/packing", ["Коробки", "Отправления", "Заявки в архив", "Приёмка"]),
+        "branch": ("/packing", ["Коробки", "Поиск карт", "Отправления", "Заявки в архив", "Приёмка"]),
         "central": ("/dashboard", ["Главная", "Карты ЦО", "Заявки в архив", "Получение карт",
                                     "Отправка коробок", "Отправления"]),
         "archive": ("/dashboard", ["Главная", "Приёмка", "Хранение", "Заявки",

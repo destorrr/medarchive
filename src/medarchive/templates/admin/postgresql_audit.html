@@ -3,13 +3,19 @@
 {% block content %}
 <h1>Аудит безопасности</h1>
 <p class="admin-v6-hint">Административные события отдельно от истории движения медицинских карт.</p>
+{% if filter_summary %}
+<section class="admin-v6-row" aria-label="Применённые фильтры">
+<p><strong>Применённые фильтры:</strong> {% for label, value in filter_summary %}{{ label }}: {{ value }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<a class="btn btn-secondary btn-sm" href="/admin/audit">Сбросить фильтры</a>
+</section>
+{% endif %}
 <div class="table-wrap" tabindex="0" role="region" aria-label="Аудит безопасности">
 <table class="data admin-v6-table admin-audit-table">
 <thead><tr><th>Дата и время</th><th>Событие</th><th>Инициатор</th><th>Объект</th><th>Результат</th></tr></thead>
 <tbody>
 {% for item in events %}
 <tr><td>{{ item.event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ item.event_label }}</td><td>{{ item.actor_name }}</td><td>{{ item.object_label }}</td><td>{{ item.result_label }}</td></tr>
-{% else %}<tr><td colspan="5">События не найдены</td></tr>{% endfor %}
+{% else %}<tr><td colspan="5">{% if filter_summary %}События не найдены по заданным фильтрам{% elif total %}На этой странице нет событий{% else %}В журнале пока нет событий{% endif %}</td></tr>{% endfor %}
 </tbody></table>
 </div>
 {% if has_previous or has_next %}<div class="audit-pagination"><span>Страница {{ page }}</span><div>{% if has_previous %}<a class="btn btn-secondary btn-sm" href="{{ previous_url }}">Назад</a>{% endif %}{% if has_next %}<a class="btn btn-secondary btn-sm" href="{{ next_url }}">Далее</a>{% endif %}</div></div>{% endif %}

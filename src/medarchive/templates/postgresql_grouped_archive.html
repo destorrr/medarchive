@@ -4,12 +4,12 @@
 <div class="archive-v14">
 {% if not selected_request %}<h1>Заявки</h1><p class="muted">Обработка всех позиций до единого отправления. Заявки не закрепляются за одним сотрудником.</p>{% endif %}
 {% set states = {'submitted':'Новая','processing':'В обработке','completed':'Завершена','cancelled':'Отменена','pending':'Не обработана','extracted':'Готова к передаче','not_found':'Не найдена','removed_by_archive':'Исключена архивом','issued_pending_receipt':'В пути','draft':'Черновик отправления','in_transit':'Передано','partially_received':'Частично получено','received':'Получено'} %}
-{% macro hidden(parent, item=None) %}<input type="hidden" name="request_id" value="{{ parent.id }}">{% if item %}<input type="hidden" name="item_id" value="{{ item.id }}">{% endif %}{% if parent.shipment_id %}<input type="hidden" name="shipment_id" value="{{ parent.shipment_id }}">{% endif %}{% endmacro %}
+{% macro hidden(parent, item=None) %}<input type="hidden" name="list_register" value="{{ register }}"><input type="hidden" name="request_id" value="{{ parent.id }}">{% if item %}<input type="hidden" name="item_id" value="{{ item.id }}">{% endif %}{% if parent.shipment_id %}<input type="hidden" name="shipment_id" value="{{ parent.shipment_id }}">{% endif %}{% endmacro %}
 {% macro box_select(name, required=true) %}<select name="{{ name }}" aria-label="Коробка" {% if required %}required{% endif %}><option value="">Выберите коробку</option>{% for box in boxes %}<option value="{{ box.id }}">{{ box.box_number }}</option>{% endfor %}</select>{% endmacro %}
 {% macro courier_select(current_id=None) %}<select name="courier_id" aria-label="Курьер" required><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}"{% if courier.id == current_id %} selected{% endif %}>{{ courier.full_name }}</option>{% endfor %}</select>{% endmacro %}
-{% set mode = request.query_params.get('register','active') %}
+{% set mode = register %}
 {% if selected_request %}
-<div class="archive-v14-back"><a class="btn btn-secondary" href="/requests/archive/grouped">← К заявкам</a></div>
+<div class="archive-v14-back"><a class="btn btn-secondary" href="/requests/archive/grouped{% if mode != 'active' %}?register={{ mode }}{% endif %}">← К заявкам</a></div>
 {% else %}
 <nav class="archive-v14-tabs" aria-label="Реестры заявок">
 {% for key,label in [('active','В работе'),('new','Новые'),('completed','Завершённые и отменённые'),('all','Все')] %}
@@ -20,7 +20,7 @@
 {% for entry in entries if selected_request or mode == 'all' or (mode == 'new' and entry.parent.status == 'submitted') or (mode == 'completed' and entry.parent.status in ['completed','cancelled']) or (mode == 'active' and entry.parent.status in ['submitted','processing']) %}
 {% set parent = entry.parent %}
 {% if not selected_request %}
-<article class="archive-v14-item"><div><strong>№ P09-{{ parent.request_number }}</strong><p class="muted">{{ parent.destination }} · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · <span class="badge" data-state="{{ parent.status }}">{{ states.get(parent.status,parent.status) }}</span></p></div><a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}">Открыть заявку</a></article>
+<article class="archive-v14-item"><div><strong>№ P09-{{ parent.request_number }}</strong><p class="muted">{{ parent.destination }} · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · <span class="badge" data-state="{{ parent.status }}">{{ states.get(parent.status,parent.status) }}</span></p></div><a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}{% if mode != 'active' %}&amp;register={{ mode }}{% endif %}">Открыть заявку</a></article>
 {% else %}
 <h1 style="margin-top:16px">Заявка № P09-{{ parent.request_number }}</h1>
 <p class="muted">{{ parent.destination }} → Архив (заявка на выдачу) · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · <span class="badge" data-state="{{ parent.status }}">{{ states.get(parent.status,parent.status) }}</span></p>

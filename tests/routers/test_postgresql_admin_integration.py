@@ -3333,6 +3333,11 @@ async def test_admin_audit_page_filters_and_renders_append_only_events_on_postgr
             assert "admin.audit_test_created" in filtered.text
             assert "admin.audit_test_other" not in filtered.text
 
+            empty = await client.get("/admin/audit", params={"date_from": "2099-01-01"})
+            assert empty.status_code == 200
+            assert "Применённые фильтры" in empty.text and "01.01.2099" in empty.text
+            assert "События не найдены по заданным фильтрам" in empty.text
+            assert 'href="/admin/audit">Сбросить фильтры' in empty.text
             invalid_date = await client.get(
                 "/admin/audit", params={"date_from": "not-a-date"}
             )

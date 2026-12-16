@@ -89,6 +89,10 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             page = await client.get("/requests/grouped", params={"selected_request": str(parent), "query": name})
             assert page.status_code == 200 and all(n in page.text for n in numbers)
             assert (extra.card_number in page.text) == (recipient == "central_office")
+            filtered_detail = await client.get("/requests/grouped", params={
+                "selected_request": str(parent), "mode": "all", "period_from": "2020-01-01"
+            })
+            assert 'href="/requests/grouped?period_from=2020-01-01&amp;mode=all"' in filtered_detail.text
             await post("/requests/grouped/edit", request_id=str(parent), card_ids=ids)
             detail = await client.get("/requests/grouped", params={"selected_request": str(parent)})
             assert detail.status_code == 200
@@ -101,6 +105,10 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             page = await client.get("/requests/archive/grouped", params={"selected_request": str(parent)})
             assert page.status_code == 200 and all(n in page.text for n in numbers)
             assert f"Заявка № {display_number}" in page.text
+            filtered_archive = await client.get("/requests/archive/grouped", params={
+                "selected_request": str(parent), "register": "all"
+            })
+            assert 'href="/requests/archive/grouped?register=all"' in filtered_archive.text
             await post("/requests/archive/grouped/start", request_id=str(parent))
             assert await status("archive_requests", parent) == "processing"
             for _ in range(2):
@@ -158,11 +166,19 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             """), {"id": shipment}) == replacement.full_name
             assert replacement.full_name in (await client.get(detail_url)).text
             assert replacement.full_name in (await client.get(f"/requests/archive/grouped?selected_request={parent}")).text
-            assert await session.scalar(text("""
-                SELECT count(*) FROM command_ledger
-                WHERE command_type='grouped_fulfill.courier'
-                  AND result_envelope->'result_payload'->>'shipment_id'=:id
-            """), {"id": str(shipment)}) == 1
+            assert not await session.scalar(text(
+                "SELECT has_table_privilege(current_user,'public.command_ledger','SELECT')"
+            ))
+            # Only the isolated test owner may inspect the protected ledger.
+            await session.execute(text("RESET ROLE"))
+            try:
+                assert await session.scalar(text("""
+                    SELECT count(*) FROM command_ledger
+                    WHERE command_type='grouped_fulfill.courier'
+                      AND result_envelope->'result_payload'->>'shipment_id'=:id
+                """), {"id": str(shipment)}) == 1
+            finally:
+                await session.execute(text("SET LOCAL ROLE medarchive_runtime"))
             roster = await client.get(print_url)
             assert roster.status_code == 200 and name in roster.text and branch.name not in roster.text
             client.cookies.set("session", requester_token)
