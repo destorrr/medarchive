@@ -99,9 +99,9 @@
 <div class="archive-v14-row"><strong>{{ item.issued_box }}</strong>{{ print_actions(item.issued_id) }}</div>
 {% endfor %}
 {% endif %}
-<h3>Хронология отправления</h3><div class="archive-v14-timeline">{% for e in entry.shipment_history %}<div class="archive-v14-event"><small>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.actor or 'Система' }}</small><div>{{ e.label }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div></section>
+</section>
 {% endif %}
-<h3>Хронология заявки</h3><div class="archive-v14-timeline">{% for e in entry.history %}<div class="archive-v14-event"><small>{{ e.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ e.actor or 'Система' }}</small><div>{{ e.label }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div>
+{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/archive_request/{{ parent.id }}">История</a>{% endif %}
 <template id="archive-request-print-template"><section id="archive-request-print"><h1>Реестр карт для поиска в архиве</h1><p><strong>Заявка P09-{{ parent.request_number }}</strong> · Получатель: {{ parent.destination }} · Дата печати: <span class="print-date"></span></p><table><thead><tr><th>№</th><th>Номер карты</th><th>ФИО пациента</th><th>Коробка</th><th>Расположение</th><th>Результат</th><th>Отметка</th></tr></thead><tbody>{% for item in entry['items'] %}<tr><td>{{ loop.index }}</td><td>{{ item.card_number }}</td><td>{{ item.full_name }}</td><td>{{ item.box_number or '—' }}</td><td>{{ item.section_name or '—' }} / {{ item.shelf_name or '—' }}</td><td>{{ states.get(item.status,item.status) }}</td><td></td></tr>{% endfor %}</tbody></table><p class="print-foot">Исполнитель: _____________________　Дата: _____________________</p></section></template>
 {% endif %}
 {% else %}<p class="muted">Заявок нет.</p>{% endfor %}

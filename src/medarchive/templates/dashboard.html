@@ -46,40 +46,4 @@
     </article>
 </section>
 
-<section class="dashboard-section" aria-labelledby="recent-movements-title">
-    <div class="section-heading">
-        <div>
-            <h2 id="recent-movements-title">Последние движения</h2>
-            <p>Недавние события, доступные в рамках вашей роли.</p>
-        </div>
-        <a class="text-link" href="/history">Открыть журнал</a>
-    </div>
-    <div class="dashboard-table-wrap">
-        {% if recent_movements %}
-        <table class="dashboard-table">
-            <thead>
-                <tr><th scope="col">Время</th><th scope="col">Карта / объект</th><th scope="col">Событие</th><th scope="col">Назначение</th></tr>
-            </thead>
-            <tbody>
-                {% for m in recent_movements %}
-                <tr>
-                    <td class="dashboard-time">{{ m.timestamp or m.created_at or '—' }}</td>
-                    <td class="dashboard-subject">{{ m.card_name }}</td>
-                    <td>{{ m.action }}</td>
-                    <td>{{ m.to_location or '—' }}</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% else %}
-        <div class="dashboard-empty">
-            <span class="empty-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v13H4z"></path><path d="M8 9h8M8 12.5h5"></path></svg>
-            </span>
-            <strong>Пока нет движений</strong>
-            <span>Когда в системе появятся операции, последние события отобразятся здесь.</span>
-        </div>
-        {% endif %}
-    </div>
-</section>
 {% endblock %}

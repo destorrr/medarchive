@@ -27,7 +27,7 @@
 <form method="post" action="/packing/write-off-box" inert data-confirm="Списать пустую коробку?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.id }}"><button class="btn btn-secondary" type="submit"{% if box_counts.get(item.id, 0) or item.id in box_states %} disabled{% endif %}>Списать</button></form></div></div>
 {% else %}<p class="muted">Коробок пока нет.</p>{% endfor %}
 {% else %}
-<div class="branch-actions"><a class="btn btn-secondary" href="/packing">← Ко всем коробкам</a><strong>{{ box.box_number }}</strong> · {{ box.service_year or "Смешанная" }}<span class="branch-chip">{{ cards|length }} карт</span>{% if box.current_location_id and not box.current_shipment_id %}{{ print_actions(box.id) }}{% endif %}</div>
+<div class="branch-actions"><a class="btn btn-secondary" href="/packing">← Ко всем коробкам</a><strong>{{ box.box_number }}</strong> {% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/box/{{ box.id }}">История</a>{% endif %} · {{ box.service_year or "Смешанная" }}<span class="branch-chip">{{ cards|length }} карт</span>{% if box.current_location_id and not box.current_shipment_id %}{{ print_actions(box.id) }}{% endif %}</div>
 {% if box.packing_mode == "initial" and (not cards or can_correct) and box.current_location_id %}
 <details{% if year_error %} open{% endif %}><summary>{{ "Исправить год коробки и карт" if cards else "Изменить год" }}</summary>
 <form method="post" class="branch-actions" action="/packing/year">
@@ -64,7 +64,7 @@
 {% endif %}
 {% endif %}
 <h2>Состав коробки</h2>
-{% for card in cards %}<article class="branch-item"><div><strong>{{ card.full_name }}</strong><p class="branch-small muted">№<span class="operation-card-number">{{ card.card_number }}</span> · {{ card.service_year }} · {{ card.origin_branch_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p></div><form method="post" action="/packing/remove-card" inert data-confirm="Убрать карту из коробки? Карта останется в системе."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary" type="submit"{% if box_locked %} disabled{% endif %}>Убрать из коробки</button></form></article>
+{% for card in cards %}<article class="branch-item"><div><strong>{{ card.full_name }}</strong><p class="branch-small muted">№<span class="operation-card-number">{{ card.card_number }}</span> · {{ card.service_year }} · {{ card.origin_branch_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p></div>{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card/{{ card.id }}">История</a>{% endif %}<form method="post" action="/packing/remove-card" inert data-confirm="Убрать карту из коробки? Карта останется в системе."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary" type="submit"{% if box_locked %} disabled{% endif %}>Убрать из коробки</button></form></article>
 {% else %}<p class="muted">Коробка пуста.</p>{% endfor %}
 {% endif %}
 </div>

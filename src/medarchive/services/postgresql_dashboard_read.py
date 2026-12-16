@@ -189,13 +189,7 @@ async def storage_detail(session, box_id):
         WHERE m.box_id=:id AND m.removed_at IS NULL
         ORDER BY c.full_name,c.card_number
     """), {"id":box_id})).mappings().all()
-    cycles = (await session.execute(text("""
-        SELECT bc.id,bc.cycle_number,bc.started_at,bc.ended_at,
-               (SELECT count(*) FROM box_card_memberships m WHERE m.box_cycle_id=bc.id) AS member_count
-        FROM box_cycles bc WHERE bc.box_id=:id ORDER BY bc.cycle_number DESC
-    """), {"id":box_id})).mappings().all()
-    membership = await box_membership_history(session, box_id)
-    return {"box":dict(box),"cards":cards,"cycles":cycles,"membership":membership}
+    return {"box":dict(box),"cards":cards}
 
 
 # Management drilldowns expose only operational identifiers, no patient data.
@@ -242,14 +236,3 @@ async def queue_detail(session, queue, page=1):
         "SELECT * FROM ("+sql+") q ORDER BY reference,detail,source,destination LIMIT 50 OFFSET :offset"
     ), {"offset": (max(1,page)-1)*50})).mappings().all()
     return total, rows
-
-
-async def box_membership_history(session, box_id):
-    return (await session.execute(text("""
-        SELECT m.box_cycle_id AS cycle_id,c.card_number,c.service_year,br.name AS origin,m.added_at,m.removed_at,
-               a.full_name AS added_by,r.full_name AS removed_by
-        FROM box_card_memberships m
-        JOIN cards c ON c.id=m.card_id JOIN branches br ON br.id=c.origin_branch_id
-        LEFT JOIN users a ON a.id=m.added_by LEFT JOIN users r ON r.id=m.removed_by
-        WHERE m.box_id=:id ORDER BY m.added_at,m.id
-    """), {"id":box_id})).mappings().all()

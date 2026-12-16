@@ -14,15 +14,14 @@
 <form method="post" action="/central/transfer/draft/{{ shipment.id }}/handover" inert data-confirm="Передать коробки курьеру?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-primary">Передать курьеру</button></form>
 <form method="post" action="/central/transfer/draft/{{ shipment.id }}/cancel" inert data-confirm="Отменить черновик отправления?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-secondary">Отменить черновик</button></form>
 </div>{% endif %}
-<h3>Хронология</h3>
-<div class="object-timeline">{% for event in timeline|reverse %}<article><small>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.event_label }}{% if event.event_type == 'shipment.box_counted' %} · {{ event.payload.actual }} из {{ event.payload.expected }} · {{ 'принято' if event.payload.accepted else 'расхождение' }}{% endif %}
-{% if event.invalidated %} · Подтверждение аннулировано{% endif %}</div></article>{% else %}<p class="co-muted">Событий пока нет.</p>{% endfor %}</div>
+{% if show_history %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/shipment/{{ shipment.id }}">История</a>{% endif %}
 </section>
 {% else %}
 <header class="page-header shipment-page-header">
   <div><p class="eyebrow"><a href="{{ '/transfer#sent-register' if role_label == 'Филиал' else '/shipments' }}">Отправления</a> · карточка отправления</p>
     <h1>Отправление № {{ shipment.number }}</h1>
-    <p class="page-description">Сведения о маршруте, курьере, составе и последовательности событий.</p></div>
+    <p class="page-description">Сведения о маршруте, курьере, составе.</p></div>
+{% if show_history %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/shipment/{{ shipment.id }}">История</a>{% endif %}
   <a class="btn btn-secondary" href="{{ '/transfer#sent-register' if role_label == 'Филиал' else '/shipments' }}">К списку</a>
 </header>
 <section class="shipment-detail-grid">
@@ -53,19 +52,11 @@
     </section>{% endif %}
     {% if not boxes and not standalone_cards %}<p class="shipment-muted">Состав отправления пуст.</p>{% endif %}
   </article>
-  <article class="card shipment-timeline-card">
-    <div class="panel-heading"><div><p class="eyebrow">Аудит</p><h2>История статусов</h2></div></div>
-    {% if timeline %}<ol class="shipment-timeline">
-      {% for event in timeline %}<li><span class="shipment-timeline-dot"></span><div>
-        <strong>{{ event.event_label }}</strong><p>{{ event.occurred_at.strftime("%d.%m.%Y %H:%M:%S") if event.occurred_at else "—" }} · {{ event.actor }}</p>
-        {% if event.payload and 'actual' in event.payload %}
-        <p>Ожидалось {{ event.payload.expected }}, фактически {{ event.payload.actual }}{% if event.payload.composition_mismatch %} · состав расходится{% endif %}</p>
-        {% endif %}
-        {% if event.invalidated %}<p>Подтверждение аннулировано</p>{% endif %}
-        {% if event.payload and event.payload.get("note") %}<p>{{ event.payload.get("note") }}</p>{% endif %}
-        {% if event.payload and event.payload.get("resolution_note") %}<p>{{ event.payload.get("resolution_note") }}</p>{% endif %}
-        {% if event.payload.get("reason_code") %}<p>Причина: {{ correction_reasons.get(event.payload.get("reason_code"), event.payload.get("reason_code")) }}</p>{% endif %}
-        {% if event.can_reconfirm %}
+  {% if receipt_actions %}<article class="card">
+    <h2>Проверка приёмки</h2>
+    {% for event in receipt_actions %}<div>
+        <strong>Коробка {{ event.box_number }}</strong>
+        {% if not event.can_correct %}
         <a class="btn btn-primary" href="/receive?selected_shipment={{ shipment.id }}">Повторная сверка коробки</a>
         {% endif %}
         {% if event.can_correct %}
@@ -73,7 +64,7 @@
           <form method="post" action="/shipments/{{ shipment.id }}/correct-receipt">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
             <input type="hidden" name="original_event_id" value="{{ event.id }}">
-            <input type="hidden" name="box_id" value="{{ event.payload.get('box_id') }}">
+            <input type="hidden" name="box_id" value="{{ event.box_id }}">
             <label>Причина <select name="reason_code" required>
               <option value="">Выберите причину</option>
               {% for code, label in correction_reasons.items() %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
@@ -82,9 +73,8 @@
           </form>
         </details>
         {% endif %}
-      </div></li>{% endfor %}
-    </ol>{% else %}<p class="shipment-muted">События по отправлению не зарегистрированы.</p>{% endif %}
-  </article>
+      </div>{% endfor %}
+  </article>{% endif %}
 </section>
 {% endif %}
 {% endblock %}

@@ -82,7 +82,7 @@
             {% elif workspace == 'default' %}
                 {{ nav_link('/dashboard', 'Главная', path == '/dashboard') }}
                 {{ nav_link('/search', 'Поиск', path == '/search') }}
-                {{ nav_link('/history', 'Журнал движений', path == '/history') }}
+                {% if request.state.history_view %}{{ nav_link('/history', 'История объектов', path == '/history') }}{% endif %}
             {% endif %}
         </nav>
         {% if workspace == 'branch' %}<p class="branch-nav-hint">Создайте коробку, добавьте карты и оформите отправление.</p>{% endif %}

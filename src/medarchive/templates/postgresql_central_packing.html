@@ -23,7 +23,7 @@
 {% else %}{% set item = box_items[0] %}
 <h1>Наполнение коробки</h1>
 {% if item.state != 'transit' %}{{ print_actions(item.box.id) }}{% endif %}
-<div class="co-box-heading"><a class="btn btn-secondary" href="/central/packing">← Ко всем коробкам</a><strong>{{ item.box.box_number }}</strong><span class="co-box-count">{{ item.cards|length }} карт</span></div>
+<div class="co-box-heading"><a class="btn btn-secondary" href="/central/packing">← Ко всем коробкам</a><strong>{{ item.box.box_number }}</strong>{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/box/{{ item.box.id }}">История</a>{% endif %}<span class="co-box-count">{{ item.cards|length }} карт</span></div>
 {% if item.state == 'free' %}
 {% with target=item.box, scan_class="co-scan-panel" %}{% include "components/packing_scan.html" %}{% endwith %}
 <div class="co-actions"><button type="button" class="btn btn-secondary" id="co-box-search-toggle">Найти карту по ФИО</button></div>
@@ -31,7 +31,7 @@
 {% for card in cards %}<div class="co-item co-row co-between co-box-match" data-name="{{ card.full_name }}" data-number="{{ card.card_number }}" data-card-id="{{ card.id }}" hidden><span>{{ card.card_number }} · {{ card.full_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }} · {{ card.service_year }} · {{ card.origin_branch_name }}</span><form method="post" action="/central/packing/add-card"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-primary">Добавить в коробку</button></form></div>{% endfor %}</div>
 {% else %}<p><span class="co-tag" data-state="{{ item.state }}">{{ states[item.state] }}</span> · состав заблокирован</p>{% endif %}
 <h3>Состав коробки</h3>
-{% for card in item.cards %}<div class="co-item co-row co-between"><span><b>{{ card.card_number }}</b> · {{ card.full_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }} · {{ card.service_year }} · {{ card.origin_branch_name }}</span>{% if item.state == 'free' %}<form method="post" action="/central/packing/remove-card"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary">Убрать из коробки</button></form>{% endif %}</div>{% else %}<p class="co-muted">Коробка пуста.</p>{% endfor %}
+{% for card in item.cards %}<div class="co-item co-row co-between"><span><b>{{ card.card_number }}</b> · {{ card.full_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }} · {{ card.service_year }} · {{ card.origin_branch_name }}</span>{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card/{{ card.id }}">История</a>{% endif %}{% if item.state == 'free' %}<form method="post" action="/central/packing/remove-card"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary">Убрать из коробки</button></form>{% endif %}</div>{% else %}<p class="co-muted">Коробка пуста.</p>{% endfor %}
 <p class="co-muted"><small>Создана: {{ item.box.created_at.strftime('%d.%m.%Y %H:%M') }} · серверное время</small></p>
 {% endif %}</section>
 {% endblock %}

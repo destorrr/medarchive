@@ -77,7 +77,10 @@ def create_app(config: Config | None = None) -> FastAPI:
                 if _origin_tuple(source) != _origin_tuple(str(request.base_url)):
                     return HTMLResponse("Cross-site request rejected", status_code=403)
 
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path == "/history" or request.url.path.startswith("/history/"):
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
 
     @app.get("/", include_in_schema=False)
     async def root():

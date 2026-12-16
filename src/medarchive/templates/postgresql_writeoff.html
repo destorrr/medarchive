@@ -22,7 +22,7 @@
 {% endif %}
 {% for row in rows %}
 <section class="card operation-panel"><h2>{{ row.full_name }} · {{ row.card_number }} · {{ row.service_year }} · {{ row.origin_branch_name }}</h2>
-<p>{{ states[row.status] }} · {{ row.requested_at.strftime('%d.%m.%Y %H:%M') }} · {{ row.initiator }}</p>
+{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card_writeoff_request/{{ row.id }}">История</a>{% endif %}<p>{{ states[row.status] }} · {{ row.requested_at.strftime('%d.%m.%Y %H:%M') }} · {{ row.initiator }}</p>
 <p>Причина: {{ reasons.get(row.reason_code,row.reason_code) }}{% if row.comment %} · {{ row.comment }}{% endif %}</p>
 {% if row.resolved_at %}<p>Результат: {{ row.resolved_at.strftime('%d.%m.%Y %H:%M') }} · {{ row.resolver or '—' }}{% if row.resolution_reason_code %} · {{ reasons.get(row.resolution_reason_code,row.resolution_reason_code) }}{% endif %}{% if row.resolution_comment %} · {{ row.resolution_comment }}{% endif %}</p>{% endif %}
 {% if not is_central and row.status == 'submitted' %}

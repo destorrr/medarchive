@@ -118,7 +118,7 @@ function archiveReportToggle(button,kind) {
 {% endif %}
 <section class="archive-v14-sub"><div class="archive-v14-item"><div><h3 style="margin:0">Состав коробки</h3><p class="muted">{{ ru_count(detail.cards|length,'карта','карты','карт') }}</p></div><button type="button" class="btn btn-secondary" aria-expanded="false" onclick="const t=document.getElementById('box-card-list');t.hidden=!t.hidden;this.textContent=t.hidden?'Показать карты':'Скрыть список';this.setAttribute('aria-expanded',String(!t.hidden))">Показать карты</button></div>
 <div id="box-card-list" class="table-wrap" role="region" tabindex="0" aria-label="Состав коробки" hidden><table class="report-table"><thead><tr><th>Номер карты</th><th>ФИО пациента</th><th>Дата рождения</th></tr></thead><tbody>
-{% for c in detail.cards %}<tr><td>{{ c.card_number }}</td><td>{{ c.full_name }} · {{ c.service_year }} · {{ c.origin_branch_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
+{% for c in detail.cards %}<tr><td>{{ c.card_number }} {% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card/{{ c.id }}">История</a>{% endif %}</td><td>{{ c.full_name }} · {{ c.service_year }} · {{ c.origin_branch_name }}</td><td>{{ c.date_of_birth.strftime('%d.%m.%Y') if c.date_of_birth else 'Не указана' }}</td></tr>{% else %}<tr><td colspan="3">Коробка пуста</td></tr>{% endfor %}
 </tbody></table></div></section>
 {% if workspace == 'archive' %}
 {% with target=detail.box, scan_class="archive-v14-sub" %}{% include "components/packing_scan.html" %}{% endwith %}
@@ -131,8 +131,6 @@ function archiveReportToggle(button,kind) {
 <label>Коробка назначения <select name="target_box_id">{% for r in repack_targets if r.id != detail.box.id %}<option value="{{ r.id }}">{{ r.box_number }} — {{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'без размещения' }}</option>{% endfor %}<option value="">Новая коробка</option></select></label>
 <p class="muted">Полки не изменятся. Карты, связанные с незавершёнными заявками, выбирать нельзя.</p>
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog></div>{% endif %}
-{% with membership=detail.membership %}{% include "components/box_history.html" %}{% endwith %}
-{% if detail.cycles %}<h3>Циклы хранения</h3>{% for c in detail.cycles %}<details class="archive-v14-sub"><summary>Цикл №{{ c.cycle_number }} · {{ 'Закрыт' if c.ended_at else 'Без даты завершения' }}</summary><p>Открыт: {{ c.started_at }}{% if c.ended_at %} · Закрыт: {{ c.ended_at }}{% endif %}</p><ul class="object-timeline">{% for m in detail.membership if m.cycle_id == c.id %}<li>{{ m.added_at }} · {{ m.card_number }} · {{ m.service_year }} · {{ m.origin }} — включена в цикл · {{ m.added_by or "—" }}</li>{% if m.removed_at %}<li>{{ m.removed_at }} · {{ m.card_number }} · {{ m.service_year }} · {{ m.origin }} — извлечена из цикла · {{ m.removed_by or "—" }}</li>{% endif %}{% else %}<li>Записей состава нет.</li>{% endfor %}</ul></details>{% endfor %}{% endif %}
-<h3>Хронология</h3><div class="archive-v14-timeline">{% for event in detail.history %}<div class="archive-v14-event"><small>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.action }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}</div>
+{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/box/{{ detail.box.id }}">История</a>{% endif %}
 </div>{% endif %}
 {% endblock %}

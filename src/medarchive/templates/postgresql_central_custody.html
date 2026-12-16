@@ -21,8 +21,7 @@
 <p><b>Пациент:</b> {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</p><p><b>Дата рождения:</b> {{ card.date_of_birth.strftime('%d.%m.%Y') }}</p>
 <p><b>Принята на баланс ЦО:</b> {{ card.accepted_at.strftime('%d.%m.%Y %H:%M') if card.accepted_at else '—' }}</p>
 <p><b>Местонахождение:</b> <span class="co-tag" data-state="{{ card.custody_status }}">{{ status(card) }}</span></p><p><b>Ответственный:</b> {% if responsibility and responsibility.subject_kind == 'courier' %}Курьер — {{ responsibility.subject_name }}{% else %}ЦО{% endif %}</p>
-{% if history %}<h3>История внешнего хранения</h3>{% for event in history %}
-<div class="co-item">{% if event.event_type == 'card.external_custody_returned' %}{% set previous = event.payload.get('previous_external_custody',{}) %}{{ previous.get('organization','—') }} · передана {{ event.external_since_display or '—' }} · возвращена {{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}<p>{{ event.payload.get('return_comment') or '—' }}</p>{% else %}{{ event.payload.get('organization','—') }} · передана {{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}<p>{{ event.payload.get('comment') or '—' }}</p>{% endif %}</div>{% endfor %}{% endif %}
+{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card/{{ card.id }}">История</a>{% endif %}
 {% if card.custody_status != 'available' %}<p><b>Куда передана:</b> {{ card.external_organization }}</p><p><b>Подробности:</b> {{ card.external_comment or '—' }}</p>{{ return_button(card,'Снять с внешнего хранения') }}
 {% elif not card.in_transit and not card.box_number %}<button type="button" class="btn btn-primary" id="co-external-open" data-single-card="{{ card.id }}">Оформить внешнее хранение этой карты</button>
 {% else %}<p class="co-muted">Карта находится в коробке или отправлении; внешнее хранение недоступно.</p>{% endif %}

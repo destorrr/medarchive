@@ -74,11 +74,6 @@
     {% endif %}
 </section>
 {% for card in shipment.standalone_cards %}<p>{{ card.card_number }} · {{ card.full_name }} · {{ card.year }} · {{ card.origin }}</p>{% endfor %}
-<a href="/shipments/{{ shipment.id }}">История и исправление приёмки</a>
-
-<h2>Хронология</h2>
-<div class="archive-v14-timeline">
-{% for event in events %}<div class="archive-v14-event"><small>{{ event.timestamp.strftime('%d.%m.%Y %H:%M') }} · {{ event.actor }}</small><div>{{ event.label }}</div></div>{% else %}<p class="muted">История пока пуста.</p>{% endfor %}
-</div>
+<a href="/shipments/{{ shipment.id }}">Состав и исправление приёмки</a> {% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/shipment/{{ shipment.id }}">История</a>{% endif %}
 </div>
 {% endblock %}

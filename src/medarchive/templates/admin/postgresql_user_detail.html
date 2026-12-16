@@ -44,6 +44,15 @@
 {% else %}<p>Сброс пароля недоступен для этой учётной записи.</p>{% endif %}
 {% elif tab == 'permissions' %}
 {% if u.id != user.id and u.is_active and u.role in ['branch', 'central_office', 'archive', 'admin'] %}
+{% if u.role != 'admin' %}
+{% set granted = 'history_view' in permissions.get(u.id, []) %}
+<form method="post" action="/admin/users/{{ u.id }}/permissions/history_view">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+<input type="hidden" name="enabled" value="{{ 'false' if granted else 'true' }}">
+<span>Просмотр истории объектов · <b>{{ 'Назначено' if granted else 'Не назначено' }}</b></span>
+<button class="btn btn-secondary btn-sm">{{ 'Отозвать' if granted else 'Назначить' }}</button>
+</form>
+{% endif %}
 {% set can_correct = 'card_correct' in permissions.get(u.id, []) %}
 <form method="post" action="/admin/users/{{ u.id }}/permissions/card_correct">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
