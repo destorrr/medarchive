@@ -669,13 +669,23 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
         assignments = draft.locator('select[name="box_courier"]')
         assert assignments.count() == 2
         draft.locator("#batch-courier").select_option(label=courier_name)
-        draft.get_by_role("button", name="Назначить курьера", exact=True).click()
-        assert draft.get_by_text("Выберите коробки и курьера.", exact=True).is_visible()
+        assign = draft.get_by_role("button", name="Назначить курьера", exact=True)
+        assert assign.is_disabled()
+        count = draft.locator("[data-choice-count]")
+        assert count.inner_text() == "Выбрано: 0 · Назначено: 0"
+        draft.get_by_role("checkbox").nth(0).check()
+        draft.get_by_role("checkbox").nth(1).check()
+        assert count.inner_text() == "Выбрано: 2 · Назначено: 0"
+        draft.get_by_role("checkbox").nth(1).uncheck()
+        assert count.inner_text() == "Выбрано: 1 · Назначено: 0"
+        draft.locator("[data-clear-choice]").click()
+        assert count.inner_text() == "Выбрано: 0 · Назначено: 0" and assign.is_disabled()
         for index, name in enumerate((second_courier, courier_name)):
             draft.get_by_role("checkbox").nth(index).check()
             draft.locator("#batch-courier").select_option(label=name)
             draft.get_by_role("button", name="Назначить курьера", exact=True).click()
             assert draft.locator("[data-assignment-summary]").get_by_text(name, exact=False).is_visible()
+            assert count.inner_text() == f"Выбрано: 0 · Назначено: {index + 1}"
         page.screenshot(path=artifact_dir / "branch-assignment-application.png", full_page=True)
         draft.get_by_role("button", name="Создать черновики").click()
         page.get_by_role("heading", name="Черновики").wait_for()

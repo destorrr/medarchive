@@ -17,6 +17,7 @@
 {% endfor %}
 <div class="ma-fields branch-assignbar"><div><label for="batch-courier">Курьер</label><select id="batch-courier"><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}">{{ courier.full_name }}</option>{% endfor %}</select></div><button type="button" class="btn btn-primary" data-assign-courier>Назначить курьера</button></div>
 <output for="batch-courier" id="selected-courier"></output>
+<div class="branch-actions"><span role="status" data-choice-count>Выбрано: 0 · Назначено: 0</span><button type="button" class="btn btn-secondary btn-sm" data-clear-choice disabled>Снять выбор</button></div>
 <p data-assignment-error role="alert" hidden></p>
 <div data-assignment-summary aria-live="polite"></div>
 <div class="branch-actions branch-create-drafts"><button type="submit" class="btn btn-primary">Создать черновики</button><button type="button" class="btn btn-secondary" data-clear-assignments>Очистить распределение</button></div>
@@ -126,9 +127,19 @@
                 row.append(info, edit); return row;
             }));
             
-            clear.disabled = create.disabled = groups.size === 0;
+            const picked = choices.filter(c => c.checked && !c.disabled).length;
+            const assigned = selections.filter(s => s.value).length;
+            form.querySelector("[data-choice-count]").textContent = "Выбрано: " + picked + " · Назначено: " + assigned;
+            form.querySelector("[data-clear-choice]").disabled = picked === 0;
+            assign.disabled = picked === 0 || !courier.value;
+            clear.disabled = picked === 0 && assigned === 0;
+            create.disabled = assigned === 0;
         }
         form.addEventListener("change", refresh);
+        form.querySelector("[data-clear-choice]").addEventListener("click", () => {
+            choices.forEach(c => c.checked = false);
+            refresh();
+        });
         assign.addEventListener("click", () => {
             const error = form.querySelector("[data-assignment-error]");
             if (!courier.value || !choices.some(c => c.checked && !c.disabled)) {
