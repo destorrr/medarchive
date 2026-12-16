@@ -206,9 +206,28 @@ async def page(session, user, kind, object_id, cursor):
                 continue
             targets.setdefault(related, {}).setdefault(ident, []).append(item)
     for related, group in targets.items():
-        for ident, label in (await subjects(session, user, related, group)).items():
+        visible = await subjects(session, user, related, group)
+        for ident, label in visible.items():
             for item in group[ident]:
                 item.setdefault("links", []).append((f"/history/{related}/{ident}", label))
+        # Shipment participants may read their manifest, not the independent
+        # history of a box after it has left their custody.
+        if kind == "shipment" and related == "box":
+            missing = set(group) - set(visible)
+            if missing:
+                labels = await session.execute(
+                    text("""
+                        SELECT b.id, b.box_number FROM shipment_boxes sb
+                        JOIN boxes b ON b.id=sb.box_id
+                        WHERE sb.shipment_id=:shipment
+                          AND sb.box_id=ANY(CAST(:ids AS uuid[]))
+                    """),
+                    dict(shipment=object_id, ids=list(missing)),
+                )
+                for ident, number in labels:
+                    label = f"Коробка {number}"
+                    for item in group[ident]:
+                        item["detail"] = " · ".join(filter(None, (label, item["detail"])))
     return items, more
 
 
