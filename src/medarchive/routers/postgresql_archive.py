@@ -438,6 +438,13 @@ async def placement_page(
         boxes = [box for box in boxes if box.id == selected_box]
         box_items = [item for item in box_items if item["box"].id == selected_box]
         placed_boxes = [row for row in placed_boxes if row[0].id == selected_box]
+    reserved_card_ids = set()
+    if target_storage and storage_boxes:
+        reserved_card_ids = set((await session.scalars(text("""
+            SELECT DISTINCT m.card_id FROM box_card_memberships m
+            JOIN archive_request_items i ON i.card_id=m.card_id AND i.reservation_active
+            WHERE m.removed_at IS NULL AND m.box_id=ANY(CAST(:ids AS uuid[]))
+        """), {"ids": [box.id for box in storage_boxes]})).all())
     storage_items = []
     for box in storage_boxes if focused_box is None else [focused_box]:
         members = list((await session.scalars(select(Card)
@@ -450,6 +457,9 @@ async def placement_page(
         request, user, session, "postgresql_placement.html",
         storage_boxes=storage_boxes, storage_items=storage_items, target_storage=target_storage, command_key=uuid.uuid4,
         can_correct_placement=can_correct_placement, focused_box=focused_box,
+        reserved_card_ids=reserved_card_ids,
+        reserved_box_ids={item["box"].id for item in storage_items
+                          if any(card.id in reserved_card_ids for card in item["cards"])},
         empty_box_ids={item["box"].id for item in storage_items if not item["cards"]},
         boxes=boxes, cards=cards, shelves=shelves, box_items=box_items,
         placed_boxes=placed_boxes, placed_cards=placed_cards,

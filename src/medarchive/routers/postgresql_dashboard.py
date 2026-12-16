@@ -844,7 +844,15 @@ async def storage_page(
         return request.url.path + "?" + urlencode({**filters,"view":view,**updates})
     ctx = _dashboard_context(request,user,None)
     available_cards = []
+    reserved_box = bool(detail and any(card["reserved"] for card in detail["cards"]))
+    can_correct_storage = False
     if detail and user.role == "archive":
+        can_correct_storage = reserved_box and bool(detail["box"]["placement_id"]) and bool(
+            await session.scalar(text("""
+                SELECT EXISTS(SELECT 1 FROM user_permissions
+                    WHERE user_id=:actor AND permission_code='placement_correct')
+            """), {"actor": user.id})
+        )
         available_cards = (await session.execute(text("""
             SELECT c.id,c.card_number,c.full_name,c.service_year,br.name AS origin
             FROM cards c JOIN branches br ON br.id=c.origin_branch_id
@@ -876,7 +884,8 @@ async def storage_page(
                rows=rows[(page-1)*50:page*50], total=len(rows),
                total_cards=sum(r["card_count"] for r in rows),
                placed=sum(r["placement_id"] is not None for r in rows),
-               detail=detail, available_cards=available_cards, page=page, has_next=page*50<len(rows), link=link)
+               detail=detail, available_cards=available_cards, reserved_box=reserved_box,
+               can_correct_storage=can_correct_storage, page=page, has_next=page*50<len(rows), link=link)
     return request.app.state.templates.TemplateResponse(
         request=request,name="postgresql_storage.html",context=ctx)
 

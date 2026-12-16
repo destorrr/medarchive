@@ -116,7 +116,9 @@ def prepare(page, key):
         page.locator("[data-admin-user] a.btn").first.click()
         page.locator(".admin-v6-tabs").wait_for()
     if key == "archive-placement":
-        page.locator("details").filter(has=page.locator('form[action="/placement/correct-box"]')).locator("summary").click()
+        # The Q39 fixture has an empty, unreserved box. Correction must not be offered.
+        expect(page.locator('form[action="/placement/correct-box"]')).to_have_count(0)
+        expect(page.locator('form[action="/placement/move-box"]')).to_have_count(1)
     if key == "branch-mixed":
         page.locator('[name="packing_mode"]').select_option("mixed")
     if key in ("central-draft", "branch-draft"):
@@ -154,7 +156,7 @@ def check_components(page, key):
                 return range.getClientRects().length === 1;
             }""")
     if key == "archive-placement":
-        links = page.locator("tr:has(details[open]) .ma-print-actions a")
+        links = page.locator('tr:has(form[action="/placement/move-box"]) .ma-print-actions a')
         assert links.count() == 2 and all(link.is_visible() for link in links.all())
         links.first.focus()
         page.keyboard.press("Tab")
