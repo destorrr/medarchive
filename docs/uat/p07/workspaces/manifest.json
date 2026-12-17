@@ -1,0 +1,602 @@
+{
+  "code": "a049e8cda071e9279f68cd7841dfc468e7368b3b",
+  "database": "PostgreSQL 16.16 / 0072_history_view",
+  "browser": "Chromium 156.0.8078.79",
+  "synthetic": true,
+  "unique_png": 50,
+  "comparisons": {
+    "archive-placement": {
+      "height_delta": 0,
+      "max_mean_error": 0.0,
+      "sha256": "4f6b7e3943aed397272d74e111069e4e9a170937b0f5a531e5f420f5777daf6b"
+    },
+    "branch-boxes": {
+      "height_delta": 0,
+      "max_mean_error": 0.5707,
+      "sha256": "9e18b7ad2769df8666fcfb809184abc7c7b5acc6b0f44a3e9b6fb3bede3c8a71"
+    },
+    "branch-requests": {
+      "height_delta": 0,
+      "max_mean_error": 1.3196,
+      "sha256": "eb856878d80678d56cc201e491548b5f68014040f81d46f9d0dbd59b0ac0ba37"
+    },
+    "central-requests": {
+      "height_delta": 0,
+      "max_mean_error": 0.33167,
+      "sha256": "7b65db0bef3a122c8a07a9b44cb969fee11bfb927fb6a701ef31c06a6aad33bf"
+    },
+    "admin-home": {
+      "height_delta": 0,
+      "max_mean_error": 0.0,
+      "sha256": "1ef01639e087ad8d498093cd835304f882ba942253f51808fb4378afc6fafcbb"
+    }
+  },
+  "files": [
+    {
+      "path": "../design-system/after/archive-placement-100.png",
+      "sha256": "78d5f9091e03979a17c10615ed05f34241bfb3d774c9d02f2497faf169adcfc3",
+      "scenario": "До F16",
+      "source": "P07-06B",
+      "result": "historical",
+      "pixels": [
+        1366,
+        1574
+      ]
+    },
+    {
+      "path": "f16/archive-placement-100.png",
+      "sha256": "8d456dbb41f0d9c1ff7ae1312a676ed2336827fb505685bc197df0fb62dc8dfb",
+      "scenario": "F16 без коррекции пустой коробки",
+      "source": "Foundation 49848751450, artifact 17023794948",
+      "result": "intermediate",
+      "pixels": [
+        1366,
+        1419
+      ]
+    },
+    {
+      "path": "baseline/archive-placement-100.png",
+      "sha256": "4f6b7e3943aed397272d74e111069e4e9a170937b0f5a531e5f420f5777daf6b",
+      "scenario": "F16, M4, VR03 · актуальный эталон",
+      "source": "tests/q39_workspaces.py, archive-placement",
+      "result": "reference",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/matrix.jsonl",
+      "sha256": "46463e9c6c2f8830e4aa7de8abc13f1af233790e1beee3f6d4ecdcac7439004b",
+      "scenario": "matrix.jsonl",
+      "source": "tests/q39_workspaces.py",
+      "result": "passed",
+      "measurements": 585
+    },
+    {
+      "path": "after/archive-placement-150.png",
+      "sha256": "abb6c656991504e1d12d31bc41cc8066b08c451d49fa68873a9a4e9879337609",
+      "scenario": "archive-placement-150",
+      "source": "tests/q39_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1396
+      ]
+    },
+    {
+      "path": "after/branch-requests-100.png",
+      "sha256": "eb856878d80678d56cc201e491548b5f68014040f81d46f9d0dbd59b0ac0ba37",
+      "scenario": "branch-requests-100",
+      "source": "tests/q39_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/branch-transfer-100.png",
+      "sha256": "bff2d34660d33956caa1696611381b3d48153a6aac8aef3b59f74ca827e4e79d",
+      "scenario": "branch-transfer-100",
+      "source": "tests/q39_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        1178
+      ]
+    },
+    {
+      "path": "after/admin-analytics-100.png",
+      "sha256": "a64f4f9e59143e511850cd77719e216a57e55e856c74daf9ca688a67099f853b",
+      "scenario": "admin-analytics-100",
+      "source": "tests/q39_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        1448
+      ]
+    },
+    {
+      "path": "after/admin-analytics-150.png",
+      "sha256": "2651773c4fcdccc2d9a0b56684afcfdaae952e4173894286a189c78b77af4269",
+      "scenario": "admin-analytics-150",
+      "source": "tests/q39_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        2467
+      ]
+    },
+    {
+      "path": "after/populated.jsonl",
+      "sha256": "27edef3aec01e935618438d82d4897ead29d600eb4f62b47105d8cfae901cb73",
+      "scenario": "populated.jsonl",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "measurements": 225
+    },
+    {
+      "path": "after/admin-box-100.png",
+      "sha256": "319459fe5ad8b61e4c3d378c328e4583c4d17ecaf8bfec92096c4004573787c6",
+      "scenario": "admin-box-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/admin-box-150.png",
+      "sha256": "1a4f0f2525e7a570ae7127506c02eb52bca47aba3866b37f441e2b618743791d",
+      "scenario": "admin-box-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1224
+      ]
+    },
+    {
+      "path": "after/archive-permissions-100.png",
+      "sha256": "f5ebebd422ca6ba1329eae3c6764c98e2c203a566f126a2bd966b28ab00c1cd4",
+      "scenario": "archive-permissions-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        807
+      ]
+    },
+    {
+      "path": "after/archive-permissions-150.png",
+      "sha256": "71c3c10af2ce2731ce2b6a98ab89331160c559352f310d0d6cf64f9353ea4d08",
+      "scenario": "archive-permissions-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1569
+      ]
+    },
+    {
+      "path": "after/archive-selection-100.png",
+      "sha256": "4293128c2cdac7fc894f50730b6fa702b29b161f78b00ec156755f4bcf5017dd",
+      "scenario": "archive-selection-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        1891
+      ]
+    },
+    {
+      "path": "after/archive-selection-150.png",
+      "sha256": "59f0c07c03dc520ab1781004d45e22db8af148f7118e409f5e0907d7495e0443",
+      "scenario": "archive-selection-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        3416
+      ]
+    },
+    {
+      "path": "after/audit-page-100.png",
+      "sha256": "e6fc318b02e1dbfd00062b8873177d2d2f4a961f010e66db249b792ecfd20251",
+      "scenario": "audit-page-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/audit-page-150.png",
+      "sha256": "e70e16061a88317ec191ca426cb87a05458f7459ac1e68111465a87bae7009e3",
+      "scenario": "audit-page-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        973
+      ]
+    },
+    {
+      "path": "after/branch-matches-100.png",
+      "sha256": "93b853c006c35ecb6a0451386f471ed682c961df415328f981d5b657feb8ef77",
+      "scenario": "branch-matches-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        837
+      ]
+    },
+    {
+      "path": "after/branch-matches-150.png",
+      "sha256": "6048bc0bff6d25d68715d43672444f6ae9c2bb221d62c808323c2404f88451e4",
+      "scenario": "branch-matches-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1498
+      ]
+    },
+    {
+      "path": "after/branch-search-100.png",
+      "sha256": "9c1c99e77a0127d24ce9daa29f0cc7dc3d07d7fe5753b631a0e1b61b9ba5c65f",
+      "scenario": "branch-search-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/branch-search-150.png",
+      "sha256": "c660b1c73bacd6a1e0662b43513b66680acbad3c1bcdfd515d40c3a7575edc0d",
+      "scenario": "branch-search-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1230
+      ]
+    },
+    {
+      "path": "after/branch-unknown-100.png",
+      "sha256": "e274a87abb5e1dd94749ce7ce66b2c14c551646f189dd59474347f5efd727107",
+      "scenario": "branch-unknown-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/branch-unknown-150.png",
+      "sha256": "2d73807a1e56c1df88ed7be6d89dde86d213acdd49b7ff9e6e0ea76eb1a7c0ee",
+      "scenario": "branch-unknown-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1257
+      ]
+    },
+    {
+      "path": "after/central-matches-100.png",
+      "sha256": "37bd57caee3130660a75aed59e197e226f893d801fb53b38b85023dd7e4ec127",
+      "scenario": "central-matches-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        900
+      ]
+    },
+    {
+      "path": "after/central-matches-150.png",
+      "sha256": "07cbf60c2aeb5761dd78cac7de8303d501033b522877f5bd994923dd81dce2d9",
+      "scenario": "central-matches-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1566
+      ]
+    },
+    {
+      "path": "after/central-packing-100.png",
+      "sha256": "25c6a06304a5a3555b7204c92ffa956429013d57071481e15c332bce15211545",
+      "scenario": "central-packing-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/central-packing-150.png",
+      "sha256": "72a77ec4ab67d92358f80915071742e130efd1f17bb0876d437ce05818a4b59b",
+      "scenario": "central-packing-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1217
+      ]
+    },
+    {
+      "path": "after/central-transfer-100.png",
+      "sha256": "a564a938959f7c9ff7cf4b2f90405419df82e1713bbcb9e0a606e867ecd3c287",
+      "scenario": "central-transfer-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/central-transfer-150.png",
+      "sha256": "e97a8f803cf72e9eec35caff832eb63dd145f9d5c4ed2dcd0b31d6213cb0bf06",
+      "scenario": "central-transfer-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1151
+      ]
+    },
+    {
+      "path": "after/central-unknown-100.png",
+      "sha256": "78dbbc934db8833c8b6affd316cd39a3179a9f3200e338ae1f95ef799a8cf0a3",
+      "scenario": "central-unknown-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        811
+      ]
+    },
+    {
+      "path": "after/central-unknown-150.png",
+      "sha256": "3a9782d37fc3d4b2197d4cb76fd2e21d7cab436514d1323fd030f41fd13e4e7f",
+      "scenario": "central-unknown-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1311
+      ]
+    },
+    {
+      "path": "after/filled-box-100.png",
+      "sha256": "0f878c5e61c3add6d842bcdf602d911c7be3174eeb3ad792127005eb7cf6fcbf",
+      "scenario": "filled-box-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/filled-box-150.png",
+      "sha256": "34b8e15daa00b235d276bce339f61e6a5fd50963f4329fb4371a7c287bcc6f51",
+      "scenario": "filled-box-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1463
+      ]
+    },
+    {
+      "path": "after/manual-intake-100.png",
+      "sha256": "267dc04a21b0a5180ee75f245971a94516c5e67cd5d536ff077e0b9f0b0fc127",
+      "scenario": "manual-intake-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        1029
+      ]
+    },
+    {
+      "path": "after/manual-intake-150.png",
+      "sha256": "d512f189ae02d40203a3d56d4c6b0684ed7e91325da36139c8f681346b13f796",
+      "scenario": "manual-intake-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1743
+      ]
+    },
+    {
+      "path": "after/occupancy-result-100.png",
+      "sha256": "012d7e1c5de10af50db7c0ee2314530a06900671ad1fa532fdebaef045a1ceaa",
+      "scenario": "occupancy-result-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/occupancy-result-150.png",
+      "sha256": "ccf02507d2ebdd32fd6f6180c1682aabfa16620817399029964aabea0a3ed942",
+      "scenario": "occupancy-result-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1366
+      ]
+    },
+    {
+      "path": "after/permissions-100.png",
+      "sha256": "a1d89d539b643135f4db6d399972e1a0c6349a68627ad68ee18c01f467ba1d8d",
+      "scenario": "permissions-100",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1366,
+        768
+      ]
+    },
+    {
+      "path": "after/permissions-150.png",
+      "sha256": "d440a0369e54d07957347923d440b941166fa96e0ab4f9635813f642c4efdaa9",
+      "scenario": "permissions-150",
+      "source": "tests/remaining_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1024,
+        1241
+      ]
+    },
+    {
+      "path": "after/p07-f14-preserved-search.png",
+      "sha256": "d8cdfdffdae93faf252e322bafa6ef77be852dcee5695be84a66140c5b0ae412",
+      "scenario": "p07-f14-preserved-search",
+      "source": "tests/test_postgresql_ui_browser_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        855
+      ]
+    },
+    {
+      "path": "after/p07-f26-courier-changed.png",
+      "sha256": "378cc93faa3cc67a5c5805d4c8d14882410fb872532d68f5bd558dc5e3bc7ad0",
+      "scenario": "p07-f26-courier-changed",
+      "source": "tests/test_postgresql_ui_browser_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        1013
+      ]
+    },
+    {
+      "path": "after/branch-assignment-application.png",
+      "sha256": "f4c69ab3616f58ca5bf3e9d08fe007220e9a43830bd81e0df8ae216a7deba89c",
+      "scenario": "branch-assignment-application",
+      "source": "tests/test_postgresql_ui_browser_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        1460
+      ]
+    },
+    {
+      "path": "after/archive-receipt-application.png",
+      "sha256": "e67a34114ebb2140841ea913fffef1a89655239912033ad8247cfc49a7d6d1d1",
+      "scenario": "archive-receipt-application",
+      "source": "tests/test_postgresql_ui_browser_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        720
+      ]
+    },
+    {
+      "path": "after/analytics-v5-storage-map-application.png",
+      "sha256": "5d56facadf17aa4aaee8cd708eea32e0523e82270a86be62891525a1d5d0759c",
+      "scenario": "analytics-v5-storage-map-application",
+      "source": "tests/test_postgresql_ui_browser_workspaces.py",
+      "result": "passed",
+      "pixels": [
+        1440,
+        1189
+      ]
+    },
+    {
+      "path": "after/dispatch-packing.png",
+      "sha256": "e81486f8a46877e42f109a5782e538b91c140700d52d7ca01bd1d918da956927",
+      "scenario": "dispatch-packing",
+      "source": "tests/interaction_safety.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        800
+      ]
+    },
+    {
+      "path": "after/dispatch-transfer.png",
+      "sha256": "ab75ddf9a45f68c6afca7a46482211fd745d44651d25c1727467a30c403aaa56",
+      "scenario": "dispatch-transfer",
+      "source": "tests/interaction_safety.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        800
+      ]
+    },
+    {
+      "path": "after/scan-choice.png",
+      "sha256": "c58788b66b73a60673a3da67f57edaa9648ecb097a52d208b8fdeb6203471451",
+      "scenario": "scan-choice",
+      "source": "tests/interaction_safety.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        800
+      ]
+    },
+    {
+      "path": "after/scan-error.png",
+      "sha256": "75b49c1196bb6f441cd32bbc5486fe50643118489566d6620908484f48746191",
+      "scenario": "scan-error",
+      "source": "tests/interaction_safety.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        800
+      ]
+    },
+    {
+      "path": "after/archive-manual-packing.png",
+      "sha256": "84073ded083983742d0dba1757b0808f8c1c8d0aa3ce14041c93819fd8efcbda",
+      "scenario": "archive-manual-packing",
+      "source": "tests/interaction_safety.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        800
+      ]
+    },
+    {
+      "path": "after/placement.png",
+      "sha256": "0e2c31c5b0128ed47319838542d9617d4d69171d140233b4aae974cfbd8bed4b",
+      "scenario": "placement",
+      "source": "tests/interaction_safety.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        800
+      ]
+    },
+    {
+      "path": "after/correction.png",
+      "sha256": "d3b6b0fb6e76ae85e804cf831bab0ae91eabbcee1c26157a750797c084ebcc7d",
+      "scenario": "correction",
+      "source": "tests/interaction_safety.py",
+      "result": "passed",
+      "pixels": [
+        1280,
+        800
+      ]
+    }
+  ]
+}
