@@ -368,7 +368,9 @@ def compare_visuals(out):
     # synthetic IDs and per-platform font metrics. Geometry has separate gates.
     for key in ("branch-boxes", "branch-requests", "central-requests", "archive-placement", "admin-home"):
         filename = f"{key}-100.png"
-        with Image.open(AUDIT / "design-system/after" / filename) as ref, Image.open(out / filename) as current:
+        # F16: an empty, unreserved box has no exceptional correction form.
+        baseline = "workspaces/baseline" if key == "archive-placement" else "design-system/after"
+        with Image.open(AUDIT / baseline / filename) as ref, Image.open(out / filename) as current:
             assert current.width == ref.width == 1366
             assert abs(current.height - ref.height) <= 48, key
             diff = ImageChops.difference(
