@@ -78,7 +78,8 @@ def create_app(config: Config | None = None) -> FastAPI:
                     return HTMLResponse("Cross-site request rejected", status_code=403)
 
         response = await call_next(request)
-        if request.url.path == "/history" or request.url.path.startswith("/history/"):
+        if (request.url.path in {"/history", "/search", "/search/results", "/storage/occupancy",
+                                 "/requests/grouped", "/central/custody"} or request.url.path.startswith("/history/")):
             response.headers["Cache-Control"] = "private, no-store"
         return response
 
@@ -88,7 +89,9 @@ def create_app(config: Config | None = None) -> FastAPI:
         return RedirectResponse(url="/login", status_code=303)
 
     # Jinja2 templates
+    from medarchive.presentation import civil_date, local_time, noun, quantity
     app.state.templates = Jinja2Templates(directory=str(package_dir / "templates"))
+    app.state.templates.env.filters.update(civil_date=civil_date, local_time=local_time, quantity=quantity, noun=noun)
 
     install_feedback(app)
 

@@ -14,7 +14,7 @@
 <thead><tr><th>Дата и время</th><th>Событие</th><th>Инициатор</th><th>Объект</th><th>Результат</th></tr></thead>
 <tbody>
 {% for item in events %}
-<tr><td>{{ item.event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ item.event_label }}</td><td>{{ item.actor_name }}</td><td>{{ item.object_label }}</td><td>{{ item.result_label }}</td></tr>
+<tr><td>{{ item.event.occurred_at|local_time }}</td><td>{{ item.event_label }}</td><td>{{ item.actor_name }}</td><td>{{ item.object_label }}</td><td>{{ item.result_label }}</td></tr>
 {% else %}<tr><td colspan="5">{% if filter_summary %}События не найдены по заданным фильтрам{% elif total %}На этой странице нет событий{% else %}В журнале пока нет событий{% endif %}</td></tr>{% endfor %}
 </tbody></table>
 </div>

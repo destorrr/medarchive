@@ -205,6 +205,23 @@ jobs:
           path: ${{ runner.temp }}/medarchive-history/
           if-no-files-found: error
           retention-days: 14
+      - name: P07-07B workspaces, return context, ACL, time zones and Q39
+        env:
+          MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_workspaces
+          MEDARCHIVE_Q39_ARTIFACTS: ${{ runner.temp }}/medarchive-workspaces
+        run: |
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_workspaces
+          alembic upgrade head
+          python -m pytest -p tests.p06_required -q -rs tests/routers/test_postgresql_admin_integration.py::test_admin_audit_page_filters_and_renders_append_only_events_on_postgresql tests/routers/test_postgresql_admin_integration.py::test_v6_audit_presentation_preserves_historical_names_and_known_outcomes
+          python -m pytest -p tests.p06_required -q -rs tests/remaining_workspaces.py
+      - name: Publish P07-07B workspace evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medarchive-workspaces
+          path: ${{ runner.temp }}/medarchive-workspaces/
+          if-no-files-found: error
+          retention-days: 14
       - name: P07-06D A4, page geometry, freshness and scope
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_print

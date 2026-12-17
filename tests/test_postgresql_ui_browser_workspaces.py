@@ -755,7 +755,8 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             archive_page.get_by_role("button", name="Разместить", exact=True).click()
             assert archive_page.locator("#place-dialog").is_visible()
             archive_page.locator("#place-dialog").get_by_role("button", name="Отмена").click()
-            archive_page.get_by_role("button", name="Переложить карты").click()
+            assert archive_page.get_by_role("button", name="Переложить карты").count() == 0
+            assert archive_page.locator("#repack-dialog select").input_value() == ""
             assert archive_page.locator("#repack-dialog").is_visible()
             card_row = archive_page.locator("#repack-dialog .repack-card").first
             geometry = card_row.evaluate("""el => {
@@ -769,17 +770,20 @@ def test_target_qr_keyboard_registration_and_packing(postgres_browser_server, po
             assert 17 <= geometry["width"] <= 19, geometry
             assert 10 <= geometry["gap"] <= 18, geometry
             assert geometry["overflow"] <= 2, geometry
-            archive_page.locator("#repack-dialog").get_by_role("button", name="Подтвердить", exact=True).click()
+            archive_page.locator("#repack-dialog").get_by_role("button", name="Подтвердить перенос", exact=True).click()
             assert "Выберите хотя бы одну карту" in archive_page.locator("#repack-dialog [role=alert]").inner_text()
             assert archive_page.locator("#repack-dialog input:focus").count() == 1
+            card_row.locator("input").check()
             archive_page.locator("#repack-dialog").get_by_role("button", name="Отмена").click()
+            assert not card_row.locator("input").is_checked()
             archive_page.screenshot(path=artifact_dir / "archive-storage-application.png", full_page=True)
             archive_page.locator(".sidebar nav").get_by_role("link", name="Загрузка архива").click()
             archive_page.get_by_role("link", name="Таблица", exact=True).click()
             search = archive_page.get_by_placeholder("Коробка, карта или ФИО")
             search.fill(number)
             archive_page.locator("#archive-report-results").get_by_role("link", name="Открыть", exact=True).wait_for()
-            archive_page.wait_for_url("**/storage/occupancy?*number=" + number + "*")
+            assert number not in archive_page.url and "number=" not in archive_page.url
+            assert search.input_value() == number
             assert archive_page.locator("#archive-report-results tbody tr").count() == 1
             search.fill("no-match-" + suffix)
             archive_page.locator("#archive-report-results").get_by_text("По заданным фильтрам коробок нет").wait_for()
@@ -1110,7 +1114,8 @@ def test_approved_workspace_navigation(postgres_browser_server, postgres_chromiu
                         tabs.get_by_role("link", name=tab, exact=True).click()
                         assert page.get_by_role("heading", name="Карточка сотрудника").is_visible()
                         if tab == "Полномочия":
-                            assert page.get_by_text("card_correct:", exact=False).is_visible()
+                            assert page.get_by_text("Исправление данных карты:", exact=False).is_visible()
+                            assert "card_correct" not in page.locator("main").inner_text()
                             extra = page.locator("details").filter(has=page.get_by_text("Дополнительные полномочия архива", exact=True))
                             assert extra.is_visible()
                             assert not extra.locator("form").first.is_visible()

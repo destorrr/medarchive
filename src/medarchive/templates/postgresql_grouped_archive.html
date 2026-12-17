@@ -9,7 +9,7 @@
 {% macro courier_select(current_id=None) %}<select name="courier_id" aria-label="Курьер" required><option value="">Выберите курьера</option>{% for courier in couriers %}<option value="{{ courier.id }}"{% if courier.id == current_id %} selected{% endif %}>{{ courier.full_name }}</option>{% endfor %}</select>{% endmacro %}
 {% set mode = register %}
 {% if selected_request %}
-<div class="archive-v14-back"><a class="btn btn-secondary" href="/requests/archive/grouped{% if mode != 'active' %}?register={{ mode }}{% endif %}">← К заявкам</a></div>
+<div class="archive-v14-back"><a class="btn btn-secondary" href="/requests/archive/grouped{% if mode != 'active' %}?register={{ mode }}{% endif %}" data-list-back>← К заявкам</a></div>
 {% else %}
 <nav class="archive-v14-tabs" aria-label="Реестры заявок">
 {% for key,label in [('active','В работе'),('new','Новые'),('completed','Завершённые и отменённые'),('all','Все')] %}
@@ -20,10 +20,10 @@
 {% for entry in entries if selected_request or mode == 'all' or (mode == 'new' and entry.parent.status == 'submitted') or (mode == 'completed' and entry.parent.status in ['completed','cancelled']) or (mode == 'active' and entry.parent.status in ['submitted','processing']) %}
 {% set parent = entry.parent %}
 {% if not selected_request %}
-<article class="archive-v14-item"><div><strong>№ P09-{{ parent.request_number }}</strong><p class="muted">{{ parent.destination }} · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · <span class="badge" data-state="{{ parent.status }}">{{ states.get(parent.status,parent.status) }}</span></p></div><a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}{% if mode != 'active' %}&amp;register={{ mode }}{% endif %}">Открыть заявку</a></article>
+<article class="archive-v14-item"><div><strong>№ P09-{{ parent.request_number }}</strong><p class="muted">{{ parent.destination }} · Создана: {{ parent.created_at|local_time }} · {{ entry['items']|length|quantity('карта') }} · <span class="badge" data-state="{{ parent.status }}">{{ states.get(parent.status,'Нет данных') }}</span></p></div><a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ parent.id }}{% if mode != 'active' %}&amp;register={{ mode }}{% endif %}">Открыть заявку</a></article>
 {% else %}
 <h1 style="margin-top:16px">Заявка № P09-{{ parent.request_number }}</h1>
-<p class="muted">{{ parent.destination }} → Архив (заявка на выдачу) · Создана: {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · {{ entry['items']|length }} карт · <span class="badge" data-state="{{ parent.status }}">{{ states.get(parent.status,parent.status) }}</span></p>
+<p class="muted">{{ parent.destination }} → Архив (заявка на выдачу) · Создана: {{ parent.created_at|local_time }} · {{ entry['items']|length|quantity('карта') }} · <span class="badge" data-state="{{ parent.status }}">{{ states.get(parent.status,'Нет данных') }}</span></p>
 {% if parent.status == 'processing' %}<p><span class="badge badge-success">Готовы: {{ entry['items']|selectattr('status','equalto','extracted')|list|length }} / {{ entry['items']|length }}</span>{% if parent.shipment_id %} <span class="badge badge-neutral">Список карт отправления утверждён</span>{% endif %}</p>{% endif %}
 <div class="archive-v14-row"><button type="button" class="btn btn-secondary" onclick="archivePrintRequest()">Распечатать реестр карт</button></div>
 <h2>Карты в заявке</h2>
@@ -33,7 +33,7 @@
 <article class="archive-v14-item"><div><strong>{{ item.card_number }}</strong><p class="muted">{{ item.full_name }} · {{ item.service_year }} · {{ item.origin }}</p>
 {% if item.issued_box %}<p>Коробка выдачи {{ item.issued_box }}</p>{% endif %}
 {% if item.box_number %}<p>Коробка {{ item.box_number }}{% if item.shelf_name %} · {{ item.section_name }} / {{ item.shelf_name }}{% endif %}</p>{% endif %}
-</div><div><span class="badge badge-{{ 'success' if item.status in ['extracted','issued_pending_receipt','received','completed'] else 'warning' }}">{{ states.get(item.status,item.status) }}</span>
+</div><div><span class="badge badge-{{ 'success' if item.status in ['extracted','issued_pending_receipt','received','completed'] else 'warning' }}">{{ states.get(item.status,'Нет данных') }}</span>
 {% if parent.status == 'processing' and not parent.shipment_id %}
 <select aria-label="Изменить результат {{ item.card_number }}" onchange="if(this.value) document.getElementById(this.value).showModal(); this.value=''"><option value="">Изменить результат…</option>{% if item.status == 'extracted' %}<option value="missing-{{ item.id }}">Не найдена</option><option value="remove-{{ item.id }}">Исключена архивом</option>{% elif item.status in ['not_found','removed_by_archive'] %}<option value="restore-{{ item.id }}">Исправить: готова</option>{% endif %}</select>
 {% if item.status == 'extracted' %}
@@ -63,7 +63,7 @@
 <button type="button" class="btn btn-primary" onclick="document.getElementById('draft-dialog').showModal()">Подготовить единое отправление ({{ entry['items']|selectattr('status','equalto','extracted')|list|length }})</button>
 <dialog id="draft-dialog"><h2>Подготовить отправление в {{ parent.destination }}</h2><p>Все карты заявки проверены. В отправление войдут <strong>все готовые карты ({{ entry['items']|selectattr('status','equalto','extracted')|list|length }})</strong>. Отправить только часть готовых карт нельзя. После создания черновика изменить результаты обработки нельзя.</p><form method="post" action="/requests/archive/grouped/draft">
 {% for item in entry['items'] if item.status == 'extracted' %}
-<label class="v14-field">Коробка для {{ item.card_number }} · {{ item.full_name }} · {{ item.date_of_birth }} · {{ item.service_year }} · {{ item.origin }}
+<label class="v14-field">Коробка для {{ item.card_number }} · {{ item.full_name }} · {{ item.date_of_birth|civil_date }} · {{ item.service_year }} · {{ item.origin }}
 <select name="issue_{{ item.id }}" required>
 <option value="">Выберите пустую коробку</option>
 {% for box in boxes if box.can_issue %}<option value="{{ box.id }}">{{ box.box_number }}</option>{% endfor %}
@@ -90,7 +90,7 @@
 {% if parent.shipment_id %}
 <section class="archive-v14-sub"><h3>Связанное отправление № {{ parent.shipment_number }}</h3>
 <a href="/shipments/{{ parent.shipment_id }}">Коробки и состав отправления</a>
-<p>Статус: {{ states.get(parent.shipment_status,parent.shipment_status) }} · Курьер: {{ parent.courier_name or '—' }}</p>
+<p>Статус: {{ states.get(parent.shipment_status,'Нет данных') }} · Курьер: {{ parent.courier_name or '—' }}</p>
 {% if parent.status == 'processing' and parent.shipment_status == 'draft' and parent.issued_by == actor_id %}
 <form id="change-courier" class="archive-v14-row" method="post" action="/requests/archive/grouped/courier">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}
@@ -99,7 +99,7 @@
 {% if not couriers %}<p class="muted">Нет активных курьеров.</p>{% endif %}
 </form>
 {% endif %}
-<p class="muted">Маршрут: Архив → {{ parent.destination }}{% if parent.shipment_created_at %} · Создано: {{ parent.shipment_created_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}</p>
+<p class="muted">Маршрут: Архив → {{ parent.destination }}{% if parent.shipment_created_at %} · Создано: {{ parent.shipment_created_at|local_time }}{% endif %}</p>
 {% if parent.shipment_status in ['in_transit','partially_received'] %}<p class="muted">Все подготовленные карты переданы курьеру. Архив ожидает подтверждения получения в {{ parent.destination }}.</p>{% endif %}
 
 {% if parent.shipment_status == 'draft' %}
@@ -110,13 +110,13 @@
 </section>
 {% endif %}
 {% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/archive_request/{{ parent.id }}">История</a>{% endif %}
-<template id="archive-request-print-template"><section id="archive-request-print"><h1>Реестр карт для поиска в архиве</h1><p><strong>Заявка P09-{{ parent.request_number }}</strong> · Получатель: {{ parent.destination }} · Дата печати: <span class="print-date"></span></p><table><thead><tr><th>№</th><th>Номер карты</th><th>ФИО пациента</th><th>Коробка</th><th>Расположение</th><th>Результат</th><th>Отметка</th></tr></thead><tbody>{% for item in entry['items'] %}<tr><td>{{ loop.index }}</td><td>{{ item.card_number }}</td><td>{{ item.full_name }}</td><td>{{ item.box_number or '—' }}</td><td>{{ item.section_name or '—' }} / {{ item.shelf_name or '—' }}</td><td>{{ states.get(item.status,item.status) }}</td><td></td></tr>{% endfor %}</tbody></table><p class="print-foot">Исполнитель: _____________________　Дата: _____________________</p></section></template>
+<template id="archive-request-print-template"><section id="archive-request-print"><h1>Реестр карт для поиска в архиве</h1><p><strong>Заявка P09-{{ parent.request_number }}</strong> · Получатель: {{ parent.destination }} · Дата печати: <span class="print-date"></span></p><table><thead><tr><th>№</th><th>Номер карты</th><th>ФИО пациента</th><th>Коробка</th><th>Расположение</th><th>Результат</th><th>Отметка</th></tr></thead><tbody>{% for item in entry['items'] %}<tr><td>{{ loop.index }}</td><td>{{ item.card_number }}</td><td>{{ item.full_name }}</td><td>{{ item.box_number or '—' }}</td><td>{{ item.section_name or '—' }} / {{ item.shelf_name or '—' }}</td><td>{{ states.get(item.status,'Нет данных') }}</td><td></td></tr>{% endfor %}</tbody></table><p class="print-foot">Исполнитель: _____________________　Дата: _____________________</p></section></template>
 {% endif %}
 {% else %}<p class="muted">Заявок нет.</p>{% endfor %}
 </div>
 {% endblock %}
 
 {% block scripts %}<script>
-function archivePrintRequest(){const template=document.getElementById('archive-request-print-template');if(!template)return;document.getElementById('archive-request-print')?.remove();const sheet=template.content.firstElementChild.cloneNode(true);sheet.querySelector('.print-date').textContent=new Date().toLocaleDateString('ru-RU');document.body.appendChild(sheet);document.body.classList.add('archive-v14-print');window.print();}
+function archivePrintRequest(){const template=document.getElementById('archive-request-print-template');if(!template)return;document.getElementById('archive-request-print')?.remove();const sheet=template.content.firstElementChild.cloneNode(true);sheet.querySelector('.print-date').textContent=new Date().toLocaleDateString('ru-RU', {timeZone:'Asia/Krasnoyarsk'});document.body.appendChild(sheet);document.body.classList.add('archive-v14-print');window.print();}
 window.addEventListener('afterprint',()=>{document.body.classList.remove('archive-v14-print');document.getElementById('archive-request-print')?.remove();});
 </script>{% endblock %}

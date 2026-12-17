@@ -21,7 +21,7 @@
             <h2>Активные заявки ЦО</h2>
             <p class="page-description">Отметьте только карты, которые готовы к выдаче. Карты на полках и в коробках сначала необходимо извлечь.</p>
         </div>
-        <span class="badge badge-neutral">{{ requests|length }} позиций</span>
+        <span class="badge badge-neutral">{{ requests|length|quantity('позиция') }}</span>
     </div>
 
     <div class="table-wrap archive-request-table-wrap">
@@ -51,7 +51,7 @@
                         </td>
                         <td>
                             <span class="archive-request-requester">{{ item.requester.full_name or item.requester.username }}</span>
-                            <span class="archive-request-secondary">{{ item.request.created_at.strftime("%d.%m.%Y %H:%M") if item.request.created_at else "—" }}</span>
+                            <span class="archive-request-secondary">{{ item.request.created_at|local_time if item.request.created_at else "—" }}</span>
                         </td>
                         <td>
                             {% if item.request.status == "new" %}

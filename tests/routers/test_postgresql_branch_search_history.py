@@ -151,7 +151,7 @@ async def test_postgresql_branch_search_and_history_are_limited_to_own_location(
         assert "Поиск" in search_page.text
         assert search_results.status_code == 200
         assert own_card.card_number in search_results.text
-        assert "1980-01-02" in search_results.text
+        assert "02.01.1980" in search_results.text and "1980-01-02" not in search_results.text
         assert "+70000000001" in search_results.text
         assert other_card.card_number not in search_results.text
         assert history.status_code == 200

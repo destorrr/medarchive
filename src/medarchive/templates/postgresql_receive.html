@@ -21,7 +21,7 @@
 {% endif %}
 {% for shipment in incoming %}
 <article class="archive-v14-item receipt-shipment">
-<div><strong>№ {{ shipment.number }}</strong><p class="muted">{{ shipment.source }} · Создано: {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · Получено {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }} коробок</p><span class="sr-only">{{ shipment.courier }}</span></div>
+<div><strong>№ {{ shipment.number }}</strong><p class="muted">{{ shipment.source }} · Создано: {{ shipment.created_at|local_time }} · Получено коробок: {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }}</p><span class="sr-only">{{ shipment.courier }}</span></div>
 <a class="btn btn-secondary" aria-label="Открыть отправление" href="/receive?selected_shipment={{ shipment.id }}">Открыть</a>
 </article>
 {% else %}<p class="muted">Отправлений с таким статусом нет.</p>{% endfor %}

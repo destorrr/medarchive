@@ -3,7 +3,6 @@
    и коробок (.bi); пустые секции не рендерятся.
    full_name и box_number приходят от роутера уже с экранированной подсветкой
    <mark> (markupsafe.Markup); всё остальное — через Jinja-autoescape. #}
-{%- macro cards_plural(n) -%}{%- if n % 10 == 1 and n % 100 != 11 -%}{{ n }} карта{%- elif n % 10 >= 2 and n % 10 <= 4 and (n % 100 < 12 or n % 100 > 14) -%}{{ n }} карты{%- else -%}{{ n }} карт{%- endif -%}{%- endmacro -%}
 {% if not query %}
 <div class="card" id="state-empty">
     <div class="empty-state">
@@ -27,7 +26,7 @@
     {% for c in cards %}
     <div class="ci">
         <div class="ci-top"><span class="ci-fio">{{ c.full_name }}</span><span class="badge {{ c.status_badge }}">{{ c.status_label }}</span></div>
-        {% if patient_only %}<div class="ci-detail">№ {{ c.card_number }} · {{ c.birth_date }} · {{ c.service_year }} · {{ c.origin_branch }} · {{ c.phone or "—" }}</div>{% endif %}
+        {% if patient_only %}<div class="ci-detail">№ {{ c.card_number }} · {{ c.birth_date|civil_date }} · {{ c.service_year }} · {{ c.origin_branch }} · {{ c.phone or "—" }}</div>{% endif %}
         {% if c.box_number %}
         <div class="ci-detail">{% if c.place %}<span class="ci-place">{{ c.place }}</span>{% endif %}<span class="ci-ctx">в коробке {{ c.box_number }}</span></div>
         {% else %}
@@ -48,7 +47,7 @@
     <div class="bi">
         <span class="bi-num">{{ b.box_number }}</span>
         <span class="badge {{ b.status_badge }}">{{ b.status_label }}</span>
-        <span class="bi-meta">{{ b.place or '' }}{% if b.card_count is defined %} · {{ cards_plural(b.card_count) }}{% endif %}</span>
+        <span class="bi-meta">{{ b.place or '' }}{% if b.card_count is defined %} · {{ b.card_count|quantity('карта') }}{% endif %}</span>
     </div>
     {% endfor %}
 </div>

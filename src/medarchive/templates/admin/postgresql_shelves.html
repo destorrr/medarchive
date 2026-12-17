@@ -4,7 +4,7 @@
 {% block content %}
 {% if creating or selected_item %}
 {% if tab == "shelves" %}<div class="admin-v6-row admin-v6-tabs"><a class="btn btn-secondary {{ 'active' if tab == 'shelves' else '' }}" href="/admin/sections?tab=shelves">Полки</a>{% if section_schema %}<a class="btn btn-secondary {{ 'active' if tab == 'sections' else '' }}" href="/admin/sections?tab=sections">Секции</a>{% endif %}</div>{% endif %}
-<a class="btn btn-secondary" href="/admin/sections?tab={{ tab }}">← К списку</a>
+<a class="btn btn-secondary" href="/admin/sections?tab={{ tab }}" data-list-back>← К списку</a>
 {% if tab == 'sections' %}
 <h1 class="admin-v6-detail-heading">{{ 'Карточка секции архива' if selected_item else 'Создание секции архива' }}</h1>
 <form class="admin-v6-form" method="post" action="/admin/archive-section">

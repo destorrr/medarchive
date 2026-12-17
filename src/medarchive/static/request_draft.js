@@ -55,7 +55,7 @@
                 throw new Error('Unconfirmed result');
             }
             const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-            const ids = ['co-matches', 'draft-composition', 'draft-actions'];
+            const ids = ['co-matches', 'draft-summary', 'draft-composition', 'draft-actions'];
             const replacements = ids.map(id => [document.getElementById(id), doc.getElementById(id)]);
             if (replacements.some(([oldNode, newNode]) => !oldNode || !newNode)) {
                 throw new Error('Draft unavailable');
@@ -85,6 +85,7 @@
             const link = document.createElement('a');
             link.href = check.pathname + check.search;
             link.textContent = 'Проверить состояние';
+            link.className = 'btn btn-secondary btn-sm';
             message.append(link);
             message.tabIndex = -1;
             message.focus();

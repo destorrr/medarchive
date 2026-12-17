@@ -212,10 +212,10 @@ mark { padding: 0 2px; background: #fff0bf; border-radius: 3px; }
 .search-field-label { color:#344054; font-size:12px; font-weight:700; }
 .search-input-row { position:relative; display:flex; align-items:center; gap:8px; }
 .search-field-icon { position:absolute; left:13px; display:grid; place-items:center; color:#8492a8; pointer-events:none; }
-.search-input-row input#search-q { flex:1; width:100%; min-width:0; min-height:48px; padding:11px 46px 11px 43px; border:1px solid var(--color-border-strong); border-radius:9px; font-size:15px; box-shadow:0 1px 2px rgb(16 24 40 / 3%); }
+.search-input-row input#search-q { flex:1; width:100%; min-width:0; min-height:48px; padding:11px 12px 11px 43px; border:1px solid var(--color-border-strong); border-radius:9px; font-size:15px; box-shadow:0 1px 2px rgb(16 24 40 / 3%); }
 .search-input-row input#search-q:focus { border-color:var(--color-primary); outline:3px solid rgb(17 109 123 / 12%); }
 .search-input-row input#search-q::-webkit-search-cancel-button { display:none; }
-.search-input-row .btn-clear { position:absolute; right:7px; display:grid; width:34px; min-height:34px; padding:0; place-items:center; color:#667085; background:#f2f4f7; border:0; border-radius:7px; }
+.search-input-row .btn-clear { flex:none; display:grid; width:40px; min-height:40px; padding:0; place-items:center; color:#667085; background:#f2f4f7; border:0; border-radius:7px; }
 .search-input-row .btn-clear:hover { color:#344054; background:#e8edf4; }
 .search-input-row .btn-clear[hidden] { display:none; }
 .search-hint { margin-top:10px; }
@@ -1053,3 +1053,53 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 [data-workspace="analytics"] .v5-storage-sort {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
 
 [data-workspace="analytics"] .analytics-v5-storage .v5-storage-grid .workspace-tile.is-selected {border-color:#62afbb;background:#e2f3f5}
+
+/* Compact workspaces at laptop heights and enlarged browser zoom. */
+@media screen and (max-width: 1000px), screen and (max-height: 640px) {
+  body.ma-design:is([data-workspace="archive"], [data-workspace="central"]) .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-block: 10px;
+  }
+  body.ma-design:is([data-workspace="archive"], [data-workspace="central"]) .sidebar {
+    padding: 8px;
+  }
+  body.ma-design:is([data-workspace="archive"], [data-workspace="central"]) .sidebar nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  body.ma-design:is([data-workspace="archive"], [data-workspace="central"]) .sidebar nav a {
+    padding: 6px 8px;
+    height: auto;
+    min-height: 36px;
+    white-space: normal;
+    justify-content: center;
+  }
+  body.ma-design[data-workspace="central"] .sidebar :is(.co-v11-nav-title, .workspace-nav-heading) { display:none; }
+  .branch-v8 .branch-scan { margin-block: 6px; padding: 7px 10px; }
+  .branch-v8 .branch-scan p { margin: 2px 0; }
+  .branch-v8 .branch-subpanel { padding: 10px; margin-block: 6px; }
+  .branch-v8 .branch-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+}
+.placement-panel .panel-heading .badge,
+.placement-panel [data-box-count] { white-space: nowrap; flex-shrink: 0; }
+.placement-panel .compact-empty { min-height: 0; padding-block: 8px; }
+#co-dispatch { display: grid; gap: 12px; min-width: 0; }
+#co-dispatch .co-row { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
+#co-dispatch label, #co-dispatch fieldset { min-width:0; max-width:100%; }
+#co-dispatch select { width:min(100%, 28rem); }
+#co-dispatch .workspace-row { justify-content:flex-start; gap:10px; }
+.ma-design .branch-actions, .ma-design .co-actions { row-gap: 8px; }
+
+/* Keep the browser's calendar, validation and keyboard editor intact on focus. */
+@supports selector(input::-webkit-datetime-edit) {
+  .civil-field { position:relative; display:inline-grid; width:100%; min-width:0; }
+  .ma-design .main .ma-filters label > .civil-field { width:155px; max-width:100%; }
+  .civil-field input:not(:focus)::-webkit-datetime-edit { opacity:0; }
+  .civil-field input:not(:focus) + span {
+    position:absolute; left:12px; top:50%; transform:translateY(-50%);
+    pointer-events:none; font-size:14px; font-weight:400; color:#334155;
+  }
+  .civil-field input:focus + span { display:none; }
+}

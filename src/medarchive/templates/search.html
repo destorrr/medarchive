@@ -9,7 +9,7 @@
     </div>
 </header>
 <section class="card search-card" aria-label="Поиск">
-    <form class="search-box" method="get" action="/search" role="search">
+    <form class="search-box" method="post" action="/search" role="search">
         <label class="search-field-label" for="search-q">{% if object_search %}ФИО пациента, номер карты или коробки{% elif patient_only %}ФИО пациента{% else %}ФИО пациента или номер коробки{% endif %}</label>
         <div class="search-input-row">
             <span class="search-field-icon" aria-hidden="true">
@@ -17,7 +17,7 @@
             </span>
             <input type="search" id="search-q" name="query" value="{{ query }}"
                    placeholder="{% if patient_only %}Например, Иванов Ив{% else %}Например, Иванов или B-0010{% endif %}" autocomplete="off" autofocus
-                   hx-get="/search/results"
+                   hx-post="/search/results"
                    data-lookup="350" hx-trigger="lookup" hx-sync="this:replace"
                    hx-target="#search-results" hx-swap="innerHTML">
             <button type="button" class="btn-clear" id="search-clear"

@@ -70,7 +70,7 @@ async def workspaces(postgres_browser_server):
 
 
 # Same persistent profile preference and CSS viewport sweep as p07/lab/capture.py.
-def browser_context(pw, profile, zoom):
+def browser_context(pw, profile, zoom, timezone_id="Asia/Krasnoyarsk"):
     default = profile / "Default"
     default.mkdir(parents=True)
     (default / "Preferences").write_text(json.dumps({
@@ -80,7 +80,7 @@ def browser_context(pw, profile, zoom):
     return pw.chromium.launch_persistent_context(
         profile, channel="chromium", executable_path=os.getenv("MEDARCHIVE_CHROMIUM_EXECUTABLE"),
         headless=True, locale="ru-RU", reduced_motion="reduce",
-        timezone_id="Asia/Krasnoyarsk", device_scale_factor=1, viewport=dict(width=width, height=height),
+        timezone_id=timezone_id, device_scale_factor=1, viewport=dict(width=width, height=height),
     )
 
 
@@ -112,6 +112,9 @@ def screens(box, placed):
 
 
 def prepare(page, key):
+    if key.startswith("archive-"):
+        expect(page.locator('[name="qr_payload"], [data-lookup="scan"], [action$="/resolve-qr"]')).to_have_count(0)
+        assert "сканир" not in page.locator("main").inner_text().lower()
     if key == "admin-profile":
         page.locator("[data-admin-user] a.btn").first.click()
         page.locator(".admin-v6-tabs").wait_for()

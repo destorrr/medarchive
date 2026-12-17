@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
 from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, Request, HTTPException
@@ -12,6 +12,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from medarchive.presentation import ZONE
 from medarchive.feedback import reject_field, wants_html
 from medarchive.adapters.postgresql.models import (
     ArchiveShelf,
@@ -112,7 +113,7 @@ async def receive_page(
     mode = request.query_params.get("mode", "active")
     if mode not in ("active", "done", "all"):
         mode = "active"
-    today = date.today()
+    today = datetime.now(ZONE).date()
     created_from = request.query_params.get("created_from", (today - timedelta(days=6)).isoformat())
     created_to = request.query_params.get("created_to", today.isoformat())
     incoming = []
@@ -123,7 +124,7 @@ async def receive_page(
             for raw, lower in ((created_from, True), (created_to, False)):
                 if raw:
                     try:
-                        boundary = datetime.combine(date.fromisoformat(raw), time.min if lower else time.max, timezone.utc)
+                        boundary = datetime.combine(date.fromisoformat(raw), time.min if lower else time.max, ZONE)
                         shipment_scope = shipment_scope & (Shipment.created_at >= boundary if lower else Shipment.created_at <= boundary)
                     except ValueError:
                         pass
@@ -881,6 +882,7 @@ def _request_list_params(period_from=None, period_to=None, mode="active", work=F
     return params
 
 
+@router.post("/requests/grouped")
 @router.get("/requests/grouped")
 async def grouped_requests_page(
     request: Request, query: str = "", selected_request: uuid.UUID | None = None, error: str | None = None,
@@ -914,8 +916,8 @@ async def grouped_requests_page(
             parents = [p for p in parents if p["status"] in ("completed", "cancelled")]
     if not selected_request:
         parents = [p for p in parents if (not work or p["status"] in ("submitted", "processing")) and
-                   (not period_from or p["created_at"].date() >= period_from)
-                   and (not period_to or p["created_at"].date() <= period_to)
+                   (not period_from or p["created_at"].astimezone(ZONE).date() >= period_from)
+                   and (not period_to or p["created_at"].astimezone(ZONE).date() <= period_to)
                    and (mode == "all" or (p["status"] == "cancelled") == (mode == "cancelled"))]
     requests = []
     for parent in parents:
@@ -931,6 +933,8 @@ async def grouped_requests_page(
         requests.append({"parent": parent, "items": items})
     cards = []
     query = query.strip()
+    if request.method == "POST":
+        query = str((await request.form()).get("query", "")).strip()
     if len(query) >= 2 and selected_request and parents[0]["status"] == "draft":
         cards = (await session.execute(text("""
             SELECT c.id,c.card_number,c.full_name,c.date_of_birth,

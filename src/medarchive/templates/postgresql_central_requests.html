@@ -51,7 +51,7 @@
                     <td><input type="checkbox" name="card_ids" value="{{ card.id }}" aria-label="Выбрать карту {{ card.card_number }}"></td>
                     <td class="request-card-number">{{ card.card_number }}</td>
                     <td>{{ card.full_name }}</td>
-                    <td>{{ card.date_of_birth }}</td>
+                    <td>{{ card.date_of_birth|civil_date }}</td>
                 </tr>
                 {% endfor %}
                 </tbody>

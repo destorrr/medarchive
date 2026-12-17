@@ -255,7 +255,7 @@ def _card_status(card: Card, location_kind: str | None) -> tuple[str, str]:
             "at_insurance": ("В страховой", "badge-pending_return"),
             "at_other": ("Во внешней организации", "badge-pending_return"),
         }
-        return labels.get(card.custody_status, (card.custody_status, "badge-pending_return"))
+        return labels.get(card.custody_status, ("Статус не определён", "badge-pending_return"))
     if card.current_shipment_id is not None:
         return "В пути", "badge-in_transit"
     if location_kind == "archive":
@@ -488,7 +488,7 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             LEFT JOIN public.box_placements bp ON bp.box_id=b.id AND bp.removed_at IS NULL
             LEFT JOIN public.archive_shelves s ON s.id=bp.shelf_id""",
         "shipments": """SELECT sh.id,'№ ' || sh.shipment_number::text,src.name || ' → ' || dst.name,sh.status,
-            to_char(sh.created_at,'DD.MM.YYYY HH24:MI') FROM public.shipments sh
+            to_char(sh.created_at AT TIME ZONE 'Asia/Krasnoyarsk','DD.MM.YYYY HH24:MI') FROM public.shipments sh
             JOIN public.locations src ON src.id=sh.from_location_id JOIN public.locations dst ON dst.id=sh.to_location_id""",
         "writeoffs": """SELECT w.id,c.card_number,
             coalesce((SELECT payload->>'actor_name' FROM domain_events WHERE aggregate_id=w.id
@@ -499,7 +499,7 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
             to_char(w.requested_at AT TIME ZONE 'Asia/Krasnoyarsk','DD.MM.YYYY HH24:MI')
             FROM card_writeoff_requests w JOIN cards c ON c.id=w.card_id""",
         "requests": f"""SELECT r.id,{request_number},
-            coalesce((SELECT name FROM locations WHERE id=r.requester_location_id),'Центральный офис'),r.status,to_char(r.created_at,'DD.MM.YYYY HH24:MI')
+            coalesce((SELECT name FROM locations WHERE id=r.requester_location_id),'Центральный офис'),r.status,to_char(r.created_at AT TIME ZONE 'Asia/Krasnoyarsk','DD.MM.YYYY HH24:MI')
             FROM public.archive_requests r""",
     }
     identifiers = {"writeoffs": ("w.id","c.card_number"), "cards": ("c.id", "c.full_name"), "boxes": ("b.id", "b.box_number"),
@@ -513,7 +513,7 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
     for row in result[:50]:
         values = list(row[1:])
         if registry in ("shipments", "requests"):
-            values[2] = ADMIN_OBJECT_STATUS.get(values[2], values[2])
+            values[2] = ADMIN_OBJECT_STATUS.get(values[2], "Статус не определён")
         rows.append({"id": row[0], "values": values})
     ctx = dict(registry=registry, heads=ADMIN_OBJECT_HEADS[registry], rows=rows,
                query=query, page=page, has_next=len(result)>50, selected=selected, composition=[])
@@ -581,6 +581,7 @@ async def postgresql_search_page(
     )
 
 
+@router.post("/search/results")
 @router.get("/search/results")
 async def postgresql_search_results(
     request: Request,
@@ -591,6 +592,8 @@ async def postgresql_search_results(
     user: User = Depends(require_pg_role("branch", "archive", "central_office", "viewer", "admin")),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    if request.method == "POST":
+        query = str((await request.form()).get("query", ""))
     if user.role == "admin":
         ctx = await _admin_objects(session, registry or "cards", query, selected, page)
         return request.app.state.templates.TemplateResponse(request=request, name="admin/postgresql_objects_rows.html", context=ctx)
@@ -602,13 +605,12 @@ async def postgresql_search_results(
 
 @router.post("/search")
 async def postgresql_search_submit(
-    query: str,
+    request: Request, query: str = Form(""), registry: str | None = Form(None),
     user: User = Depends(require_pg_role("branch", "archive", "central_office", "viewer", "admin")),
+    session: AsyncSession = Depends(get_pg_session),
 ):
-    from urllib.parse import quote
-    from fastapi.responses import RedirectResponse
+    return await postgresql_search_page(request, query=query, registry=registry, user=user, session=session)
 
-    return RedirectResponse(url=f"/search?query={quote(query)}", status_code=303)
 
 
 @router.get("/cards/{card_id}/correct")
@@ -799,6 +801,7 @@ async def analytics_storage_v5(
     )
 
 
+@router.post("/storage/occupancy")
 @router.get("/storage/occupancy")
 @router.get("/storage")
 async def storage_page(
@@ -819,6 +822,18 @@ async def storage_page(
         placement = "unplaced"
     if view not in ("map", "table"):
         raise HTTPException(422)
+    if request.method == "POST":
+        form = await request.form()
+        section, shelf, placement, number, sort = (
+            str(form.get(key, default)) for key, default in (
+                ("section", ""), ("shelf", ""), ("placement", "all"), ("number", ""), ("sort", "number")
+            )
+        )
+        try:
+            page = int(str(form.get("page", 1)))
+        except ValueError:
+            raise HTTPException(422, "Некорректная страница")
+        view = "table"
     archive_occupancy = request.url.path == "/storage/occupancy" and user.role == "archive"
     try:
         rows = await storage_rows(session, section=section, shelf=shelf,
@@ -841,7 +856,10 @@ async def storage_page(
     page = max(1,page)
     filters = dict(section=section,shelf=shelf,number=number,placement=placement,sort=sort)
     def link(**updates):
-        return request.url.path + "?" + urlencode({**filters,"view":view,**updates})
+        values = {**filters, "view": view, **updates}
+        if archive_occupancy:
+            values.pop("number", None)
+        return request.url.path + "?" + urlencode(values)
     ctx = _dashboard_context(request,user,None)
     available_cards = []
     reserved_box = bool(detail and any(card["reserved"] for card in detail["cards"]))

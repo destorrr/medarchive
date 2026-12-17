@@ -27,7 +27,7 @@
                 <td><strong class="receipt-shipment-number">{{ shipment.number }}</strong></td>
                 <td><span class="receipt-source">{{ shipment.source }}</span><span class="receipt-secondary">{{ shipment.courier }}</span></td>
                 <td>
-                    <span class="receipt-count">{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</span>
+                    <span class="receipt-count">{{ shipment.box_count|quantity('коробка') }} · {{ shipment.card_count|quantity('карта') }}</span>
                     <details class="manifest-details">
                         <summary>Открыть манифест</summary>
                         <div class="manifest-content">
@@ -46,7 +46,7 @@
                         </div>
                     </details>
                 </td>
-                <td class="receipt-date">{{ shipment.handed_over_at }}</td>
+                <td class="receipt-date">{{ shipment.handed_over_at|local_time }}</td>
                 <td>
                     <form method="post" action="/branch/receive/confirm" class="receipt-confirm-form">
                         <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
@@ -89,8 +89,8 @@
             </div>
             <div class="receipt-incident-meta">
                 <div><span>Причина</span><strong>{{ shipment.exception_note }}</strong></div>
-                <div><span>Зарегистрирован</span><strong>{{ shipment.exception_at }}</strong></div>
-                <div><span>Состав</span><strong>{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</strong></div>
+                <div><span>Зарегистрирован</span><strong>{{ shipment.exception_at|local_time }}</strong></div>
+                <div><span>Состав</span><strong>{{ shipment.box_count|quantity('коробка') }} · {{ shipment.card_count|quantity('карта') }}</strong></div>
             </div>
             <details class="manifest-details incident-manifest">
                 <summary>Проверить полный манифест</summary>

@@ -22,12 +22,12 @@
 <input type="hidden" name="command_id" value="{{ command_key() }}"><button class="btn btn-primary" type="submit" aria-label="Создать коробку">+ Создать коробку</button></form>
 </div>
 {% for item in boxes %}
-<div class="branch-boxrow"><div><strong>{{ item.box_number }}</strong> · {{ item.service_year or "Смешанная" }}<p class="muted branch-small">{{ box_counts.get(item.id, 0) }} карт · {{ "В черновике" if box_states.get(item.id) == "draft" else "Передана курьеру" if item.id in box_states else "В филиале" }}</p></div>
+<div class="branch-boxrow"><div><strong>{{ item.box_number }}</strong> · {{ item.service_year or "Смешанная" }}<p class="muted branch-small">{{ box_counts.get(item.id, 0)|quantity('карта') }} · {{ "В черновике" if box_states.get(item.id) == "draft" else "Передана курьеру" if item.id in box_states else "В филиале" }}</p></div>
 <div class="branch-boxcontrols"><a class="btn btn-secondary" href="/packing?box_id={{ item.id }}">Открыть<span class="sr-only"> коробку {{ item.box_number }}</span></a>
 <form method="post" action="/packing/write-off-box" inert data-confirm="Списать пустую коробку?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.id }}"><button class="btn btn-secondary" type="submit"{% if box_counts.get(item.id, 0) or item.id in box_states %} disabled{% endif %}>Списать</button></form></div></div>
 {% else %}<p class="muted">Коробок пока нет.</p>{% endfor %}
 {% else %}
-<div class="branch-actions"><a class="btn btn-secondary" href="/packing">← Ко всем коробкам</a><strong>{{ box.box_number }}</strong> {% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/box/{{ box.id }}">История</a>{% endif %} · {{ box.service_year or "Смешанная" }}<span class="branch-chip">{{ cards|length }} карт</span>{% if box.current_location_id and not box.current_shipment_id %}{{ print_actions(box.id) }}{% endif %}</div>
+<div class="branch-actions"><a class="btn btn-secondary" href="/packing" data-list-back>← Ко всем коробкам</a><strong>{{ box.box_number }}</strong> {% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/box/{{ box.id }}">История</a>{% endif %} · {{ box.service_year or "Смешанная" }}<span class="branch-chip">{{ cards|length|quantity('карта') }}</span>{% if box.current_location_id and not box.current_shipment_id %}{{ print_actions(box.id) }}{% endif %}</div>
 {% if box.packing_mode == "initial" and (not cards or can_correct) and box.current_location_id %}
 <details{% if year_error %} open{% endif %}><summary>{{ "Исправить год коробки и карт" if cards else "Изменить год" }}</summary>
 <form method="post" class="branch-actions" action="/packing/year">
@@ -59,7 +59,7 @@
 <p class="branch-actions"><button class="btn btn-primary" type="submit">Создать и добавить</button>
 <button class="btn btn-secondary" type="button" id="manual-clear">Очистить поля</button></p></form></div>
 {% if matches %}<div class="branch-subpanel" id="conflict-panel"><strong>Возможное совпадение ФИО</strong>
-{% for match in matches %}<p>{{ match.full_name }} — {{ match.card_number }} · {{ match.service_year }} · {{ match.origin_branch_name }} — {{ match.date_of_birth }} — {{ match.phone or '—' }}</p>{% endfor %}
+{% for match in matches %}<p>{{ match.full_name }} — {{ match.card_number }} · {{ match.service_year }} · {{ match.origin_branch_name }} — {{ match.date_of_birth|civil_date }} — {{ match.phone or '—' }}</p>{% endfor %}
 <form method="post" action="/packing/manual-card" class="branch-actions"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}">{% for key,value in manual.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}<input type="hidden" name="confirmed" value="true"><button class="btn btn-primary" type="submit">Это другая карта, создать</button><a class="btn btn-secondary" href="/packing?box_id={{ box.id }}">Отмена</a></form></div>{% endif %}
 {% endif %}
 {% endif %}

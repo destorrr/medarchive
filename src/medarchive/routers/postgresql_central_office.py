@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from medarchive.presentation import ZONE
 from medarchive.feedback import reject_field, wants_html
 from medarchive.adapters.postgresql.models import (
     Box,
@@ -152,6 +153,8 @@ async def central_packing_page(
         raise HTTPException(404)
     return await _render(
         request, user, session, "postgresql_central_packing.html",
+        ready_boxes=[dict(id=i["box"].id, box_number=i["box"].box_number, card_count=len(i["cards"]))
+                     for i in box_items if i["state"] == "free" and i["cards"]],
         boxes=boxes, cards=cards, box_items=box_items, selected_box=box_id, couriers=couriers, destination=destination, error=error, success=message, command_key=uuid.uuid4,
     )
 
@@ -319,7 +322,7 @@ async def central_transfer_page(
     return await _render(
         request, user, session, "postgresql_central_transfer.html",
         ready_boxes=ready_boxes, drafts=drafts, command_key=uuid.uuid4,
-        destinations=destinations, couriers=couriers,
+        destination=destinations[0] if destinations else None, couriers=couriers,
         error=error, success=message,
     )
 
@@ -576,8 +579,8 @@ async def grouped_receive_page(
         ORDER BY s.created_at DESC,s.shipment_number
     """))).mappings().all()
     shipments = [s for s in shipments if
-                 (not period_from or s["created_at"].date() >= period_from)
-                 and (not period_to or s["created_at"].date() <= period_to)
+                 (not period_from or s["created_at"].astimezone(ZONE).date() >= period_from)
+                 and (not period_to or s["created_at"].astimezone(ZONE).date() <= period_to)
                  and (mode == "all" or (s["status"] == "received") == (mode == "completed"))]
     incoming = []
     for shipment in shipments:

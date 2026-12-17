@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
 
+from medarchive.presentation import ZONE
+
 
 async def analytics_allowed(session, user):
     if not user.is_active:
@@ -39,12 +41,12 @@ async def queue_summary(session):
 
 
 async def movement_series(session, days=7, route="all", *, as_of=None):
-    """Count effective manifest facts, not repeated events, in UTC calendar buckets."""
+    """Count effective manifest facts, not repeated events, in organization calendar buckets."""
     if days not in (7, 30) or route not in ("all", "branch_archive", "co_archive", "co_to_archive", "archive_co", "archive_branch", "branch_co"):
         raise ValueError("Недопустимый фильтр аналитики")
     now = as_of or datetime.now(timezone.utc)
-    today = now.astimezone(timezone.utc).date()
-    start = datetime.combine(today - timedelta(days=days - 1), datetime.min.time(), timezone.utc)
+    today = now.astimezone(ZONE).date()
+    start = datetime.combine(today - timedelta(days=days - 1), datetime.min.time(), ZONE)
     rows = (await session.execute(text("""
         WITH routes AS (
             SELECT s.id,s.boxed,s.handed_over_at,
@@ -96,7 +98,7 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
             WHERE e.event_type='shipment.box_receipt_corrected'
                OR (e.event_type='shipment.box_counted' AND e.payload->>'accepted'='false')
         )
-        SELECT (happened AT TIME ZONE 'UTC')::date AS day, metric, count(*) AS amount
+        SELECT (happened AT TIME ZONE 'Asia/Krasnoyarsk')::date AS day, metric, count(*) AS amount
         FROM facts WHERE happened >= :start AND happened <= :now
         GROUP BY day,metric
     """), {"route": route, "start": start, "now": now})).mappings().all()
@@ -212,7 +214,7 @@ QUEUE_SQL = {
             AND p.removed_at IS NULL)
     """,
     "requests": """
-        SELECT r.id::text AS reference, r.status AS detail,
+        SELECT 'P09-' || r.request_number::text AS reference, r.status AS detail,
                (SELECT name FROM locations WHERE id=r.requester_location_id) AS source, 'Архив' AS destination
         FROM archive_requests r WHERE r.status IN ('submitted','processing')
     """,

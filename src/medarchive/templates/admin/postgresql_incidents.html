@@ -27,11 +27,11 @@
             {% for item in incidents %}
                 <tr>
                     <td class="incident-number"><strong>№{{ item.shipment.shipment_number }}</strong></td>
-                    <td>{% if item.shipment.status == "received" %}<span class="status-pill status-pill-success">{{ item.shipment.status }}</span>{% else %}<span class="status-pill status-pill-warning">{{ item.shipment.status }}</span>{% endif %}</td>
+                    <td>{% if item.shipment.status == "received" %}<span class="status-pill status-pill-success">{{ {'received':'Получено','exception':'Инцидент','partially_received':'Частично получено','in_transit':'В пути','cancelled':'Отменено'}.get(item.shipment.status,'Нет данных') }}</span>{% else %}<span class="status-pill status-pill-warning">{{ {'received':'Получено','exception':'Инцидент','partially_received':'Частично получено','in_transit':'В пути','cancelled':'Отменено'}.get(item.shipment.status,'Нет данных') }}</span>{% endif %}</td>
                     <td><div class="incident-route"><span>{{ item.source_name }}</span><span aria-hidden="true">→</span><span>{{ item.target_name }}</span></div></td>
                     <td>{{ item.courier_name }}</td>
                     <td class="incident-reason">{{ item.shipment.exception_note }}</td>
-                    <td class="incident-date">{{ item.shipment.exception_at }}</td>
+                    <td class="incident-date">{{ item.shipment.exception_at|local_time }}</td>
                     <td><a class="btn btn-secondary btn-sm" href="/admin/incidents/{{ item.shipment.id }}">Открыть</a></td>
                 </tr>
             {% endfor %}

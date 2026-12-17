@@ -23,30 +23,30 @@
 <label>Показывать<select name="mode" onchange="this.form.submit()">{% for value,label in [('active','Без отменённых'),('all','Все, включая отменённые'),('cancelled','Только отменённые')] %}<option value="{{ value }}"{% if mode == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 <a class="btn btn-secondary" href="/requests/grouped?mode={{ mode }}">Сбросить период</a>
 </form>
-<div class="table-wrap" role="region" tabindex="0" aria-label="Реестр заявок"><table><thead><tr><th>Номер</th><th>Создана (время сервера*)</th><th>Автор</th><th>Карт</th><th>Статус</th><th></th></tr></thead><tbody>
-{% for entry in requests %}<tr><td>P09-{{ entry.parent.request_number }}</td><td>{{ entry.parent.created_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ entry.parent.requester }}</td><td>{{ entry['items']|length }}</td><td><span class="co-tag" data-state="{{ entry.parent.status }}">{{ states.get(entry.parent.status,entry.parent.status) }}</span></td><td><a class="btn btn-secondary" href="/requests/grouped?selected_request={{ entry.parent.id }}{% if list_query %}&amp;{{ list_query }}{% endif %}">Открыть</a></td></tr>{% else %}<tr><td colspan="6">По выбранным фильтрам заявок нет.</td></tr>{% endfor %}
+<div class="table-wrap" role="region" tabindex="0" aria-label="Реестр заявок"><table><thead><tr><th>Номер</th><th>Создана (Красноярск)</th><th>Автор</th><th>Карт</th><th>Статус</th><th></th></tr></thead><tbody>
+{% for entry in requests %}<tr><td>P09-{{ entry.parent.request_number }}</td><td>{{ entry.parent.created_at|local_time }}</td><td>{{ entry.parent.requester }}</td><td>{{ entry['items']|length }}</td><td><span class="co-tag" data-state="{{ entry.parent.status }}">{{ states.get(entry.parent.status,'Нет данных') }}</span></td><td><a class="btn btn-secondary" href="/requests/grouped?selected_request={{ entry.parent.id }}{% if list_query %}&amp;{{ list_query }}{% endif %}">Открыть</a></td></tr>{% else %}<tr><td colspan="6">По выбранным фильтрам заявок нет.</td></tr>{% endfor %}
 </tbody></table></div>
 {% else %}
 {% set entry = requests[0] %}{% set parent = entry.parent %}{% set draft = parent.status == 'draft' %}
 <h1>Заявка P09-{{ parent.request_number }}</h1>
 {% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/archive_request/{{ parent.id }}">История</a>{% endif %}
-<div class="co-row"><a class="btn btn-secondary" href="/requests/grouped{% if list_query %}?{{ list_query }}{% endif %}">← К заявкам</a><span class="co-tag" data-state="{{ parent.status }}">{{ states.get(parent.status,parent.status) }}</span></div>
-<p><b>Создана:</b> {{ parent.created_at.strftime('%d.%m.%Y %H:%M') }} · <b>Автор:</b> {{ parent.requester }} · <b>Карт:</b> {{ entry['items']|length }}</p>
+<div class="co-row"><a class="btn btn-secondary" href="/requests/grouped{% if list_query %}?{{ list_query }}{% endif %}" data-list-back>← К заявкам</a><span class="co-tag" data-state="{{ parent.status }}">{{ states.get(parent.status,'Нет данных') }}</span></div>
+<p id="draft-summary"><b>Создана:</b> {{ parent.created_at|local_time }} · <b>Автор:</b> {{ parent.requester }} · <b>Карт:</b> {{ entry['items']|length }}</p>
 {% if draft %}
 <div id="draft-feedback" aria-live="polite"></div>
 <h3>Добавить карты из архива</h3><p class="co-muted">Доступны карты на балансе архива, включая принятые без размещения.</p>
 <button type="button" class="btn btn-primary" id="co-search-toggle" aria-controls="co-search-pane" aria-expanded="{{ 'true' if query else 'false' }}">Найти карту по ФИО</button>
 <div id="co-search-pane" class="co-searchpane"{% if not query %} hidden{% endif %}>
-<form method="get" action="/requests/grouped" role="search">
+<form method="post" action="/requests/grouped?selected_request={{ parent.id }}&amp;{{ list_query }}" role="search">
 <input type="hidden" name="selected_request" value="{{ parent.id }}">{{ list_fields('') }}
 <label for="query">Поиск карты по ФИО или его части</label>
-<input id="query" name="query" value="{{ query }}" placeholder="Введите фамилию" autocomplete="off" hx-get="/requests/grouped?selected_request={{ parent.id }}{% if list_query %}&amp;{{ list_query }}{% endif %}" data-lookup="250" hx-trigger="lookup" hx-target="#co-matches" hx-select="#co-matches" hx-swap="outerHTML" hx-sync="this:replace">
+<input id="query" name="query" value="{{ query }}" placeholder="Введите фамилию" autocomplete="off" hx-post="/requests/grouped?selected_request={{ parent.id }}{% if list_query %}&amp;{{ list_query }}{% endif %}" data-lookup="250" hx-trigger="lookup" hx-target="#co-matches" hx-select="#co-matches" hx-swap="outerHTML" hx-sync="this:replace">
 </form>
 <div id="co-matches" aria-live="polite">
 {% for card in cards %}<div class="co-item co-row co-between"><span><b>{{ card.card_number }}</b> · {{ card.full_name }} · {{ card.date_of_birth.strftime('%d.%m.%Y') }} · {{ card.service_year }} · {{ card.origin }}{% if not card.placed %} · Принята без размещения{% endif %}</span>{{ edit_form(entry,'Добавить в заявку',add=card.id,primary=true) }}</div>
 {% else %}<p class="co-muted">{{ 'Подходящих карт нет.' if query|length >= 2 else 'Введите не менее двух символов ФИО.' }}</p>{% endfor %}
 </div></div>
-<p class="co-muted">В поиск входят только карты на балансе архива, в том числе принятые без размещения.</p>
+
 {% endif %}
 <h3>Карты в заявке</h3>
 <div class="table-wrap" id="draft-composition" role="region" tabindex="0" aria-label="Состав заявки"><table><thead><tr><th>Карта и пациент</th><th>Результат архива</th><th>Получение</th><th></th></tr></thead><tbody>
@@ -58,7 +58,7 @@
 <form method="post" action="/requests/grouped/cancel" inert data-confirm="Отменить черновик?">{{ list_fields() }}<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ parent.id }}"><button class="btn btn-secondary">Отменить черновик</button></form></div>
 {% else %}
 <h3>Связанное отправление</h3>
-{% if parent.shipment_id %}<p>{{ parent.shipment_number }} · создано {{ parent.shipment_created_at.strftime('%d.%m.%Y %H:%M') }} · {{ 'Передано курьеру' if parent.shipment_status in ['in_transit','partially_received','received'] else 'Готовится' }}</p>
+{% if parent.shipment_id %}<p>{{ parent.shipment_number }} · создано {{ parent.shipment_created_at|local_time }} · {{ 'Передано курьеру' if parent.shipment_status in ['in_transit','partially_received','received'] else 'Готовится' }}</p>
 {% if parent.shipment_status in ['in_transit','partially_received','received'] %}<a class="btn btn-primary" href="/receive?selected_shipment={{ parent.shipment_id }}">Открыть отправление</a>{% endif %}
 {% else %}<p>Пока не сформировано</p>{% endif %}
 {% endif %}{% endif %}

@@ -3261,6 +3261,9 @@ async def test_admin_audit_page_filters_and_renders_append_only_events_on_postgr
         is_active=True,
     )
     target_id = uuid.uuid4()
+    from datetime import datetime
+    from medarchive.presentation import ZONE
+    today = datetime.now(ZONE).date().isoformat()
     try:
         async with session.begin():
             session.add(actor)
@@ -3310,9 +3313,11 @@ async def test_admin_audit_page_filters_and_renders_append_only_events_on_postgr
             assert "audit-filter-form" not in listing.text
             assert "audit-payload-details" not in listing.text
             assert "shipment.patient_context" not in listing.text
-            assert "admin.audit_test_created" in listing.text
+            assert "admin.audit_test_created" not in listing.text
+            assert listing.text.count("<td>Другое событие</td>") >= 2
+            assert "audit_test_object" not in listing.text
             assert "visible-audit-marker" not in listing.text
-            assert "admin.audit_test_other" in listing.text
+            assert "admin.audit_test_other" not in listing.text
             assert "other-audit-marker" not in listing.text
             assert "clinical-event-must-not-appear" not in listing.text
             assert "Audit Journal Admin" in listing.text
@@ -3323,14 +3328,16 @@ async def test_admin_audit_page_filters_and_renders_append_only_events_on_postgr
                     "event_type": "admin.audit_test_created",
                     "aggregate_type": "audit_test_object",
                     "actor_id": str(actor.id),
-                    "date_from": date.today().isoformat(),
-                    "date_to": date.today().isoformat(),
+                    "date_from": today,
+                    "date_to": today,
                 },
             )
             assert filtered.status_code == 200, filtered.text
             assert "visible-audit-marker" not in filtered.text
             assert "other-audit-marker" not in filtered.text
-            assert "admin.audit_test_created" in filtered.text
+            assert "admin.audit_test_created" not in filtered.text
+            assert filtered.text.count("<td>Другое событие</td>") == 1
+            assert "<td>Audit Journal Admin</td>" in filtered.text
             assert "admin.audit_test_other" not in filtered.text
 
             empty = await client.get("/admin/audit", params={"date_from": "2099-01-01"})

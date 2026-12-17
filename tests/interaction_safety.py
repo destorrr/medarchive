@@ -393,8 +393,11 @@ def test_scan_and_dispatch(examples, ui):
         courier = form.locator("select[name=courier_id]")
         choice = courier.select_option(index=1)[0]
         dest = form.locator("[name=to_location_id]")
+        expect(dest).to_have_attribute("type", "hidden")
+        assert dest.input_value() and "Архив" in page.locator("main").inner_text()
+        expect(form.locator("select")).to_have_count(1)
         if origin == "transfer":
-            dest.select_option(index=1)
+            assert dest.input_value() == destination
             form.locator("button").click()
             expect(form.locator("input[type=checkbox]").first).to_be_focused()
             expect(form.get_by_role("alert")).to_have_count(1)
