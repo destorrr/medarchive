@@ -291,22 +291,22 @@ def test_history_q39(history_data, tmp_path):
                             page.set_viewport_size(dict(width=width, height=height))
                             page.evaluate("window.scrollTo(0,0)")
                             m = page.evaluate(geometry)
-                            # The existing clear button sits inside the input's reserved
-                            # right padding. Retain the raw probe and prove that the
-                            # entire target lies outside the editable text rectangle.
+                            # The clear action now has its own flex column beside
+                            # the search input. The old intentional-overlap exception
+                            # is no longer applicable: the two targets must be disjoint.
                             if name == "search":
-                                assert m["overlap"] == [["search-clear", "search-q"]]
-                                m["clear_in_padding"] = page.evaluate("""() => {
+                                assert m["overlap"] == [], (width, height, zoom, m["overlap"])
+                                m["clear_separate"] = page.evaluate("""() => {
                                     const q = document.getElementById('search-q');
                                     const clear = document.getElementById('search-clear');
-                                    clear.scrollIntoView({block:'center',behavior:'instant'});
                                     const field = q.getBoundingClientRect();
                                     const b = clear.getBoundingClientRect();
-                                    return b.left >= field.right - parseFloat(getComputedStyle(q).paddingRight)
-                                        && b.right <= field.right && b.top >= field.top && b.bottom <= field.bottom
+                                    return !clear.hidden && b.width >= 40 && b.height >= 40
+                                        && b.left >= field.right
+                                        && b.top >= field.top && b.bottom <= field.bottom
                                         && clear.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
                                 }""")
-                                assert m["clear_in_padding"], (width,height,zoom)
+                                assert m["clear_separate"], (width,height,zoom)
                             page.locator(".skip-link").focus()
                             page.keyboard.press("Tab")
                             m["issues"] = page.evaluate(targets)
@@ -321,5 +321,5 @@ def test_history_q39(history_data, tmp_path):
     assert not [
         m
         for m in metrics
-        if m["overflow"] or m["clip"] or (m["overlap"] and not m.get("clear_in_padding")) or m["issues"]
+        if m["overflow"] or m["clip"] or m["overlap"] or m["issues"]
     ][:3]
