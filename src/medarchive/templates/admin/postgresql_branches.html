@@ -3,7 +3,7 @@
 {% from "components/feedback.html" import entered, invalid, error_at with context %}
 {% block content %}
 {% if creating or selected_item or fixed_item %}
-<a class="btn btn-secondary" href="/admin/branches">← К списку</a>
+<a class="btn btn-secondary" href="/admin/branches" data-list-back>← К списку</a>
 <h1 class="admin-v6-detail-heading">Подотчётные подразделения</h1>
 {% if fixed_item %}
 <form class="admin-v6-form" method="post" action="/admin/system-unit/{{ fixed_item.id }}">

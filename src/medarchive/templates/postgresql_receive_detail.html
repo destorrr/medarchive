@@ -4,10 +4,10 @@
 {% endif %}{% endblock %}
 {% block content %}
 <div class="archive-v14">
-<div class="archive-v14-back"><a class="btn btn-secondary" href="{{ '/central/receive' if shipment.role == 'central_office' else '/receive' }}">← К входящим</a></div>
+<div class="archive-v14-back"><a class="btn btn-secondary" href="{{ '/central/receive' if shipment.role == 'central_office' else '/receive' }}" data-list-back>← К входящим</a></div>
 <h1>Отправление № {{ shipment.number }}</h1>
 
-<p class="muted">{{ shipment.source }} → {{ shipment.destination }} · Создано: {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · Получено {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }} коробок</p>
+<p class="muted">{{ shipment.source }} → {{ shipment.destination }} · Создано: {{ shipment.created_at|local_time }} · Получено коробок: {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }}</p>
 
 <h2>Коробки в отправлении</h2>
 <div class="workspace-registry">
@@ -51,7 +51,7 @@
 <section>
     <h3>Расхождения</h3><p class="muted">Список коробок в отправлении остаётся без изменений.</p>
     {% for d in shipment.discrepancies %}
-    <p>{{ "Недостающая" if d.kind == "missing_box" else "Лишняя" }} коробка {{ d.box_number if d.box_number is not none else "не идентифицирована" }} · {{ d.recorded_at }} · {{ d.full_name }} · {{ "Обработано" if d.resolved else "Ожидает обработки" }}</p>
+    <p>{{ "Недостающая" if d.kind == "missing_box" else "Лишняя" }} коробка {{ d.box_number if d.box_number is not none else "не идентифицирована" }} · {{ d.recorded_at|local_time }} · {{ d.full_name }} · {{ "Обработано" if d.resolved else "Ожидает обработки" }}</p>
     {% if not d.resolved and d.kind != "missing_box" %}
     <form method="post" action="/receive/discrepancy/resolve">
 <input type="hidden" name="command_id" value="{{ command_key() }}">

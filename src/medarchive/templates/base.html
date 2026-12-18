@@ -14,11 +14,12 @@
     <script src="/static/htmx.min.js" defer></script>
     <script src="/static/lookup.js" defer></script>
     <script src="/static/app.js" defer></script>
+    <script src="/static/workspaces.js" defer></script>
     {% block head %}{% endblock %}
 </head>
 {% set path = request.url.path %}
 {% set workspace = 'analytics' if path.startswith('/analytics') else {'Филиал': 'branch', 'Центральный офис': 'central', 'Архив': 'archive', 'Администратор': 'admin'}.get(role_label|default(''), 'default') %}
-<body class="ma-design" data-workspace="{{ workspace }}">
+<body data-context="{{ request.state.context_key|default('') }}" class="ma-design" data-workspace="{{ workspace }}">
 <a class="skip-link" href="#main-content">К основному содержимому</a>
 <header class="workspace-header">
     <div><b>МедАрхив</b> · {{ 'Управленческая аналитика' if workspace == 'analytics' else 'Администрирование' if workspace == 'admin' else role_label }}</div>
@@ -35,6 +36,7 @@
         <nav aria-label="Разделы системы">
             {% set nav_groups = {
                 'branch': [('', [('/packing', 'Коробки', ['/boxes/']),
+                                 ('/search', 'Поиск карт', ['/history', '/cards/']),
                                  ('/transfer', 'Отправления', ['/shipments']),
                                  ('/requests/grouped', 'Заявки в архив', []),
                                  ('/branch/receive', 'Приёмка', ['/receive'])])],

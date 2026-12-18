@@ -9,7 +9,7 @@
 <p><label>Дата рождения <input type="date" name="birth_date" {{ invalid('birth_date') }} value="{{ entered.get('birth_date', card.date_of_birth.isoformat()) }}" required></label>{{ error_at('birth_date') }}</p>
 <p>Телефон: {{ card.phone or '—' }}</p>
 <p><label>Причина исправления <input name="reason" {{ invalid('reason') }} value="{{ entered.get('reason', '') }}" required></label>{{ error_at('reason') }}</p>
-<button class="btn btn-primary">Сохранить исправление</button> <a href="/search">Вернуться к поиску</a>
+<button class="btn btn-primary">Сохранить исправление</button> <a href="/search" data-list-back>Вернуться к поиску</a>
 </form>
 </section>
 {% endblock %}

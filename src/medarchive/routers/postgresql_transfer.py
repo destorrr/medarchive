@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -12,6 +12,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from medarchive.presentation import ZONE
 from medarchive.adapters.postgresql.models import (
     Box,
     BoxCardMembership,
@@ -129,7 +130,7 @@ async def _transfer_context(
         for raw, lower in ((created_from, True), (created_to, False)):
             if raw:
                 try:
-                    boundary = datetime.combine(date.fromisoformat(raw), time.min if lower else time.max, timezone.utc)
+                    boundary = datetime.combine(date.fromisoformat(raw), time.min if lower else time.max, ZONE)
                     stmt = stmt.where(Shipment.created_at >= boundary if lower else Shipment.created_at <= boundary)
                 except ValueError:
                     pass

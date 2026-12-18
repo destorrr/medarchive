@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Карточка сотрудника — МедАрхив{% endblock %}
 {% block content %}
-<a class="btn btn-secondary" href="/admin/users">← К списку</a>
+<a class="btn btn-secondary" href="/admin/users" data-list-back>← К списку</a>
 <h1 class="admin-v6-detail-heading">Карточка сотрудника</h1>
 <h2>{{ u.full_name }}</h2><span class="admin-v6-tag" data-state="{{ 'active' if u.is_active else 'inactive' }}">{{ 'Активен' if u.is_active else 'Неактивен' }}</span>
 <nav class="admin-v6-row admin-v6-tabs" aria-label="Вкладки карточки сотрудника">
@@ -57,7 +57,7 @@
 <form method="post" action="/admin/users/{{ u.id }}/permissions/card_correct">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
     <input type="hidden" name="enabled" value="{{ 'false' if can_correct else 'true' }}">
-    <span>card_correct: <b>{{ 'Назначено' if can_correct else 'Не назначено' }}</b></span>
+    <span>Исправление данных карты: <b>{{ 'Назначено' if can_correct else 'Не назначено' }}</b></span>
     <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_correct else 'Назначить' }}</button>
 </form>
 <hr><h3>Управленческая аналитика</h3>
@@ -66,7 +66,7 @@
 <form method="post" action="/admin/users/{{ u.id }}/permissions/dashboard_view">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
     <input type="hidden" name="enabled" value="{{ 'false' if can_dashboard else 'true' }}">
-    <span>Доступ к управленческим дашбордам: <b>{{ 'Назначено' if can_dashboard else 'Не назначено' }}</b></span>
+    <span>Доступ к управленческой аналитике: <b>{{ 'Назначено' if can_dashboard else 'Не назначено' }}</b></span>
     <button type="submit" class="btn btn-secondary btn-sm">{{ 'Отозвать' if can_dashboard else 'Назначить' }}</button>
 </form>
 {% endif %}
@@ -93,11 +93,11 @@
 </details>
 {% endif %}
 {% else %}<p>Изменение полномочий недоступно для этой учётной записи.</p>{% endif %}
-<p class="admin-v6-hint">card_number_correct автоматически доступно активному администратору.</p>
-<p class="admin-v6-hint">{% if not u.is_active %}Доступ к управленческим дашбордам недоступен: учётная запись неактивна.{% elif u.role == 'admin' %}Доступ к управленческим дашбордам включён всегда.{% elif u.role == 'branch' %}Доступ к управленческим дашбордам недоступен для роли.{% else %}Полномочие dashboard_view назначается сотрудникам ЦО и архива.{% endif %}</p>
+<p class="admin-v6-hint">Активный администратор может исправлять номер карты.</p>
+<p class="admin-v6-hint">{% if not u.is_active %}Аналитика недоступна для неактивной учётной записи.{% elif u.role == 'admin' %}Администратору всегда доступна аналитика.{% elif u.role == 'branch' %}У сотрудников филиала нет доступа к аналитике.{% else %}Доступ к аналитике можно назначить сотрудникам ЦО и архива.{% endif %}</p>
 {% else %}
-<div class="table-wrap"><table class="data admin-v6-table"><thead><tr><th>Дата и время</th><th>Событие</th><th>Инициатор</th><th>Объект</th><th>Результат</th></tr></thead><tbody>
-{% for event, actor_name in events %}<tr><td>{{ event.occurred_at.strftime('%d.%m.%Y %H:%M') }}</td><td>{{ audit_event_labels.get(event.event_type, event.event_type) }}</td><td>{{ actor_name or 'Система' }}</td><td>{{ audit_object_label('user', event.payload, u.full_name) }}</td><td>{{ audit_result(event.payload, event.event_type) }}</td></tr>{% else %}<tr><td colspan="5">Изменений пока нет.</td></tr>{% endfor %}
+<div class="table-wrap" role="region" aria-label="История изменений сотрудника" tabindex="0"><table class="data admin-v6-table"><thead><tr><th>Дата и время</th><th>Событие</th><th>Инициатор</th><th>Объект</th><th>Результат</th></tr></thead><tbody>
+{% for event, actor_name in events %}<tr><td>{{ event.occurred_at|local_time }}</td><td>{{ audit_event(event.event_type, event.payload) }}</td><td>{{ actor_name or 'Система' }}</td><td>{{ audit_object_label('user', event.payload, u.full_name) }}</td><td>{{ audit_result(event.payload, event.event_type) }}</td></tr>{% else %}<tr><td colspan="5">Изменений пока нет.</td></tr>{% endfor %}
 </tbody></table></div>
 {% endif %}
 </section>

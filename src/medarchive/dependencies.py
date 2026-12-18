@@ -83,6 +83,7 @@ async def get_pg_current_user(
     if getattr(user, "password_change_required", False) and request.url.path not in {"/password/change", "/logout"}:
         raise HTTPException(status_code=403, detail="Необходимо сменить пароль")
     from medarchive.services.postgresql_history import allowed
+    request.state.context_key = hashlib.sha256(("list-context:" + token).encode()).hexdigest()[:24]
     request.state.history_view = await allowed(session, user)
     return user
 

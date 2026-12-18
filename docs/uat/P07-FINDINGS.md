@@ -247,6 +247,8 @@
 
 ## P07-F13
 
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
+
 **P2 · Возврат теряет фильтры** · Ф, АД · S13, S25, S31 · Q21
 
 В заявках выбрать «Все, включая отменённые», открыть запись и вернуться. Восстановлен режим по умолчанию. В поиске коробок запрос BX-1 исчезает после «К реестру». Аналогично фильтр сотрудников.
@@ -260,6 +262,8 @@
 Компоненты — [postgresql_grouped_central.html:31](../../src/medarchive/templates/postgresql_grouped_central.html#L31) · [postgresql_grouped_central.html:36](../../src/medarchive/templates/postgresql_grouped_central.html#L36) · [postgresql_objects.html:4](../../src/medarchive/templates/admin/postgresql_objects.html#L4) · [postgresql_user_detail.html:4](../../src/medarchive/templates/admin/postgresql_user_detail.html#L4)
 
 ## P07-F14
+
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
 
 **P2 · Для второй позиции нужно заново искать** · Ф и ЦО, S13 · Q2–3, Q24, Q28
 
@@ -275,6 +279,8 @@
 
 ## P07-F15
 
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
+
 **P2 · Поиск филиала нельзя найти в основном меню** · Ф, S03–06 · Q18–19
 
 Войти в филиал и искать общий поиск и историю. В навигации только коробки, отправления, заявки и приёмка. Отдельный /search с историей и исправлением доступен по адресу.
@@ -288,6 +294,8 @@
 Компоненты — [base.html:37](../../src/medarchive/templates/base.html#L37) · [workspace_actions.html:10](../../src/medarchive/templates/components/workspace_actions.html#L10) · [postgresql_dashboard.py:1025](../../src/medarchive/routers/postgresql_dashboard.py#L1025)
 
 ## P07-F16
+
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
 
 **P2 · Недоступные действия архива предлагаются до отказа** · АР, S20–21 · Q23
 
@@ -353,6 +361,8 @@
 
 ## P07-F20
 
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
+
 **P2 · Одинаковые операции ЦО имеют разные формы** · ЦО, S17–18 · Q11, Q17, Q28
 
 Сравнить подготовку из списка коробок и /central/transfer. В одном случае нужен курьер, в другом предлагается ещё выбрать единственный архив. Оба пути ведут к карточке черновика.
@@ -367,6 +377,8 @@
 
 ## P07-F21
 
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
+
 **P2 · Выбор коробок не показывает размер группы** · Ф и АР, S12, S20 · Q29
 
 Отметить две коробки до назначения или размещения. Число отмеченных рядом с командой не обновляется. После назначения видна уже другая стадия. Без выбора можно нажать назначение.
@@ -380,6 +392,8 @@
 Компоненты — [postgresql_transfer.html:14](../../src/medarchive/templates/postgresql_transfer.html#L14) · [postgresql_transfer.html:96](../../src/medarchive/templates/postgresql_transfer.html#L96) · [postgresql_placement.html:37](../../src/medarchive/templates/postgresql_placement.html#L37)
 
 ## P07-F22
+
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
 
 **P2 · Технические коды вместо названий событий и прав** · Все, S05, S21, S26, S30 · Q22, Q32
 
@@ -413,6 +427,8 @@
 
 ## P07-F24
 
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
+
 **P3 · Количество и даты читаются как технические данные** · Все, S07–08, S10, S33 · Q32
 
 На двух картах показано «2 карт», в деталях «2 коробок». В отметке недостачи дата имеет микросекунды и +00:00 рядом с кратким временем.
@@ -442,6 +458,8 @@
 Компоненты — [postgresql_admin_pages.py:129](../../src/medarchive/routers/postgresql_admin_pages.py#L129) · [postgresql_admin_pages.py:270](../../src/medarchive/routers/postgresql_admin_pages.py#L270) · [postgresql_admin_pages.py:567](../../src/medarchive/routers/postgresql_admin_pages.py#L567)
 
 ## P07-F26
+
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
 
 **P1 · В черновике архивной выдачи нет смены курьера** · АР, S23–24 · Q18, Q28
 
@@ -504,6 +522,8 @@
 Компоненты — [box-print.css:4](../../src/medarchive/static/css/box-print.css#L4) · [box-print.css:15](../../src/medarchive/static/css/box-print.css#L15) · [postgresql_box_label.html:13](../../src/medarchive/templates/postgresql_box_label.html#L13)
 
 ## P07-F30
+
+17.12.2026 · [P07-07B, реализация и регрессия](p07/workspaces/README.md) переданы на проверку в PR #16. Решение о закрытии ожидает независимого ревью.
 
 **P2 · В журнале безопасности скрыта причина пустой выборки** · АД, S30 · Q18, Q21, Q31
 

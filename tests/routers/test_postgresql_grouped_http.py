@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from medarchive.adapters.postgresql.models import Branch, Card
+from medarchive.adapters.postgresql.models import Branch, Card, Courier, User
 from medarchive.config import Config
 from medarchive.dependencies import get_auth, get_pg_session
 from medarchive.main import create_app
@@ -26,7 +26,11 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
     requester, outsider = (author, office) if recipient == "branch" else (office, author)
     unit = location if recipient == "branch" else central
     other = Branch(id=uuid4(), code=uuid4().hex[:8], name="Synthetic second branch")
-    pg_session.add(other)
+    replacement = Courier(full_name="Synthetic replacement courier", is_active=True)
+    inactive = Courier(full_name="Synthetic inactive courier", is_active=False)
+    peer = User(username=f"archive-{uuid4().hex}", password_hash="x",
+                full_name="Synthetic archive peer", role="archive", is_active=True)
+    pg_session.add_all([other, replacement, inactive, peer])
     await pg_session.flush()
     name = "P09 " + uuid4().hex
     cards = [Card(service_year=2024, card_number=uuid4().hex, full_name=name,
@@ -47,6 +51,7 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
     requester_token = get_auth().create_session_token(requester)
     outsider_token = get_auth().create_session_token(outsider)
     archive_token = get_auth().create_session_token(archivist)
+    peer_token = get_auth().create_session_token(peer)
     conn = await pg_session.connection()
     async with AsyncSession(bind=conn, expire_on_commit=False,
                             join_transaction_mode="create_savepoint") as session:
@@ -71,6 +76,10 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
                 return await session.scalar(text(f"SELECT status FROM {table} WHERE id=:id"), {"id": ident})
 
             client.cookies.set("session", requester_token)
+            if recipient == "branch":
+                search = await client.get("/search")
+                assert search.status_code == 200 and 'href="/search"' in search.text
+                assert "Поиск карт" in search.text
             await post("/requests/grouped/create")
             parent = await session.scalar(text("SELECT id FROM archive_requests WHERE requested_by=:id"), {"id": uid})
             assert parent is not None and await status("archive_requests", parent) == "draft"
@@ -80,6 +89,15 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             page = await client.get("/requests/grouped", params={"selected_request": str(parent), "query": name})
             assert page.status_code == 200 and all(n in page.text for n in numbers)
             assert (extra.card_number in page.text) == (recipient == "central_office")
+            filtered_detail = await client.get("/requests/grouped", params={
+                "selected_request": str(parent), "mode": "all", "period_from": "2020-01-01"
+            })
+            assert 'href="/requests/grouped?period_from=2020-01-01&amp;mode=all"' in filtered_detail.text
+            await post("/requests/grouped/edit", request_id=str(parent), card_ids=ids[:1])
+            refreshed = await client.get("/requests/grouped", params={"selected_request": str(parent), "query": name})
+            assert refreshed.status_code == 200
+            matches = refreshed.text.split('id="co-matches"', 1)[1].split('id="draft-composition"', 1)[0]
+            assert numbers[0] not in matches and all(n in matches for n in numbers[1:])
             await post("/requests/grouped/edit", request_id=str(parent), card_ids=ids)
             detail = await client.get("/requests/grouped", params={"selected_request": str(parent)})
             assert detail.status_code == 200
@@ -92,6 +110,10 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             page = await client.get("/requests/archive/grouped", params={"selected_request": str(parent)})
             assert page.status_code == 200 and all(n in page.text for n in numbers)
             assert f"Заявка № {display_number}" in page.text
+            filtered_archive = await client.get("/requests/archive/grouped", params={
+                "selected_request": str(parent), "register": "all"
+            })
+            assert 'href="/requests/archive/grouped?register=all"' in filtered_archive.text
             await post("/requests/archive/grouped/start", request_id=str(parent))
             assert await status("archive_requests", parent) == "processing"
             for _ in range(2):
@@ -115,6 +137,53 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             print_url = f"/boxes/{boxes[0]}/register"
             draft = await client.get("/requests/archive/grouped", params={"selected_request": str(parent)})
             assert draft.status_code == 200 and print_url in draft.text
+            change_url = "/requests/archive/grouped/courier"
+            form_marker = 'action="' + change_url + '"'
+            detail_url = f"/shipments/{shipment}"
+            change_link = f"/requests/archive/grouped?selected_request={parent}#change-courier"
+            assert form_marker in draft.text and str(replacement.id) in draft.text
+            assert str(inactive.id) not in draft.text
+            assert change_link in (await client.get(detail_url)).text
+            params = {"request_id": str(parent), "shipment_id": str(shipment)}
+            async def current_courier():
+                return await session.scalar(text("SELECT courier_id FROM shipments WHERE id=:id"), {"id": shipment})
+            async def composition():
+                return (await session.execute(text("""
+                    SELECT request_item_id,card_id,box_id FROM shipment_cards
+                    WHERE shipment_id=:id ORDER BY card_id
+                """), {"id": shipment})).all()
+            original_composition = await composition()
+            client.cookies.set("session", peer_token)
+            assert form_marker not in (await client.get(f"/requests/archive/grouped?selected_request={parent}")).text
+            assert change_link not in (await client.get(detail_url)).text
+            rejected = await client.post(change_url, data={**params, "courier_id": str(replacement.id)})
+            assert "error=" in rejected.headers["location"] and await current_courier() == cid
+            client.cookies.set("session", archive_token)
+            rejected = await client.post(change_url, data={**params, "courier_id": str(inactive.id)})
+            assert "error=" in rejected.headers["location"] and await current_courier() == cid
+            await post(change_url, **params, courier_id=str(replacement.id))
+            assert await current_courier() == replacement.id
+            assert await composition() == original_composition
+            assert await status("shipments", shipment) == "draft"
+            assert await status("archive_requests", parent) == "processing"
+            assert await session.scalar(text("""
+                SELECT courier_name FROM grouped_fulfillment_courier_snapshot WHERE shipment_id=:id
+            """), {"id": shipment}) == replacement.full_name
+            assert replacement.full_name in (await client.get(detail_url)).text
+            assert replacement.full_name in (await client.get(f"/requests/archive/grouped?selected_request={parent}")).text
+            assert not await session.scalar(text(
+                "SELECT has_table_privilege(current_user,'public.command_ledger','SELECT')"
+            ))
+            # Only the isolated test owner may inspect the protected ledger.
+            await session.execute(text("RESET ROLE"))
+            try:
+                assert await session.scalar(text("""
+                    SELECT count(*) FROM command_ledger
+                    WHERE command_type='grouped_fulfill.courier'
+                      AND result_envelope->'result_payload'->>'shipment_id'=:id
+                """), {"id": str(shipment)}) == 1
+            finally:
+                await session.execute(text("SET LOCAL ROLE medarchive_runtime"))
             roster = await client.get(print_url)
             assert roster.status_code == 200 and name in roster.text and branch.name not in roster.text
             client.cookies.set("session", requester_token)
@@ -122,6 +191,11 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             client.cookies.set("session", archive_token)
             await post("/requests/archive/grouped/handover", request_id=str(parent), shipment_id=str(shipment))
             assert await status("shipments", shipment) == "in_transit"
+            assert form_marker not in (await client.get(f"/requests/archive/grouped?selected_request={parent}")).text
+            assert change_link not in (await client.get(detail_url)).text
+            rejected = await client.post(change_url, data={**params, "courier_id": str(cid)})
+            assert "error=" in rejected.headers["location"] and await current_courier() == replacement.id
+            assert await composition() == original_composition
             assert (await client.get(print_url)).status_code == 404
             items = list((await session.scalars(text(
                 "SELECT request_item_id FROM shipment_cards WHERE shipment_id=:id ORDER BY card_id"

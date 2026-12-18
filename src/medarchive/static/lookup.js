@@ -22,7 +22,7 @@ for (const source of document.querySelectorAll('[data-lookup]')) {
         search();
         field.focus();
     }
-    field.addEventListener('input', () => {
+    field.addEventListener('input', event => {
         current = null;
         if (scan) {
             results().replaceChildren();
@@ -30,12 +30,18 @@ for (const source of document.querySelectorAll('[data-lookup]')) {
             field.removeAttribute('aria-invalid');
             return;
         }
+        if (field.id === 'archive-report-search' && event.isTrusted) field.form.elements.page.value = 1;
         if (clear) clear.hidden = !field.value;
         busy();
         clearTimeout(timer);
         timer = setTimeout(search, Number(source.dataset.lookup));
     });
     if (!scan) {
+        source.addEventListener('lookup:cancel', () => {
+            current = null;
+            clearTimeout(timer);
+            htmx.trigger(source, 'htmx:abort');
+        });
         field.form.addEventListener('submit', event => {
             event.preventDefault();
             search();
@@ -85,8 +91,6 @@ for (const source of document.querySelectorAll('[data-lookup]')) {
                 target.replaceChildren(error, retry);
             }
             if (scan) { field.focus(); field.select(); }
-        } else if (field.id === 'archive-report-search') {
-            history.replaceState(null, '', xhr.responseURL);
         } else if (scan) {
             const choices = target.querySelectorAll('form');
             field.value = '';

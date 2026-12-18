@@ -1,0 +1,33 @@
+<h2>Подготовка отправления</h2>
+<p>Центральный офис → <strong>Архив{% if destination and destination.name != 'Архив' %} ({{ destination.name }}){% endif %}</strong></p>
+{% if ready_boxes and destination %}
+<form method="post" data-selection="box_id" action="/central/transfer/draft" id="co-dispatch">
+  <input type="hidden" name="source" value="{{ source }}">
+  <input type="hidden" name="command_id" value="{{ command_key() }}">
+  <input type="hidden" name="to_location_id" value="{{ destination.id }}">
+  <fieldset class="workspace-box-selection">
+    <legend>Коробки к отправке</legend>
+    {% for box in ready_boxes %}
+    <label class="workspace-row">
+      <input type="checkbox" name="box_id" {% if loop.first %}{{ invalid('box_id') }}{% endif %}
+             value="{{ box.id }}" {% if box.id in entered.get('box_ids', []) %}checked{% endif %}>
+      {{ box.box_number }} · {{ box.card_count|quantity('карта') }}
+    </label>
+    {% endfor %}
+  </fieldset>
+  {{ error_at('box_id') }}
+  <div class="co-row">
+    <label>Курьер <select name="courier_id" required>
+      <option value="">Выберите курьера</option>
+      {% for courier in couriers %}<option value="{{ courier.id }}" {% if courier.id == entered.courier_id %}selected{% endif %}>{{ courier.full_name }}</option>{% endfor %}
+    </select></label>
+    <output data-count aria-live="polite"></output>
+    <button class="btn btn-primary" id="co-draft-submit">Создать черновик отправления</button>
+  </div>
+  <p class="co-muted">Передача курьеру выполняется отдельно после проверки черновика.</p>
+</form>
+{% else %}
+{{ error_at('box_id') }}
+<p>{{ 'Нет наполненных свободных коробок.' if destination else 'Архив недоступен.' }}</p>
+{% if source == 'transfer' %}<a class="btn btn-secondary" href="/central/packing">Перейти к упаковке</a>{% endif %}
+{% endif %}

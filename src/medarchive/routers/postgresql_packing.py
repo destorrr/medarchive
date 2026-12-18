@@ -462,11 +462,10 @@ async def change_year(request: Request, box_id: uuid.UUID = Form(...),
 
 @router.post("/packing/resolve-qr")
 async def resolve_qr(request: Request, box_id: uuid.UUID = Form(...), qr_payload: str = Form(...),
-                     user: User = Depends(require_pg_role("archive", "branch", "central_office")),
+                     user: User = Depends(require_pg_role("branch", "central_office")),
                      session: AsyncSession = Depends(get_pg_session)):
     """Present all eligible UUIDs. The write command rechecks availability under locks."""
-    actions = {"branch": "/packing/add-existing", "archive": "/placement/add-card",
-               "central_office": "/central/packing/add-card"}
+    actions = {"branch": "/packing/add-existing", "central_office": "/central/packing/add-card"}
     rows, error = [], None
     try:
         data = PostgreSQLCardIntakeService.parse_payload(qr_payload)
@@ -493,4 +492,4 @@ async def resolve_qr(request: Request, box_id: uuid.UUID = Form(...), qr_payload
         error = _scan_error(exc)
     return request.app.state.templates.TemplateResponse(request=request, name="components/packing_matches.html",
         context=dict(rows=rows, error=error, action=actions[user.role], box_id=box_id,
-                     scan_source=(await request.form()).get("scan_source"), command_key=uuid.uuid4))
+                     command_key=uuid.uuid4))

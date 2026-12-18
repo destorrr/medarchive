@@ -27,15 +27,17 @@
     }
 
     // A missing script must leave consequential controls unavailable.
-    document.addEventListener('DOMContentLoaded', () => {
-        for (const form of document.querySelectorAll('form[data-confirm]')) {
+    function activateConfirmations(root) {
+        for (const form of root.querySelectorAll('form[data-confirm]')) {
             form.inert = false;
             form.querySelector('[aria-invalid=true][autofocus]')?.focus();
             for (const control of form.elements) {
                 if (control.getAttribute('form') === form.id) control.inert = false;
             }
         }
-    });
+    }
+    document.addEventListener('DOMContentLoaded', () => activateConfirmations(document));
+    document.addEventListener('ma:forms-updated', event => activateConfirmations(event.target));
 
     function confirmAction(form, submitter) {
         const trigger = submitter || document.activeElement;

@@ -14,7 +14,7 @@
 <input type="hidden" name="card_id" value="{{ card.id }}">
 <label>Причина <select name="reason_code" required><option value="">Выберите причину</option>{% for code in ['lost','damaged','other'] %}<option value="{{ code }}">{{ reasons[code] }}</option>{% endfor %}</select></label>
 <label>Комментарий <input name="comment"></label>
-{% if card.previous_status == "rejected" %}<p>Предыдущий отказ: {{ reasons.get(card.previous_refusal,card.previous_refusal) }}</p><label><input type="checkbox" name="rejection_resolved" value="true" required> Причина предыдущего отказа устранена</label>{% endif %}
+{% if card.previous_status == "rejected" %}<p>Предыдущий отказ: {{ reasons.get(card.previous_refusal,'Нет данных') }}</p><label><input type="checkbox" name="rejection_resolved" value="true" required> Причина предыдущего отказа устранена</label>{% endif %}
 <button class="btn btn-primary">Отправить запрос</button>
 </form>
 {% else %}<p>Доступных карт не найдено.</p>{% endfor %}
@@ -22,9 +22,9 @@
 {% endif %}
 {% for row in rows %}
 <section class="card operation-panel"><h2>{{ row.full_name }} · {{ row.card_number }} · {{ row.service_year }} · {{ row.origin_branch_name }}</h2>
-{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card_writeoff_request/{{ row.id }}">История</a>{% endif %}<p>{{ states[row.status] }} · {{ row.requested_at.strftime('%d.%m.%Y %H:%M') }} · {{ row.initiator }}</p>
-<p>Причина: {{ reasons.get(row.reason_code,row.reason_code) }}{% if row.comment %} · {{ row.comment }}{% endif %}</p>
-{% if row.resolved_at %}<p>Результат: {{ row.resolved_at.strftime('%d.%m.%Y %H:%M') }} · {{ row.resolver or '—' }}{% if row.resolution_reason_code %} · {{ reasons.get(row.resolution_reason_code,row.resolution_reason_code) }}{% endif %}{% if row.resolution_comment %} · {{ row.resolution_comment }}{% endif %}</p>{% endif %}
+{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card_writeoff_request/{{ row.id }}">История</a>{% endif %}<p>{{ states[row.status] }} · {{ row.requested_at|local_time }} · {{ row.initiator }}</p>
+<p>Причина: {{ reasons.get(row.reason_code,'Нет данных') }}{% if row.comment %} · {{ row.comment }}{% endif %}</p>
+{% if row.resolved_at %}<p>Результат: {{ row.resolved_at|local_time }} · {{ row.resolver or '—' }}{% if row.resolution_reason_code %} · {{ reasons.get(row.resolution_reason_code,'Нет данных') }}{% endif %}{% if row.resolution_comment %} · {{ row.resolution_comment }}{% endif %}</p>{% endif %}
 {% if not is_central and row.status == 'submitted' %}
 <form method="post" action="/writeoff/start">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ row.id }}"><button class="btn btn-primary">Начать обработку</button></form>
@@ -33,7 +33,7 @@
 {% if can_execute %}<form method="post" action="/writeoff/execute"
     data-title="Списать карту?" data-check-url="/writeoff" data-action-label="Списать карту" data-danger
     data-identity="№ {{ row.card_number }} · {{ row.full_name }} · {{ row.service_year }} · {{ row.origin_branch_name }}"
-    data-basis="Основание — {{ reasons.get(row.reason_code,row.reason_code) }}{% if row.comment %} · {{ row.comment }}{% endif %}"
+    data-basis="Основание — {{ reasons.get(row.reason_code,'Нет данных') }}{% if row.comment %} · {{ row.comment }}{% endif %}"
     inert data-confirm="Карта станет недоступна для операций. Для восстановления понадобится администратор и основание.">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="request_id" value="{{ row.id }}"><button class="btn btn-danger-ghost">Выполнить списание</button></form>{% endif %}
 <form method="post" action="/writeoff/reject">

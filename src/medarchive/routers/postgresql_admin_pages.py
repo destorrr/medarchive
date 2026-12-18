@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from medarchive.presentation import ZONE
 from medarchive.feedback import reject_field, wants_html
 from medarchive.adapters.postgresql.models import (
     AdminSecurityAudit, ArchiveSection, ArchiveShelf, Branch, Box, BoxPlacement, Card, Courier, DomainEvent, Location, Shipment, ShipmentBox, ShipmentCard, User,
@@ -288,7 +289,7 @@ async def user_detail_page(
         name="admin/postgresql_user_detail.html",
         context=_context(request, user, u=employee, tab=tab, events=events,
                          branches=await service.list_branches(), role_options=ROLE_OPTIONS, system_units=await _system_units(session),
-                         permissions=await service.list_user_permissions(), audit_event_labels=AUDIT_EVENT_LABELS,
+                         permissions=await service.list_user_permissions(), audit_event=_audit_event,
                          audit_object_label=_audit_object_label, audit_result=_audit_result),
     )
 
@@ -398,7 +399,7 @@ async def users_edit(
         await session.rollback()
         raise HTTPException(
             status_code=409,
-            detail="Изменение конфликтует с ограничениями БД",
+            detail="Изменения не сохранены. Проверьте данные на совпадения",
         ) from exc
     except Exception:
         await session.rollback()
@@ -687,6 +688,7 @@ async def archive_section_change(
 
 
 AUDIT_EVENT_LABELS = {
+    "admin.card_restored": "Восстановление медицинской карты",
     "admin.user_created": "Создание сотрудника",
     "admin.user_updated": "Сохранение профиля",
     "admin.user_role_changed": "Изменение роли",
@@ -707,13 +709,30 @@ for _kind, _label in (("branch", "филиала"), ("courier", "курьера"
         AUDIT_EVENT_LABELS[f"admin.{_kind}_{_action}"] = f"{_title} {_label}"
 
 AUDIT_OBJECT_LABELS = {
+    "card": "Медицинская карта", "user_permission": "Полномочие",
     "user": "Сотрудник", "branch": "Филиал", "courier": "Курьер",
     "archive_shelf": "Архивная полка", "archive_section": "Секция архива", "system_unit": "Подразделение",
 }
 
 
+def _audit_event(event_type, payload):
+    label = AUDIT_EVENT_LABELS.get(event_type, "Другое событие")
+    if event_type in ("admin.permission_granted", "admin.permission_revoked"):
+        code = payload.get("permission_code") if isinstance(payload, dict) else None
+        permission = {
+            "history_view": "Просмотр истории объектов",
+            "card_correct": "Исправление данных карты",
+            "dashboard_view": "Управленческая аналитика",
+            "card_writeoff_execute": "Исполнение списания карт",
+            "placement_correct": "Исправление размещения",
+        }.get(code) if isinstance(code, str) else None
+        if permission:
+            return f"{label} «{permission}»"
+    return label
+
+
 def _audit_result(payload, event_type=None):
-    value = (payload or {}).get("result")
+    value = payload.get("result") if isinstance(payload, dict) else None
     if value in ("success", "ok"):
         return "Успешно"
     if value in ("denied", "failure", "failed", "error"):
@@ -725,8 +744,8 @@ def _audit_result(payload, event_type=None):
 
 
 def _audit_object_label(kind, payload, fallback=None):
-    label = AUDIT_OBJECT_LABELS.get(kind, kind)
-    payload = payload or {}
+    label = AUDIT_OBJECT_LABELS.get(kind, "Другой объект")
+    payload = payload if isinstance(payload, dict) else {}
     fields = {
         "user": ("full_name", "username"), "branch": ("name", "code"),
         "courier": ("full_name",), "archive_section": ("name",),
@@ -792,9 +811,9 @@ async def admin_audit_page(
     if actor_id:
         filters.append(journal.c.actor_user_id == actor_id)
     if parsed_from:
-        filters.append(journal.c.occurred_at >= datetime.combine(parsed_from, time.min, tzinfo=timezone.utc))
+        filters.append(journal.c.occurred_at >= datetime.combine(parsed_from, time.min, tzinfo=ZONE))
     if parsed_to:
-        filters.append(journal.c.occurred_at < datetime.combine(parsed_to + timedelta(days=1), time.min, tzinfo=timezone.utc))
+        filters.append(journal.c.occurred_at <= datetime.combine(parsed_to, time.max, tzinfo=ZONE))
 
     total = await session.scalar(
         select(func.count()).select_from(journal).where(*filters)
@@ -829,7 +848,7 @@ async def admin_audit_page(
             "event": row,
             "actor_name": row.actor_name or "Не указан",
             "actor_username": row.actor_username or "",
-            "event_label": AUDIT_EVENT_LABELS.get(row.event_type, row.event_type),
+            "event_label": _audit_event(row.event_type, row.payload),
             "object_label": _audit_object_label(row.aggregate_type, row.payload, object_names.get((row.aggregate_type, row.aggregate_id))),
             "result_label": _audit_result(row.payload, row.event_type),
         }
@@ -852,6 +871,19 @@ async def admin_audit_page(
         "date_from": date_from,
         "date_to": date_to,
     }
+    filter_summary = []
+    if event_type:
+        filter_summary.append(("Событие", AUDIT_EVENT_LABELS.get(event_type, "Другой тип события")))
+    if aggregate_type:
+        filter_summary.append(("Объект", AUDIT_OBJECT_LABELS.get(aggregate_type, "Другой тип объекта")))
+    if actor_id:
+        actor_name = next((a.full_name for a in actors if a.id == actor_id), "Не найден")
+        filter_summary.append(("Инициатор", actor_name))
+    if parsed_from:
+        filter_summary.append(("С", parsed_from.strftime("%d.%m.%Y")))
+    if parsed_to:
+        filter_summary.append(("По", parsed_to.strftime("%d.%m.%Y")))
+
     def page_url(target_page: int) -> str:
         params = {key: value for key, value in query.items() if value}
         params["page"] = target_page
@@ -865,7 +897,7 @@ async def admin_audit_page(
             selected_event_type=event_type, selected_aggregate_type=aggregate_type,
             selected_actor_id=str(actor_id) if actor_id else "",
             date_from=date_from, date_to=date_to, page=page,
-            total=total, page_size=page_size,
+            total=total, page_size=page_size, filter_summary=filter_summary,
             has_previous=page > 1, has_next=page * page_size < total,
             previous_url=page_url(page - 1), next_url=page_url(page + 1),
         ),

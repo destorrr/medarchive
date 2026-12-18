@@ -2,7 +2,7 @@
 {% block title %}Курьеры — Администрирование{% endblock %}
 {% block content %}
 {% if creating or selected_item %}
-<a class="btn btn-secondary" href="/admin/couriers">← К списку</a>
+<a class="btn btn-secondary" href="/admin/couriers" data-list-back>← К списку</a>
 <h1 class="admin-v6-detail-heading">Курьеры</h1>
 <form class="admin-v6-form" method="post" action="{{ '/admin/couriers/' ~ selected_item.id ~ '/edit' if selected_item else '/admin/couriers' }}">
     <input type="hidden" name="command_id" value="{{ command_key() }}">

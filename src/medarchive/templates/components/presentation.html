@@ -21,6 +21,9 @@
     <ul class="analytics-legend">
         {% for item in series %}<li>{{ item.label }}: <strong>{{ item.total }}</strong></li>{% endfor %}
     </ul>
+    {% if series|sum(attribute='total') == 0 %}
+    <p class="muted">За выбранный период движения нет.</p>
+    {% else %}
     <div class="analytics-chart" role="img" aria-label="{{ title }}. {% for item in series %}{{ item.label }}: {% for point in item.points %}{{ point.label }} — {{ point.count }}; {% endfor %}{% endfor %}">
         {% for point in series[0].points %}
         {% set index = loop.index0 %}
@@ -37,6 +40,7 @@
         </div>
         {% endfor %}
     </div>
+    {% endif %}
     <details>
         <summary>Значения по периодам</summary>
         <div class="table-wrap" role="region" tabindex="0" aria-label="{{ title }} — значения">

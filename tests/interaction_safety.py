@@ -341,16 +341,12 @@ def test_scan_and_dispatch(examples, ui):
             page.screenshot(path=out / "scan-choice.png")
         return field, target
 
-    for role, path in [("branch", "/packing?box_id="), ("archive", "/placement?selected_box="),
-                       ("central", "/central/packing?box_id=")]:
+    for role, path in [("branch", "/packing?box_id="), ("central", "/central/packing?box_id=")]:
         page = open_as(role)
         if role == "branch":
             page.goto(url + "/packing")
             cancel(page, page.locator('form[action="/packing/write-off-box"] button:enabled').first)
         field, target = scan(page, role, path)
-        if role == "archive":
-            cancel(page, page.locator('form[action="/placement/write-off-box"] button'))
-            field, target = scan(page, role, "/storage?box_id=")
         with page.expect_navigation():
             target.locator("form").filter(has_text="2022").locator("button").click()
         expect(field).to_be_focused()
@@ -362,6 +358,34 @@ def test_scan_and_dispatch(examples, ui):
         if role == "branch":
             cancel(page, page.locator('form[action="/packing/remove-card"] button'))
 
+    archive_page = open_as("archive")
+    box = boxes["archive"]
+    archive_page.goto(url + "/placement?selected_box=" + box)
+    expect(archive_page.locator('[name="qr_payload"]')).to_have_count(0)
+    batch = archive_page.locator("#batch-place")
+    choice = archive_page.locator('input[form="batch-place"]')
+    expect(batch.locator("[data-box-count]")).to_have_text("Выбрано: 0")
+    expect(batch.locator("button[type=submit]")).to_be_disabled()
+    choice.check()
+    expect(batch.locator("[data-box-count]")).to_have_text("Выбрано: 1")
+    batch.locator("select").select_option(index=1)
+    expect(batch.locator("button[type=submit]")).to_be_enabled()
+    batch.locator("[data-clear-boxes]").click()
+    expect(choice).not_to_be_checked()
+    expect(batch.locator("[data-box-count]")).to_have_text("Выбрано: 0")
+    expect(batch.locator("button[type=submit]")).to_be_disabled()
+    cancel(archive_page, archive_page.locator('form[action="/placement/write-off-box"] button'))
+    archive_page.goto(url + "/storage?box_id=" + box)
+    expect(archive_page.locator('[name="qr_payload"]')).to_have_count(0)
+    manual = archive_page.locator('form[action="/placement/add-card"]')
+    manual.locator("select").select_option(str(cards["archive", 2022]))
+    manual.get_by_role("button", name="Добавить карту").click()
+    expect(archive_page.locator(".flash-success")).to_be_visible()
+    assert read("select count(*), min(card_id::text) from box_card_memberships where box_id=$1",
+                box) == (1, str(cards["archive", 2022]))
+    archive_page.screenshot(path=out / "archive-manual-packing.png", full_page=True)
+
+    page = open_as("central")
     box = boxes["central"]
     for origin in ("packing", "transfer"):
         page.goto(url + "/central/" + origin)
@@ -369,8 +393,11 @@ def test_scan_and_dispatch(examples, ui):
         courier = form.locator("select[name=courier_id]")
         choice = courier.select_option(index=1)[0]
         dest = form.locator("[name=to_location_id]")
+        expect(dest).to_have_attribute("type", "hidden")
+        assert dest.input_value() and "Архив" in page.locator("main").inner_text()
+        expect(form.locator("select")).to_have_count(1)
         if origin == "transfer":
-            dest.select_option(index=1)
+            assert dest.input_value() == destination
             form.locator("button").click()
             expect(form.locator("input[type=checkbox]").first).to_be_focused()
             expect(form.get_by_role("alert")).to_have_count(1)
@@ -402,7 +429,7 @@ def test_scan_and_dispatch(examples, ui):
 
 
 def test_directory_and_placement(examples, ui):
-    url, suffix, _, placed, _, _, _, branch = examples
+    url, suffix, _, placed, _, cards, _, branch = examples
     open_as, out = ui
     page = open_as("admin")
 
@@ -465,20 +492,62 @@ def test_directory_and_placement(examples, ui):
 
     page = open_as("archive")
     page.goto(url + "/placement?selected_box=" + placed)
+    # No reservation: the old exceptional form must not be offered, but
+    # a forged POST remains forbidden by the protected command.
+    expect(page.locator('form[action="/placement/correct-box"]')).to_have_count(0)
+    move = page.locator('form[action="/placement/move-box"]')
+    choice = move.locator("select[name=shelf_id]").select_option(index=1)[0]
+    previous = read("select shelf_id::text from box_placements where removed_at is null and box_id=$1", placed)
+    rejection = page.request.post(url + "/placement/correct-box", form={
+        "box_id": placed, "shelf_id": choice, "reason_code": "wrong_shelf",
+    })
+    assert rejection.ok and "Используйте обычное перемещение коробки" in rejection.text()
+    assert read("select shelf_id::text from box_placements where removed_at is null and box_id=$1", placed) == previous
+    page.goto(url + "/storage?box_id=" + placed)
+    expect(page.get_by_role("button", name="Переместить", exact=True)).to_be_visible()
+    expect(page.get_by_role("link", name="Исправить фактическое размещение")).to_have_count(0)
+
+    # Seed a real reservation through existing commands in the disposable DB.
+    async def reserve():
+        from uuid import UUID
+        from medarchive.services.postgresql_grouped_requests import PostgreSQLGroupedRequests
+        engine = create_async_engine(DATABASE_URL)
+        try:
+            async with AsyncSession(engine) as db:
+                archive_id = await db.scalar(text("select id from users where username=:n"),
+                                             {"n": f"browser-archive-{suffix}"})
+                central_id = await db.scalar(text("select id from users where username=:n"),
+                                             {"n": f"browser-central-{suffix}"})
+                await PostgreSQLShipmentWorkflow(db).add_card_to_box(
+                    actor_id=archive_id, box_id=UUID(placed), card_id=cards["archive", 2021])
+                parent = await db.scalar(text("select id from archive_requests where requested_by=:u and status='draft'"),
+                                         {"u": central_id})
+                grouped = PostgreSQLGroupedRequests(db)
+                await grouped.edit_draft(request_id=parent, actor_id=central_id, card_ids=[cards["archive", 2021]])
+                await grouped.submit(request_id=parent, actor_id=central_id)
+                await db.commit()
+        finally:
+            await engine.dispose()
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(asyncio.run, reserve()).result()
+    page.reload()
+    expect(page.get_by_role("button", name="Переместить", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name="Снять с полки")).to_have_count(0)
+    page.get_by_role("link", name="Исправить фактическое размещение").click()
+    expect(page.locator('form[action="/placement/move-box"]')).to_have_count(0)
+    expect(page.locator('input[form="batch-move"]')).to_have_count(0)
     page.get_by_text("Исправить фактическое размещение", exact=True).click()
-    form = page.locator('form[action="/placement/correct-box"]').filter(has=page.locator(f'[value="{placed}"]'))
+    form = page.locator('form[action="/placement/correct-box"]')
     shelf = form.locator("select[name=shelf_id]")
     choice = shelf.select_option(index=1)[0]
     form.locator("[name=reason_code]").select_option("wrong_shelf")
+    page.screenshot(path=out / "placement.png")
     with page.expect_navigation():
         form.locator("button").click()
-    expect(page.get_by_role("alert")).to_have_count(1)
-    expect(form.get_by_role("alert")).to_contain_text("Используйте обычное перемещение коробки")
-    expect(shelf).to_have_value(choice)
-    expect(shelf).to_be_focused()
-    expect(form.locator("[name=reason_code]")).to_have_value("wrong_shelf")
-    assert read("select shelf_id::text from box_placements where removed_at is null and box_id=$1", placed) != (choice,)
-    page.screenshot(path=out / "placement.png")
+    expect(page.locator(".flash-success")).to_contain_text("Размещение исправлено")
+    assert read("select shelf_id::text from box_placements where removed_at is null and box_id=$1", placed) == (choice,)
+    assert read("select count(*) from archive_request_items where card_id=$1 and reservation_active", str(cards["archive", 2021])) == (1,)
+
 
 
 def test_unconfirmed_navigation(examples, ui):

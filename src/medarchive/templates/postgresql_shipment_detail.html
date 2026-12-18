@@ -3,10 +3,10 @@
 {% if central_outgoing %}
 <section class="co-v11-request">
 {% set labels = {'draft':'Черновик','in_transit':'Передано курьеру','received':'Получено архивом','partially_received':'Частично получено архивом','cancelled':'Отменено','exception':'Инцидент'} %}
-<h1>Отправление № {{ shipment.number }}</h1><a class="btn btn-secondary" href="/shipments">← К отправлениям</a>
-<p><b>Создано:</b> {{ shipment.created_at.strftime('%d.%m.%Y %H:%M') }} · <b>Курьер:</b> {{ shipment.courier }} · <span class="co-tag" data-state="{{ shipment.status }}">{{ labels.get(shipment.status,shipment.status_label) }}</span></p>
+<h1>Отправление № {{ shipment.number }}</h1><a class="btn btn-secondary" href="/shipments" data-list-back>← К отправлениям</a>
+<p><b>Создано:</b> {{ shipment.created_at|local_time }} · <b>Курьер:</b> {{ shipment.courier }} · <span class="co-tag" data-state="{{ shipment.status }}">{{ labels.get(shipment.status,shipment.status_label) }}</span></p>
 <h3>Коробки</h3>
-{% for box in boxes %}<div class="co-item">{{ box.box_number }} · {{ box.cards|length }} карт · {{ 'Принята архивом' if box.received_at or shipment.status == 'received' else 'В пути' if shipment.handed_over_at else 'В ЦО' }}
+{% for box in boxes %}<div class="co-item">{{ box.box_number }} · {{ box.cards|length|quantity('карта') }} · {{ 'Принята архивом' if box.received_at or shipment.status == 'received' else 'В пути' if shipment.handed_over_at else 'В ЦО' }}
 <details><summary>Состав коробки</summary>
 {% for card in box.cards %}<p>{{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</p>{% endfor %}
 </details></div>{% else %}<p class="co-muted">Нет коробок.</p>{% endfor %}
@@ -22,7 +22,7 @@
     <h1>Отправление № {{ shipment.number }}</h1>
     <p class="page-description">Сведения о маршруте, курьере, составе.</p></div>
 {% if show_history %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/shipment/{{ shipment.id }}">История</a>{% endif %}
-  <a class="btn btn-secondary" href="{{ '/transfer#sent-register' if role_label == 'Филиал' else '/shipments' }}">К списку</a>
+  <a class="btn btn-secondary" href="{{ '/transfer#sent-register' if role_label == 'Филиал' else '/shipments' }}" data-list-back>К списку</a>
 </header>
 <section class="shipment-detail-grid">
   <article class="card shipment-summary">
@@ -31,11 +31,12 @@
       <div><dt>Откуда</dt><dd>{{ shipment.source }}</dd></div>
       <div><dt>Куда</dt><dd>{{ shipment.destination }}</dd></div>
       <div><dt>Курьер</dt><dd>{{ shipment.courier }}</dd></div>
-      <div><dt>Создано</dt><dd>{{ shipment.created_at.strftime("%d.%m.%Y %H:%M") if shipment.created_at else "—" }}</dd></div>
-      <div><dt>Передано курьеру</dt><dd>{{ shipment.handed_over_at.strftime("%d.%m.%Y %H:%M") if shipment.handed_over_at else "—" }}</dd></div>
-      <div><dt>Принято</dt><dd>{{ shipment.received_at.strftime("%d.%m.%Y %H:%M") if shipment.received_at else "—" }}</dd></div>
-      <div><dt>Состав</dt><dd>{{ shipment.box_count }} коробок · {{ shipment.card_count }} карт</dd></div>
+      <div><dt>Создано</dt><dd>{{ shipment.created_at|local_time if shipment.created_at else "—" }}</dd></div>
+      <div><dt>Передано курьеру</dt><dd>{{ shipment.handed_over_at|local_time if shipment.handed_over_at else "—" }}</dd></div>
+      <div><dt>Принято</dt><dd>{{ shipment.received_at|local_time if shipment.received_at else "—" }}</dd></div>
+      <div><dt>Состав</dt><dd>{{ shipment.box_count|quantity('коробка') }} · {{ shipment.card_count|quantity('карта') }}</dd></div>
     </dl>
+    {% if courier_change_request %}<a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ courier_change_request }}#change-courier">Изменить курьера</a>{% endif %}
     {% if shipment.exception_note %}<div class="shipment-exception"><strong>Инцидент</strong><p>{{ shipment.exception_note }}</p></div>{% endif %}
   </article>
   <article class="card shipment-manifest">

@@ -70,7 +70,7 @@ async def workspaces(postgres_browser_server):
 
 
 # Same persistent profile preference and CSS viewport sweep as p07/lab/capture.py.
-def browser_context(pw, profile, zoom):
+def browser_context(pw, profile, zoom, timezone_id="Asia/Krasnoyarsk"):
     default = profile / "Default"
     default.mkdir(parents=True)
     (default / "Preferences").write_text(json.dumps({
@@ -80,7 +80,7 @@ def browser_context(pw, profile, zoom):
     return pw.chromium.launch_persistent_context(
         profile, channel="chromium", executable_path=os.getenv("MEDARCHIVE_CHROMIUM_EXECUTABLE"),
         headless=True, locale="ru-RU", reduced_motion="reduce",
-        timezone_id="Asia/Krasnoyarsk", device_scale_factor=1, viewport=dict(width=width, height=height),
+        timezone_id=timezone_id, device_scale_factor=1, viewport=dict(width=width, height=height),
     )
 
 
@@ -112,11 +112,16 @@ def screens(box, placed):
 
 
 def prepare(page, key):
+    if key.startswith("archive-"):
+        expect(page.locator('[name="qr_payload"], [data-lookup="scan"], [action$="/resolve-qr"]')).to_have_count(0)
+        assert "сканир" not in page.locator("main").inner_text().lower()
     if key == "admin-profile":
         page.locator("[data-admin-user] a.btn").first.click()
         page.locator(".admin-v6-tabs").wait_for()
     if key == "archive-placement":
-        page.locator("details").filter(has=page.locator('form[action="/placement/correct-box"]')).locator("summary").click()
+        # The Q39 fixture has an empty, unreserved box. Correction must not be offered.
+        expect(page.locator('form[action="/placement/correct-box"]')).to_have_count(0)
+        expect(page.locator('form[action="/placement/move-box"]')).to_have_count(1)
     if key == "branch-mixed":
         page.locator('[name="packing_mode"]').select_option("mixed")
     if key in ("central-draft", "branch-draft"):
@@ -154,7 +159,7 @@ def check_components(page, key):
                 return range.getClientRects().length === 1;
             }""")
     if key == "archive-placement":
-        links = page.locator("tr:has(details[open]) .ma-print-actions a")
+        links = page.locator('tr:has(form[action="/placement/move-box"]) .ma-print-actions a')
         assert links.count() == 2 and all(link.is_visible() for link in links.all())
         links.first.focus()
         page.keyboard.press("Tab")
@@ -366,7 +371,9 @@ def compare_visuals(out):
     # synthetic IDs and per-platform font metrics. Geometry has separate gates.
     for key in ("branch-boxes", "branch-requests", "central-requests", "archive-placement", "admin-home"):
         filename = f"{key}-100.png"
-        with Image.open(AUDIT / "design-system/after" / filename) as ref, Image.open(out / filename) as current:
+        # F16: an empty, unreserved box has no exceptional correction form.
+        baseline = "workspaces/baseline" if key == "archive-placement" else "design-system/after"
+        with Image.open(AUDIT / baseline / filename) as ref, Image.open(out / filename) as current:
             assert current.width == ref.width == 1366
             assert abs(current.height - ref.height) <= 48, key
             diff = ImageChops.difference(

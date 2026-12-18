@@ -346,10 +346,20 @@ async def test_ambiguous_qr_requires_scoped_uuid_choice(pg_session, role, action
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             client.cookies.set("session", get_auth().create_session_token(user))
             choices = await client.post("/packing/resolve-qr", data={"box_id": str(box.id), "qr_payload": payload})
-            assert choices.status_code == 200 and choices.text.count(f'action="{action}"') == 2
-            assert all(str(field) in choices.text for field in
-                       (cards[0].id, cards[1].id, 2022, 2023, branch.name, location.name))
-            assert str(cards[2].id) not in choices.text
+            if role == "archive":
+                assert choices.status_code == 403
+                for path in (f"/placement?selected_box={box.id}", f"/storage?box_id={box.id}"):
+                    manual = await client.get(path)
+                    assert manual.status_code == 200
+                    assert 'name="qr_payload"' not in manual.text
+                    assert f'action="{action}"' in manual.text
+                    assert all(str(card.id) in manual.text for card in cards[:2])
+                    assert str(cards[2].id) not in manual.text
+            else:
+                assert choices.status_code == 200 and choices.text.count(f'action="{action}"') == 2
+                assert all(str(field) in choices.text for field in
+                           (cards[0].id, cards[1].id, 2022, 2023, branch.name, location.name))
+                assert str(cards[2].id) not in choices.text
             members = select(BoxCardMembership.card_id).where(BoxCardMembership.box_id == box.id)
             assert not await session.scalar(members)
             result = await client.post(action, data={"box_id": str(box.id), "card_id": str(cards[1].id)})
