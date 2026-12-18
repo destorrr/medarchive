@@ -3648,6 +3648,7 @@ async def test_i03_password_reset_and_required_change():
         pytest.skip("MEDARCHIVE_DATABASE_URL is not configured")
     from medarchive.adapters.postgresql.models import AdminSecurityAudit
     from medarchive.dependencies import get_auth, get_pg_session
+    from medarchive.services.postgresql_bootstrap import ensure_system_locations
 
     app = create_app(Config(database_url=DATABASE_URL, postgres_enabled=True,
                             auth_backend="postgresql", secret_key="credential-test-secret"))
@@ -3661,6 +3662,7 @@ async def test_i03_password_reset_and_required_change():
 
     app.dependency_overrides[get_pg_session] = override_session
     try:
+        await ensure_system_locations(session)
         auth = get_auth()
         suffix = uuid.uuid4().hex
         actor = User(username="reset-admin-" + suffix, full_name="Admin", role="admin",
@@ -3677,11 +3679,14 @@ async def test_i03_password_reset_and_required_change():
             url = f"/api/admin/users/{target.id}/reset-password"
             denied = await client.post(url, json={"admin_password": "wrong-password"})
             assert denied.status_code == 403
+            await session.refresh(target)
             assert not target.password_change_required
             result = await client.post(url, json={"admin_password": "admin-password"})
             assert result.status_code == 200, result.text
             temporary = result.json()["temporary_password"]
             assert result.headers["cache-control"] == "no-store"
+            # On 0072 the protected SQL command updates the row outside the identity map.
+            await session.refresh(target)
             assert auth.verify_password(temporary, target.password_hash)
             assert target.password_change_required
             assert target.session_version == 1
@@ -3692,6 +3697,7 @@ async def test_i03_password_reset_and_required_change():
             assert (await client.get("/password/change")).status_code == 200
             result = await client.post("/password/change", data={"new_password": "new-password"})
             assert result.status_code == 303, result.text
+            await session.refresh(target)
             assert not target.password_change_required
             assert target.session_version == 2
             assert auth.verify_password("new-password", target.password_hash)

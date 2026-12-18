@@ -1,4 +1,4 @@
-"""P07-06B. Run explicitly on 0071, never against the historical CI schema."""
+"""P07-06B. Run explicitly on the current head, never against the historical CI schema."""
 from base64 import b64decode
 import json
 import math
@@ -135,10 +135,6 @@ def prepare(page, key):
         if key == "branch-edit":
             page.get_by_role("button", name="Изменить выбор").click()
             assert COURIER in page.locator("#selected-courier").inner_text()
-
-
-REVIEW = {"branch-boxes", "branch-requests", "branch-transfer", "branch-assigned",
-          "archive-placement", "central-requests", "admin-home", "admin-analytics", "admin-couriers"}
 
 
 def rectangles(page, selector):
@@ -330,7 +326,7 @@ def test_q39(workspaces, tmp_path):
                         prepare(page, key)
                         page.mouse.move(0, 0)
                         page.evaluate("window.scrollTo(0,0)")
-                        if zoom in CAPTURES and key in REVIEW:
+                        if zoom in CAPTURES:
                             # A new page inherits the fixed context viewport, with no
                             # previous resize, focus traversal or scroll position.
                             with context.new_page() as visual:

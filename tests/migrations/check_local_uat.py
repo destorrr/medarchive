@@ -1,5 +1,6 @@
 """Run only from the isolated P06 launcher. No external credentials or dump files."""
 import asyncio
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -141,6 +142,7 @@ async def journey(runtime, archive_password):
             ("central_office", "archive", office, archive, "co_to_archive"),
             ("archive", "central_office", archive, office, "archive_co"),
         ]
+        measured = {}
         for source, target, sender, receiver, route in routes:
             async with db.transaction() as s:
                 flow = PostgreSQLShipmentWorkflow(s)
@@ -195,6 +197,8 @@ async def journey(runtime, archive_password):
                 require(all(owners[c].subject_id == locations[target] for c in cards), "recipient")
                 stats = await movement_series(s, route=route)
                 require([m["total"] for m in stats] == [1, 2, 2] and stats[0]["mismatches"] == 1, route)
+                measured[route] = dict(totals=[m["total"] for m in stats], mismatches=stats[0]["mismatches"],
+                                       corrections=stats[0]["corrections"])
                 if sender == archive:
                     require(await s.scalar(text("SELECT status FROM archive_requests WHERE id=:r"),
                                            {"r": rid}) == "completed", "request")
@@ -216,8 +220,45 @@ async def journey(runtime, archive_password):
         async with db.transaction() as s:
             card = await PostgreSQLCardCustodyWorkflow(s).return_to_central_office(card_id=cards[0], actor_id=office)
             require(card.custody_status == "available" and card.service_year == 2024, "custody")
+        return measured
     finally:
         await db.close()
+
+
+HISTORY_COMMAND = """
+    SELECT medarchive_set_permission_command($1,$2,'history_view',$3,$4,$4)::text
+"""
+
+
+async def competing_grants(runtime, admin):
+    """Same command in independent runtime sessions must persist just once."""
+    inspector = await asyncpg.connect(admin)
+    try:
+        actor = await inspector.fetchval("SELECT id FROM users WHERE username='uat-admin'")
+        target, version = await inspector.fetchrow("SELECT id,session_version FROM users WHERE username='uat-a'")
+        key = uuid4()
+        barrier = asyncio.Barrier(2)
+
+        async def grant():
+            conn = await asyncpg.connect(runtime)
+            try:
+                await barrier.wait()
+                return await conn.fetchval(HISTORY_COMMAND, actor, target, True, key)
+            finally:
+                await conn.close()
+
+        first, second = await asyncio.wait_for(asyncio.gather(grant(), grant()), timeout=20)
+        require(first == second and json.loads(first)["result_code"] == "success", "history grant race")
+        require(await inspector.fetchval("""
+            SELECT (SELECT count(*) FROM command_ledger WHERE command_id=$1)=1
+               AND (SELECT count(*) FROM user_permissions WHERE user_id=$2 AND permission_code='history_view')=1
+               AND (SELECT count(*) FROM admin_security_audit WHERE target_user_id=$2 AND actor_user_id=$3
+                    AND event_type='admin.permission_granted' AND payload->>'permission_code'='history_view')=1
+               AND (SELECT session_version FROM users WHERE id=$2)=$4
+        """, key, target, actor, version), "duplicate grant, audit or unexpected logout")
+        return actor, target, key, first
+    finally:
+        await inspector.close()
 
 
 async def verify(passwords, docker, admin):
@@ -231,22 +272,34 @@ async def verify(passwords, docker, admin):
     finally:
         await conn.close()
     await http_checks(passwords, box)
-    await journey(os.environ["MEDARCHIVE_DATABASE_URL"], passwords["uat-archive"])
+    measured = await journey(os.environ["MEDARCHIVE_DATABASE_URL"], passwords["uat-archive"])
     grants = Path(__file__).resolve().parents[2] / "db/postgresql/grant-backup-read.sql"
     subprocess.run(docker + ["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "medarchive_uat"],
                    text=True, input="SET ROLE medarchive_owner;\n" + grants.read_text(), check=True)
+    actor, target, key, original = await competing_grants(runtime, admin)
     source = await snapshot(admin)
     # A second database in the same disposable cluster retains cluster-wide roles.
     dump = subprocess.check_output(docker + ["pg_dump", "-Fc", "-U", "medarchive_backup", "medarchive_uat"])
     subprocess.run(docker + ["createdb", "-U", "postgres", "uat_restore"], check=True)
     subprocess.run(docker + ["pg_restore", "-U", "postgres", "-d", "uat_restore", "--exit-on-error"],
                    input=dump, check=True)
-    restored = await snapshot(admin.rsplit("/", 1)[0] + "/uat_restore")
+    copy = admin.rsplit("/", 1)[0] + "/uat_restore"
+    restored = await snapshot(copy)
     require(source[0] == restored[0], "0072 catalog/ACL mismatch")
     require(source[1] == restored[1], "0072 data mismatch")
     conn = await asyncpg.connect(runtime.rsplit("/", 1)[0] + "/uat_restore")
     try:
         await runtime_boundary(conn)
+        require(await conn.fetchval(HISTORY_COMMAND, actor, target, True, key) == original,
+                "restored grant lost its original response")
+        conflict = await conn.fetchval(HISTORY_COMMAND, actor, target, False, key)
+        require(json.loads(conflict)["result_code"] == "idempotency_key_reused", "restored command key reused")
     finally:
         await conn.close()
+    require(await snapshot(copy) == source, "replay modified restored data or ACL")
+    if directory := os.getenv("RUNNER_TEMP"):
+        report = dict(revision=HEAD, routes=measured, restored_relations=len(source[1]),
+                      history_grants=1, grant_audit=1, restored_replay=True, catalog_acl_equal=True)
+        (Path(directory) / "p07-runtime.json").write_text(json.dumps(report, indent=2))
+    print("P07-08: concurrent history_view grant, single ledger/audit and restored replay passed")
     print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0072 restore passed")

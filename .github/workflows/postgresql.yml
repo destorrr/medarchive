@@ -184,11 +184,11 @@ jobs:
       - name: P07-06A Q15 form, HTTP, protected commands and SQL guards
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
-        run: python -m pytest -p tests.p06_required -q -rs tests/test_q15_year.py tests/adapters/test_q15_year.py
+        run: python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-year.xml" tests/test_q15_year.py tests/adapters/test_q15_year.py
       - name: Test current protected commands and HTTP on committed target schema
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
-        run: python -m pytest -p tests.p06_required -q -rs tests/adapters/test_postgresql_box_logistics.py tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py tests/routers/test_postgresql_packing_integration.py
+        run: python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-commands.xml" tests/adapters/test_postgresql_box_logistics.py tests/adapters/test_postgresql_card_writeoff_execution.py tests/routers/test_postgresql_writeoff.py tests/routers/test_postgresql_analytics.py tests/services/test_postgresql_bootstrap.py tests/adapters/test_postgresql_card_correction.py tests/adapters/test_postgresql_protected_custody.py tests/adapters/test_postgresql_protected_intake.py tests/adapters/test_postgresql_protected_packing.py tests/adapters/test_postgresql_protected_drafts.py tests/adapters/test_postgresql_protected_grouped.py tests/adapters/test_postgresql_protected_storage.py tests/adapters/test_postgresql_protected_directory.py tests/routers/test_postgresql_grouped_http.py tests/routers/test_postgresql_packing_integration.py
       - name: P07-07A history ACL, live revocation, keyset and Q39
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_history
@@ -196,7 +196,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_history
           alembic upgrade head
-          python -m pytest -p tests.p06_required -q -rs tests/history_contract.py tests/history_browser.py
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-history.xml" tests/history_contract.py tests/history_browser.py
       - name: Publish P07-07A history evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -212,8 +212,8 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_workspaces
           alembic upgrade head
-          python -m pytest -p tests.p06_required -q -rs tests/routers/test_postgresql_admin_integration.py::test_admin_audit_page_filters_and_renders_append_only_events_on_postgresql tests/routers/test_postgresql_admin_integration.py::test_v6_audit_presentation_preserves_historical_names_and_known_outcomes
-          python -m pytest -p tests.p06_required -q -rs tests/remaining_workspaces.py
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-audit.xml" tests/routers/test_postgresql_admin_integration.py::test_admin_audit_page_filters_and_renders_append_only_events_on_postgresql tests/routers/test_postgresql_admin_integration.py::test_v6_audit_presentation_preserves_historical_names_and_known_outcomes tests/routers/test_postgresql_admin_integration.py::test_i03_password_reset_and_required_change
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-workspaces.xml" tests/remaining_workspaces.py
       - name: Publish P07-07B workspace evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -230,7 +230,7 @@ jobs:
           python -m pip install PyMuPDF==1.26.6
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_print
           alembic upgrade head
-          python -m pytest -p tests.p06_required -q -rs tests/printing.py
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-print.xml" tests/printing.py
       - name: Publish A4 originals, pages and preview matrix
         if: always()
         uses: actions/upload-artifact@v4
@@ -246,7 +246,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_interactions
           alembic upgrade head
-          python -m pytest -p tests.p06_required -q -rs tests/interaction_safety.py
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-interactions.xml" tests/interaction_safety.py
       - name: Publish P07-06C interaction evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -262,7 +262,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_q39
           alembic upgrade head
-          python -m pytest -p tests.p06_required -q -rs tests/q39_workspaces.py
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-q39.xml" tests/q39_workspaces.py
       - name: Publish Q39 screenshots and geometry
         if: always()
         uses: actions/upload-artifact@v4
@@ -275,7 +275,7 @@ jobs:
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target
           MEDARCHIVE_UI_ARTIFACTS: ${{ runner.temp }}/medarchive-ui-artifacts
-        run: python -m pytest -p tests.p06_required -q -rs tests/test_postgresql_ui_browser_workspaces.py
+        run: python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-browser.xml" tests/test_postgresql_ui_browser_workspaces.py
       - name: Publish browser acceptance screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -286,6 +286,22 @@ jobs:
             ${{ runner.temp }}/medarchive-ui-artifacts/p05-*.pdf
           if-no-files-found: ignore
           retention-days: 7
+      - name: P07-08 live dialogs, exceptions and empty states on 0072
+        env:
+          MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_final
+          MEDARCHIVE_FINAL_ARTIFACTS: ${{ runner.temp }}/medarchive-final
+        run: |
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_final
+          alembic upgrade head
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-final.xml" tests/p07_permission_matrix.py tests/final_matrix.py
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-evidence.xml" tests/p07_evidence_checks.py
+      - name: P07-08 diagnostics on a failed sweep
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medarchive-final-diagnostics
+          path: ${{ runner.temp }}/medarchive-final/
+          retention-days: 14
       - name: P06 disposable PG16 UAT, real runtime login and recovery on 0072
         run: python scripts/local_uat.py --check
       - name: Verify encrypted PostgreSQL backup and restore
@@ -338,3 +354,17 @@ jobs:
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_restore_check" -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.domain_events') IS NOT NULL AND to_regclass('public.shipments') IS NOT NULL" | grep -qx t
           dropdb --host=localhost --username=medarchive medarchive_restore_check
           rm -f "$decrypted_file" "$RUNNER_TEMP/medarchive-test.agekey"
+      - name: Verify the P07-08 control set for this checkout
+        env:
+          P07_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python scripts/p07_evidence.py
+          cd "$RUNNER_TEMP/p07-08"
+          sha256sum --check --quiet SHA256SUMS
+      - name: Publish unified P07-08 evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: medarchive-p07-08-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/p07-08/
+          if-no-files-found: error
+          retention-days: 14

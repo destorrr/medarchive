@@ -1,0 +1,557 @@
+{
+  "application": "0b3a46b29d71f004952db45ac09313a7b0657a0a",
+  "base": "268b70a7f34b0aea50b2cb1670503e593c51307c",
+  "source": "local targeted tests, synthetic data",
+  "counts": {
+    ".md": 2,
+    ".png": 532,
+    ".jsonl": 5,
+    ".json": 12,
+    ".pdf": 29,
+    "unique.pdf": 29,
+    "unique.png": 505,
+    "pages": 41
+  },
+  "measurements": 2100,
+  "sizes": [
+    [
+      1920,
+      1080
+    ],
+    [
+      1536,
+      864
+    ],
+    [
+      1366,
+      768
+    ],
+    [
+      1280,
+      720
+    ],
+    [
+      1024,
+      600
+    ]
+  ],
+  "zoom": [
+    100,
+    125,
+    150
+  ],
+  "measurements_by_state": {
+    "q39": {
+      "branch-boxes": 15,
+      "branch-mixed": 15,
+      "branch-contents": 15,
+      "branch-requests": 15,
+      "branch-draft": 15,
+      "branch-transfer": 15,
+      "branch-assigned": 15,
+      "branch-edit": 15,
+      "branch-shipments": 15,
+      "branch-receive": 15,
+      "archive-home": 15,
+      "archive-placement": 15,
+      "archive-focused": 15,
+      "archive-storage": 15,
+      "archive-occupancy": 15,
+      "archive-requests": 15,
+      "archive-receive": 15,
+      "archive-shipments": 15,
+      "archive-analytics": 15,
+      "central-home": 15,
+      "central-requests": 15,
+      "central-draft": 15,
+      "central-custody": 15,
+      "central-receive": 15,
+      "central-shipments": 15,
+      "central-packing": 15,
+      "central-transfer": 15,
+      "central-analytics": 15,
+      "admin-home": 15,
+      "admin-users": 15,
+      "admin-profile": 15,
+      "admin-new": 15,
+      "admin-branches": 15,
+      "admin-couriers": 15,
+      "admin-sections": 15,
+      "admin-audit": 15,
+      "admin-analytics": 15,
+      "admin-storage": 15,
+      "admin-registry": 15
+    },
+    "workspaces": {
+      "audit-page": 15,
+      "permissions": 15,
+      "archive-permissions": 15,
+      "admin-box": 15,
+      "archive-selection": 15,
+      "filled-box": 15,
+      "occupancy-result": 15,
+      "manual-intake": 15,
+      "branch-search": 15,
+      "branch-matches": 15,
+      "branch-unknown": 15,
+      "central-packing": 15,
+      "central-transfer": 15,
+      "central-matches": 15,
+      "central-unknown": 15
+    },
+    "history": {
+      "admin-writeoff_registry": 15,
+      "admin-landing": 15,
+      "admin-permissions": 15,
+      "admin-registry": 15,
+      "admin-box": 15,
+      "branch-packing": 15,
+      "branch-shipment": 15,
+      "branch-manifest": 15,
+      "central-packing": 15,
+      "central-request": 15,
+      "central-empty": 15,
+      "central-draft": 15,
+      "central-writeoff": 15,
+      "central-review": 15,
+      "central-custody": 15,
+      "archive-incoming": 15,
+      "archive-processing": 15,
+      "archive-register": 15,
+      "archive-search": 15,
+      "archive-card": 15,
+      "archive-receipt": 15,
+      "archive-storage": 15
+    },
+    "final": {
+      "branch-login": 15,
+      "branch-login-error": 15,
+      "branch-password-error": 15,
+      "branch-denied": 15,
+      "branch-year-error": 15,
+      "branch-box-writeoff": 15,
+      "branch-search-empty": 15,
+      "branch-search-pending": 15,
+      "branch-search-error": 15,
+      "branch-search-none": 15,
+      "branch-correction-error": 15,
+      "branch-year-edit": 15,
+      "branch-intake-error": 15,
+      "branch-manual-conflict": 15,
+      "branch-scan-error": 15,
+      "branch-scan-choice": 15,
+      "central-scan-error": 15,
+      "central-scan-choice": 15,
+      "central-packing-error": 15,
+      "central-transfer-error": 15,
+      "central-custody-form": 15,
+      "central-custody-confirm": 15,
+      "central-custody-return": 15,
+      "central-writeoff-empty": 15,
+      "archive-move": 15,
+      "archive-remove-shelf": 15,
+      "archive-box-writeoff": 15,
+      "archive-manifest": 15,
+      "archive-extra-box": 15,
+      "archive-missing-box": 15,
+      "archive-receipt-confirm": 15,
+      "archive-receipt-mismatch": 15,
+      "archive-request-start": 15,
+      "archive-exclude": 15,
+      "archive-not-found": 15,
+      "archive-cancel": 15,
+      "archive-issue": 15,
+      "archive-courier": 15,
+      "archive-handover": 15,
+      "archive-in-transit": 15,
+      "archive-writeoff": 15,
+      "admin-restore-empty": 15,
+      "admin-restore-error": 15,
+      "admin-restore": 15,
+      "admin-incidents": 15,
+      "admin-status": 15,
+      "admin-reset": 15,
+      "admin-shelf-error": 15,
+      "admin-branch-error": 15,
+      "admin-user-error": 15,
+      "admin-audit-empty": 15,
+      "admin-new-courier": 15,
+      "admin-user-history": 15,
+      "branch-receive-incoming": 15,
+      "branch-receive-receipt": 15,
+      "branch-receive-completed": 15
+    },
+    "notices": {
+      "register-changed": 15,
+      "register-offline": 15,
+      "label-changed": 15,
+      "label-offline": 15,
+      "register-denied": 15,
+      "label-denied": 15
+    },
+    "previews": {
+      "label": 15,
+      "register": 15
+    }
+  },
+  "pg16_native": {
+    "revision": "0072_history_view",
+    "routes": {
+      "branch_archive": {
+        "totals": [
+          1,
+          2,
+          2
+        ],
+        "mismatches": 1,
+        "corrections": 0
+      },
+      "archive_branch": {
+        "totals": [
+          1,
+          2,
+          2
+        ],
+        "mismatches": 1,
+        "corrections": 1
+      },
+      "branch_co": {
+        "totals": [
+          1,
+          2,
+          2
+        ],
+        "mismatches": 1,
+        "corrections": 0
+      },
+      "co_to_archive": {
+        "totals": [
+          1,
+          2,
+          2
+        ],
+        "mismatches": 1,
+        "corrections": 0
+      },
+      "archive_co": {
+        "totals": [
+          1,
+          2,
+          2
+        ],
+        "mismatches": 1,
+        "corrections": 0
+      }
+    },
+    "restored_relations": 32,
+    "history_grants": 1,
+    "grant_audit": 1,
+    "restored_replay": true,
+    "catalog_acl_equal": true
+  },
+  "documents": {
+    "register-0": {
+      "pages": 1,
+      "min_font_pt": 10.99,
+      "rows": [
+        0
+      ]
+    },
+    "register-1": {
+      "pages": 1,
+      "min_font_pt": 10.99,
+      "rows": [
+        1
+      ]
+    },
+    "register-72": {
+      "pages": 7,
+      "min_font_pt": 10.99,
+      "rows": [
+        11,
+        11,
+        11,
+        11,
+        11,
+        11,
+        6
+      ]
+    },
+    "register-18": {
+      "pages": 2,
+      "min_font_pt": 10.99,
+      "rows": [
+        11,
+        7
+      ]
+    },
+    "register-18-zoom100": {
+      "pages": 2,
+      "min_font_pt": 10.99,
+      "rows": [
+        11,
+        7
+      ]
+    },
+    "register-18-print80": {
+      "pages": 2,
+      "min_font_pt": 8.8,
+      "rows": [
+        11,
+        7
+      ]
+    },
+    "register-18-print125": {
+      "pages": 2,
+      "min_font_pt": 11.01,
+      "rows": [
+        11,
+        7
+      ]
+    },
+    "label-0": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "label-1": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "label-72": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "label-18": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "label-18-zoom100": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "label-18-print80": {
+      "pages": 1,
+      "min_font_pt": 20.8,
+      "rows": []
+    },
+    "label-18-print125": {
+      "pages": 1,
+      "min_font_pt": 26.03,
+      "rows": []
+    },
+    "register-18-zoom125": {
+      "pages": 2,
+      "min_font_pt": 10.99,
+      "rows": [
+        11,
+        7
+      ]
+    },
+    "label-18-zoom125": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "register-18-zoom150": {
+      "pages": 2,
+      "min_font_pt": 10.99,
+      "rows": [
+        11,
+        7
+      ]
+    },
+    "label-18-zoom150": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "central-received-label": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "central-own-label": {
+      "pages": 1,
+      "min_font_pt": 72.0,
+      "rows": []
+    },
+    "central-received-register": {
+      "pages": 1,
+      "min_font_pt": 10.99,
+      "rows": [
+        1
+      ]
+    },
+    "central-own-register": {
+      "pages": 1,
+      "min_font_pt": 10.99,
+      "rows": [
+        2
+      ]
+    },
+    "archive-received-label": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "archive-own-label": {
+      "pages": 1,
+      "min_font_pt": 72.0,
+      "rows": []
+    },
+    "archive-received-register": {
+      "pages": 1,
+      "min_font_pt": 10.99,
+      "rows": [
+        1
+      ]
+    },
+    "archive-own-register": {
+      "pages": 1,
+      "min_font_pt": 10.99,
+      "rows": [
+        2
+      ]
+    },
+    "admin-label": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "branch-own-label": {
+      "pages": 1,
+      "min_font_pt": 25.99,
+      "rows": []
+    },
+    "branch-own-register": {
+      "pages": 1,
+      "min_font_pt": 10.99,
+      "rows": [
+        0
+      ]
+    }
+  },
+  "pytest_passed": 90,
+  "pytest_skipped": 0,
+  "from_xml": {
+    "year": [
+      "tests.test_q15_year::test_raw_year[False]",
+      "tests.test_q15_year::test_raw_year[True]",
+      "tests.test_q15_year::test_modes_and_import",
+      "tests.adapters.test_q15_year::test_sql_year",
+      "tests.adapters.test_q15_year::test_http_year",
+      "tests.adapters.test_q15_year::test_mixed_and_calendar_scope"
+    ],
+    "commands": [
+      "tests.adapters.test_postgresql_box_logistics::test_branch_request_correction_and_independent_transfer",
+      "tests.routers.test_postgresql_grouped_http::test_p09_grouped_http_lifecycle[central_office]",
+      "tests.routers.test_postgresql_grouped_http::test_p09_grouped_http_lifecycle[branch]",
+      "tests.routers.test_postgresql_analytics::test_analytics_role_grant_and_filters",
+      "tests.routers.test_postgresql_analytics::test_storage_projection_filters_and_empty_boxes",
+      "tests.routers.test_postgresql_analytics::test_context_history_scope",
+      "tests.routers.test_postgresql_analytics::test_analytics_queue_totals_match_detail",
+      "tests.routers.test_postgresql_analytics::test_protected_permission_command",
+      "tests.adapters.test_postgresql_card_writeoff_execution::test_writeoff_execution_requires_grant_and_preserves_card",
+      "tests.adapters.test_postgresql_card_writeoff_execution::test_writeoff_blocks_packing_and_grouped_reservation",
+      "tests.adapters.test_postgresql_card_writeoff_execution::test_protected_writeoff_runtime",
+      "tests.adapters.test_postgresql_protected_custody::test_protected_custody_round_trip[at_court]",
+      "tests.adapters.test_postgresql_protected_custody::test_protected_custody_round_trip[at_insurance]",
+      "tests.adapters.test_postgresql_protected_custody::test_protected_custody_round_trip[at_external_organization]",
+      "tests.adapters.test_postgresql_protected_grouped::test_protected_grouped_draft",
+      "tests.adapters.test_postgresql_protected_grouped::test_protected_grouped_processing",
+      "tests.adapters.test_postgresql_protected_grouped::test_protected_grouped_fulfillment",
+      "tests.adapters.test_postgresql_protected_grouped::test_protected_grouped_cancel",
+      "tests.adapters.test_postgresql_protected_grouped::test_grouped_draft_ledger_replay",
+      "tests.adapters.test_postgresql_protected_storage::test_protected_storage",
+      "tests.adapters.test_postgresql_protected_storage::test_placement_correction_requires_permission_and_reservation",
+      "tests.adapters.test_postgresql_protected_storage::test_placement_correction_with_active_reservation",
+      "tests.adapters.test_postgresql_protected_storage::test_repack_into_new_box_atomic",
+      "tests.adapters.test_postgresql_protected_storage::test_retired_individual_placement_database_guard"
+    ],
+    "history": [
+      "tests.history_contract::test_history_command",
+      "tests.history_contract::test_scope_and_revocation",
+      "tests.history_contract::test_keyset_snapshots[0]",
+      "tests.history_contract::test_keyset_snapshots[1]",
+      "tests.history_contract::test_keyset_snapshots[50]",
+      "tests.history_contract::test_keyset_snapshots[51]",
+      "tests.history_contract::test_keyset_snapshots[120]",
+      "tests.history_contract::test_scope_loss_between_pages_and_discrepancy_source"
+    ],
+    "audit": [
+      "tests.routers.test_postgresql_admin_integration::test_admin_audit_page_filters_and_renders_append_only_events_on_postgresql",
+      "tests.routers.test_postgresql_admin_integration::test_v6_audit_presentation_preserves_historical_names_and_known_outcomes"
+    ],
+    "workspaces": [
+      "tests.remaining_workspaces::test_krasnoyarsk_and_quantity"
+    ],
+    "print": [
+      "tests.printing::test_printing",
+      "tests.printing::test_scope_and_freshness[100]",
+      "tests.printing::test_scope_and_freshness[125]",
+      "tests.printing::test_scope_and_freshness[150]"
+    ],
+    "interactions": [
+      "tests.interaction_safety::test_search_correction_and_access",
+      "tests.interaction_safety::test_critical_transitions",
+      "tests.interaction_safety::test_scan_and_dispatch",
+      "tests.interaction_safety::test_directory_and_placement",
+      "tests.interaction_safety::test_unconfirmed_navigation",
+      "tests.interaction_safety::test_scan_diagnostics"
+    ],
+    "q39": [
+      "tests.q39_workspaces::test_stale_content_size_is_not_accepted"
+    ],
+    "browser": [
+      "tests.test_postgresql_ui_browser_workspaces::test_target_qr_keyboard_registration_and_packing"
+    ],
+    "final": [
+      "tests.p07_permission_matrix::test_assignment[history_view-branch]",
+      "tests.p07_permission_matrix::test_assignment[history_view-central_office]",
+      "tests.p07_permission_matrix::test_assignment[history_view-archive]",
+      "tests.p07_permission_matrix::test_assignment[history_view-admin]",
+      "tests.p07_permission_matrix::test_assignment[dashboard_view-branch]",
+      "tests.p07_permission_matrix::test_assignment[dashboard_view-central_office]",
+      "tests.p07_permission_matrix::test_assignment[dashboard_view-archive]",
+      "tests.p07_permission_matrix::test_assignment[dashboard_view-admin]",
+      "tests.p07_permission_matrix::test_assignment[placement_correct-branch]",
+      "tests.p07_permission_matrix::test_assignment[placement_correct-central_office]",
+      "tests.p07_permission_matrix::test_assignment[placement_correct-archive]",
+      "tests.p07_permission_matrix::test_assignment[placement_correct-admin]",
+      "tests.p07_permission_matrix::test_assignment[card_writeoff_execute-branch]",
+      "tests.p07_permission_matrix::test_assignment[card_writeoff_execute-central_office]",
+      "tests.p07_permission_matrix::test_assignment[card_writeoff_execute-archive]",
+      "tests.p07_permission_matrix::test_assignment[card_writeoff_execute-admin]",
+      "tests.p07_permission_matrix::test_assignment[card_correct-branch]",
+      "tests.p07_permission_matrix::test_assignment[card_correct-central_office]",
+      "tests.p07_permission_matrix::test_assignment[card_correct-archive]",
+      "tests.p07_permission_matrix::test_assignment[card_correct-admin]",
+      "tests.final_matrix::test_final_states[100]",
+      "tests.final_matrix::test_final_states[125]",
+      "tests.final_matrix::test_final_states[150]"
+    ],
+    "evidence": [
+      "tests.p07_evidence_checks::test_reject_incomplete_sweep[duplicate]",
+      "tests.p07_evidence_checks::test_reject_incomplete_sweep[missing]",
+      "tests.p07_evidence_checks::test_reject_incomplete_sweep[zoom]",
+      "tests.p07_evidence_checks::test_reject_incomplete_sweep[issues]",
+      "tests.p07_evidence_checks::test_reject_incomplete_sweep[png]",
+      "tests.p07_evidence_checks::test_report_rejects_skipped_scenario",
+      "tests.p07_evidence_checks::test_manifest_covers_actual_pixels_and_metadata",
+      "tests.p07_evidence_checks::test_runtime_requires_every_route_and_a_single_grant"
+    ]
+  },
+  "passed_separately": [
+    "tests.history_browser::test_browser",
+    "tests.history_browser::test_search_clear_geometry_guards",
+    "tests.history_browser::test_history_q39",
+    "tests.q39_workspaces::test_capture_after_resize",
+    "tests.q39_workspaces::test_q39",
+    "tests.remaining_workspaces::test_context_acl_and_populated_q39"
+  ]
+}
