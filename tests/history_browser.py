@@ -1,5 +1,6 @@
 """P07-07A. Reproducible Chromium evidence on an isolated database."""
 
+from base64 import b64decode
 from datetime import date
 import hashlib
 import json
@@ -261,6 +262,86 @@ def test_browser(history_data, postgres_chromium, tmp_path):
     (out / "manifest.json").write_text(json.dumps(records, indent=2))
 
 
+def capture_viewport(page, path):
+    # Capture the actual Chromium surface. Playwright's screenshot clip can
+    # offset a scrolled viewport by scrollY * (devicePixelRatio - 1).
+    cdp = page.context.new_cdp_session(page)
+    try:
+        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => resolve()))")
+        path.write_bytes(b64decode(cdp.send("Page.captureScreenshot")["data"]))
+    finally:
+        cdp.detach()
+
+
+def search_clear_geometry(page):
+    # elementFromPoint takes viewport coordinates. At 150% the search row
+    # can start below the fold. Measure layout at the top as well as after
+    # normal vertical scrolling, so scrolling cannot mask a layout defect.
+    return page.evaluate("""() => {
+        const input = document.getElementById('search-q');
+        const clear = document.getElementById('search-clear');
+        if (!input || !clear) return {missingInput: !input, missingClear: !clear, ok: false};
+        function measure() {
+            const field = input.getBoundingClientRect();
+            const button = clear.getBoundingClientRect();
+            const x = button.left + button.width / 2;
+            const y = button.top + button.height / 2;
+            const hit = document.elementFromPoint(x, y);
+            const checks = {
+                visible: !clear.hidden && clear.checkVisibility({visibilityProperty: true, opacityProperty: true}),
+                enabled: !clear.matches(':disabled') && clear.tabIndex >= 0,
+                size: button.width >= 40 && button.height >= 40,
+                separate: button.left >= field.right,
+                aligned: button.top >= field.top && button.bottom <= field.bottom,
+            };
+            return {
+                viewport: {width: innerWidth, height: innerHeight, dpr: devicePixelRatio},
+                scroll: {x: scrollX, y: scrollY},
+                field: field.toJSON(), button: button.toJSON(), center: {x, y},
+                centerInViewport: x >= 0 && x < innerWidth && y >= 0 && y < innerHeight,
+                inViewport: button.left >= 0 && button.right <= innerWidth &&
+                            button.top >= 0 && button.bottom <= innerHeight,
+                hit: hit && {tag: hit.localName, id: hit.id, classes: [...hit.classList]},
+                reachable: clear.contains(hit), checks,
+            };
+        }
+        const before = measure();
+        clear.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+        const after = measure();
+        const ok = Object.values(before.checks).every(Boolean) &&
+                   Object.values(after.checks).every(Boolean) &&
+                   (!before.centerInViewport || before.reachable) &&
+                   after.inViewport && after.reachable && before.scroll.x === after.scroll.x;
+        return {before, after, ok};
+    }""")
+
+
+def test_search_clear_geometry_guards(postgres_chromium):
+    with postgres_chromium.new_page(viewport={"width": 683, "height": 400}) as page:
+        page.set_content("""
+            <style>
+                body { margin: 0; height: 1100px; }
+                div { display: flex; gap: 8px; align-items: center; padding-top: 400px; }
+                input, button { box-sizing: border-box; height: 40px; width: 40px; }
+                input { width: 300px; height: 48px; }
+            </style>
+            <div><input id="search-q"><button id="search-clear">×</button></div>
+        """)
+        probe = search_clear_geometry(page)
+        assert not probe["before"]["centerInViewport"] and probe["ok"], probe
+        # A fixed obstruction must fail even if scrolling moves the button away.
+        page.evaluate("window.scrollTo(0, 100)")
+        page.add_style_tag(content="body::after {content:''; position:fixed; inset:300px 0 0;}")
+        covered = search_clear_geometry(page)
+        assert covered["before"]["centerInViewport"] and not covered["before"]["reachable"]
+        assert covered["after"]["reachable"] and not covered["ok"], covered
+        for style, check in (("width:39px", "size"), ("height:39px", "size"),
+                             ("margin-left:-10px", "separate"), ("visibility:hidden", "visible")):
+            page.locator("#search-clear").evaluate("(el, style) => el.style.cssText = style", style)
+            probe = search_clear_geometry(page)
+            assert not probe["after"]["checks"][check] and not probe["ok"], probe
+
+
 def test_history_q39(history_data, tmp_path):
     url, suffix, ids, cases = history_data
     out = Path(os.getenv("HISTORY_ARTIFACTS", tmp_path))
@@ -291,22 +372,21 @@ def test_history_q39(history_data, tmp_path):
                             page.set_viewport_size(dict(width=width, height=height))
                             page.evaluate("window.scrollTo(0,0)")
                             m = page.evaluate(geometry)
-                            # The clear action now has its own flex column beside
-                            # the search input. The old intentional-overlap exception
-                            # is no longer applicable: the two targets must be disjoint.
                             if name == "search":
-                                assert m["overlap"] == [], (width, height, zoom, m["overlap"])
-                                m["clear_separate"] = page.evaluate("""() => {
-                                    const q = document.getElementById('search-q');
-                                    const clear = document.getElementById('search-clear');
-                                    const field = q.getBoundingClientRect();
-                                    const b = clear.getBoundingClientRect();
-                                    return !clear.hidden && b.width >= 40 && b.height >= 40
-                                        && b.left >= field.right
-                                        && b.top >= field.top && b.bottom <= field.bottom
-                                        && clear.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
-                                }""")
-                                assert m["clear_separate"], (width,height,zoom)
+                                capture = (width, height, zoom) == (1024, 600, 150)
+                                if capture:
+                                    capture_viewport(page, out / "search-clear-before.png")
+                                probe = search_clear_geometry(page)
+                                if capture:
+                                    capture_viewport(page, out / "search-clear-after.png")
+                                m["clear_geometry"] = probe
+                                m["clear_separate"] = probe["ok"]
+                                if m["overlap"] or not m["clear_separate"]:
+                                    failure = dict(screen=name, role=role, zoom=zoom, width=width, height=height, **m)
+                                    diagnostic = json.dumps(failure, ensure_ascii=False, indent=2)
+                                    (out / "search-clear-failure.json").write_text(diagnostic)
+                                    capture_viewport(page, out / "search-clear-failure.png")
+                                    pytest.fail(diagnostic)
                             page.locator(".skip-link").focus()
                             page.keyboard.press("Tab")
                             m["issues"] = page.evaluate(targets)
@@ -316,6 +396,16 @@ def test_history_q39(history_data, tmp_path):
                             metrics.append(
                                 dict(screen=name, role=role, zoom=zoom, width=width, height=height, **m)
                             )
+                        if name == "search":
+                            field = page.locator("#search-q")
+                            clear = page.locator("#search-clear")
+                            field.focus()
+                            page.keyboard.press("Tab")
+                            expect(clear).to_be_focused()
+                            page.keyboard.press("Enter")
+                            expect(field).to_have_value("")
+                            expect(field).to_be_focused()
+                            expect(clear).to_be_hidden()
     (out / "q39.json").write_text(json.dumps(metrics, indent=2))
     assert len(metrics) == sum(map(len, cases.values())) * 15
     assert not [

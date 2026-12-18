@@ -1,0 +1,2261 @@
+{
+  "base": "1a82037c8b5c0c9ccddb6da2833b03248b15a627",
+  "test_sha256": "99b598380f7c0a858a23ef79fb1bbf2059c4d5b554659a6a3f7c461ffee8cb89",
+  "history_q39": {
+    "rows": 330,
+    "passed": true,
+    "q39_json_sha256": "8baadd9dba8d743ef875e35849c0fcd0e42b68f169e5cfe2e8f94c669d022299"
+  },
+  "images": {
+    "search-clear-after.png": "cfae91d9a035ccd9a1c5e51021090111e54c6c96ef91cd85e3286aaa1c6da9e1",
+    "search-clear-before.png": "2d8a4e755032c9ac900c969b5596ec7d9a24ce7d00b197221c62b90ec08658df"
+  },
+  "search": [
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 100,
+      "width": 1920,
+      "height": 1080,
+      "vw": 1920,
+      "vh": 1080,
+      "dpr": 1,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          27
+        ],
+        "A.": [
+          36
+        ],
+        "A.active": [
+          36
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1920,
+            "height": 1080,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 610,
+            "y": 310.015625,
+            "width": 826,
+            "height": 48,
+            "top": 310.015625,
+            "right": 1436,
+            "bottom": 358.015625,
+            "left": 610
+          },
+          "button": {
+            "x": 1444,
+            "y": 314.015625,
+            "width": 40,
+            "height": 40,
+            "top": 314.015625,
+            "right": 1484,
+            "bottom": 354.015625,
+            "left": 1444
+          },
+          "center": {
+            "x": 1464,
+            "y": 334.015625
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1920,
+            "height": 1080,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 610,
+            "y": 310.015625,
+            "width": 826,
+            "height": 48,
+            "top": 310.015625,
+            "right": 1436,
+            "bottom": 358.015625,
+            "left": 610
+          },
+          "button": {
+            "x": 1444,
+            "y": 314.015625,
+            "width": 40,
+            "height": 40,
+            "top": 314.015625,
+            "right": 1484,
+            "bottom": 354.015625,
+            "left": 1444
+          },
+          "center": {
+            "x": 1464,
+            "y": 334.015625
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 100,
+      "width": 1536,
+      "height": 864,
+      "vw": 1536,
+      "vh": 864,
+      "dpr": 1,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          27
+        ],
+        "A.": [
+          42
+        ],
+        "A.active": [
+          42
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1536,
+            "height": 864,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 426,
+            "y": 320.015625,
+            "width": 826,
+            "height": 48,
+            "top": 320.015625,
+            "right": 1252,
+            "bottom": 368.015625,
+            "left": 426
+          },
+          "button": {
+            "x": 1260,
+            "y": 324.015625,
+            "width": 40,
+            "height": 40,
+            "top": 324.015625,
+            "right": 1300,
+            "bottom": 364.015625,
+            "left": 1260
+          },
+          "center": {
+            "x": 1280,
+            "y": 344.015625
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1536,
+            "height": 864,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 426,
+            "y": 320.015625,
+            "width": 826,
+            "height": 48,
+            "top": 320.015625,
+            "right": 1252,
+            "bottom": 368.015625,
+            "left": 426
+          },
+          "button": {
+            "x": 1260,
+            "y": 324.015625,
+            "width": 40,
+            "height": 40,
+            "top": 324.015625,
+            "right": 1300,
+            "bottom": 364.015625,
+            "left": 1260
+          },
+          "center": {
+            "x": 1280,
+            "y": 344.015625
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 100,
+      "width": 1366,
+      "height": 768,
+      "vw": 1366,
+      "vh": 768,
+      "dpr": 1,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          27
+        ],
+        "A.": [
+          42
+        ],
+        "A.active": [
+          42
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1366,
+            "height": 768,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 341,
+            "y": 320.015625,
+            "width": 826,
+            "height": 48,
+            "top": 320.015625,
+            "right": 1167,
+            "bottom": 368.015625,
+            "left": 341
+          },
+          "button": {
+            "x": 1175,
+            "y": 324.015625,
+            "width": 40,
+            "height": 40,
+            "top": 324.015625,
+            "right": 1215,
+            "bottom": 364.015625,
+            "left": 1175
+          },
+          "center": {
+            "x": 1195,
+            "y": 344.015625
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1366,
+            "height": 768,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 341,
+            "y": 320.015625,
+            "width": 826,
+            "height": 48,
+            "top": 320.015625,
+            "right": 1167,
+            "bottom": 368.015625,
+            "left": 341
+          },
+          "button": {
+            "x": 1175,
+            "y": 324.015625,
+            "width": 40,
+            "height": 40,
+            "top": 324.015625,
+            "right": 1215,
+            "bottom": 364.015625,
+            "left": 1175
+          },
+          "center": {
+            "x": 1195,
+            "y": 344.015625
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 100,
+      "width": 1280,
+      "height": 720,
+      "vw": 1280,
+      "vh": 720,
+      "dpr": 1,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          27
+        ],
+        "A.": [
+          42
+        ],
+        "A.active": [
+          42
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1280,
+            "height": 720,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 298,
+            "y": 320.015625,
+            "width": 826,
+            "height": 48,
+            "top": 320.015625,
+            "right": 1124,
+            "bottom": 368.015625,
+            "left": 298
+          },
+          "button": {
+            "x": 1132,
+            "y": 324.015625,
+            "width": 40,
+            "height": 40,
+            "top": 324.015625,
+            "right": 1172,
+            "bottom": 364.015625,
+            "left": 1132
+          },
+          "center": {
+            "x": 1152,
+            "y": 344.015625
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1280,
+            "height": 720,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 298,
+            "y": 320.015625,
+            "width": 826,
+            "height": 48,
+            "top": 320.015625,
+            "right": 1124,
+            "bottom": 368.015625,
+            "left": 298
+          },
+          "button": {
+            "x": 1132,
+            "y": 324.015625,
+            "width": 40,
+            "height": 40,
+            "top": 324.015625,
+            "right": 1172,
+            "bottom": 364.015625,
+            "left": 1132
+          },
+          "center": {
+            "x": 1152,
+            "y": 344.015625
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 100,
+      "width": 1024,
+      "height": 600,
+      "vw": 1024,
+      "vh": 600,
+      "dpr": 1,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          27
+        ],
+        "A.": [
+          42
+        ],
+        "A.active": [
+          42
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1024,
+            "height": 600,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 60,
+            "y": 472.796875,
+            "width": 826,
+            "height": 48,
+            "top": 472.796875,
+            "right": 886,
+            "bottom": 520.796875,
+            "left": 60
+          },
+          "button": {
+            "x": 894,
+            "y": 476.796875,
+            "width": 40,
+            "height": 40,
+            "top": 476.796875,
+            "right": 934,
+            "bottom": 516.796875,
+            "left": 894
+          },
+          "center": {
+            "x": 914,
+            "y": 496.796875
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1024,
+            "height": 600,
+            "dpr": 1
+          },
+          "scroll": {
+            "x": 0,
+            "y": 197
+          },
+          "field": {
+            "x": 60,
+            "y": 275.796875,
+            "width": 826,
+            "height": 48,
+            "top": 275.796875,
+            "right": 886,
+            "bottom": 323.796875,
+            "left": 60
+          },
+          "button": {
+            "x": 894,
+            "y": 279.796875,
+            "width": 40,
+            "height": 40,
+            "top": 279.796875,
+            "right": 934,
+            "bottom": 319.796875,
+            "left": 894
+          },
+          "center": {
+            "x": 914,
+            "y": 299.796875
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 125,
+      "width": 1920,
+      "height": 1080,
+      "vw": 1536,
+      "vh": 864,
+      "dpr": 1.25,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          36
+        ],
+        "A.active": [
+          36
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1536,
+            "height": 864,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 417.6000061035156,
+            "y": 309.25,
+            "width": 826.4000244140625,
+            "height": 48,
+            "top": 309.25,
+            "right": 1244.0000305175781,
+            "bottom": 357.25,
+            "left": 417.6000061035156
+          },
+          "button": {
+            "x": 1252,
+            "y": 313.25,
+            "width": 40,
+            "height": 40,
+            "top": 313.25,
+            "right": 1292,
+            "bottom": 353.25,
+            "left": 1252
+          },
+          "center": {
+            "x": 1272,
+            "y": 333.25
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1536,
+            "height": 864,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 417.6000061035156,
+            "y": 309.25,
+            "width": 826.4000244140625,
+            "height": 48,
+            "top": 309.25,
+            "right": 1244.0000305175781,
+            "bottom": 357.25,
+            "left": 417.6000061035156
+          },
+          "button": {
+            "x": 1252,
+            "y": 313.25,
+            "width": 40,
+            "height": 40,
+            "top": 313.25,
+            "right": 1292,
+            "bottom": 353.25,
+            "left": 1252
+          },
+          "center": {
+            "x": 1272,
+            "y": 333.25
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 125,
+      "width": 1536,
+      "height": 864,
+      "vw": 1229,
+      "vh": 691,
+      "dpr": 1.25,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          42
+        ],
+        "A.active": [
+          42
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1229,
+            "height": 691,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 282.6000061035156,
+            "y": 319.25,
+            "width": 826.4000244140625,
+            "height": 48,
+            "top": 319.25,
+            "right": 1109.0000305175781,
+            "bottom": 367.25,
+            "left": 282.6000061035156
+          },
+          "button": {
+            "x": 1117,
+            "y": 323.25,
+            "width": 40,
+            "height": 40,
+            "top": 323.25,
+            "right": 1157,
+            "bottom": 363.25,
+            "left": 1117
+          },
+          "center": {
+            "x": 1137,
+            "y": 343.25
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1229,
+            "height": 691,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 282.6000061035156,
+            "y": 319.25,
+            "width": 826.4000244140625,
+            "height": 48,
+            "top": 319.25,
+            "right": 1109.0000305175781,
+            "bottom": 367.25,
+            "left": 282.6000061035156
+          },
+          "button": {
+            "x": 1117,
+            "y": 323.25,
+            "width": 40,
+            "height": 40,
+            "top": 323.25,
+            "right": 1157,
+            "bottom": 363.25,
+            "left": 1117
+          },
+          "center": {
+            "x": 1137,
+            "y": 343.25
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 125,
+      "width": 1366,
+      "height": 768,
+      "vw": 1093,
+      "vh": 614,
+      "dpr": 1.25,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          42
+        ],
+        "A.active": [
+          42
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1093,
+            "height": 614,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 59.60000228881836,
+            "y": 470.8500061035156,
+            "width": 826.4000244140625,
+            "height": 48,
+            "top": 470.8500061035156,
+            "right": 886.0000267028809,
+            "bottom": 518.8500061035156,
+            "left": 59.60000228881836
+          },
+          "button": {
+            "x": 894,
+            "y": 474.8500061035156,
+            "width": 40,
+            "height": 40,
+            "top": 474.8500061035156,
+            "right": 934,
+            "bottom": 514.8500061035156,
+            "left": 894
+          },
+          "center": {
+            "x": 914,
+            "y": 494.8500061035156
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1093,
+            "height": 614,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 188
+          },
+          "field": {
+            "x": 59.60000228881836,
+            "y": 282.8500061035156,
+            "width": 826.4000244140625,
+            "height": 48,
+            "top": 282.8500061035156,
+            "right": 886.0000267028809,
+            "bottom": 330.8500061035156,
+            "left": 59.60000228881836
+          },
+          "button": {
+            "x": 894,
+            "y": 286.8500061035156,
+            "width": 40,
+            "height": 40,
+            "top": 286.8500061035156,
+            "right": 934,
+            "bottom": 326.8500061035156,
+            "left": 894
+          },
+          "center": {
+            "x": 914,
+            "y": 306.8500061035156
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 125,
+      "width": 1280,
+      "height": 720,
+      "vw": 1024,
+      "vh": 576,
+      "dpr": 1.25,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          36
+        ],
+        "A.active": [
+          36
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1024,
+            "height": 576,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 59.60000228881836,
+            "y": 413.8500061035156,
+            "width": 826.4000244140625,
+            "height": 48,
+            "top": 413.8500061035156,
+            "right": 886.0000267028809,
+            "bottom": 461.8500061035156,
+            "left": 59.60000228881836
+          },
+          "button": {
+            "x": 894,
+            "y": 417.8500061035156,
+            "width": 40,
+            "height": 40,
+            "top": 417.8500061035156,
+            "right": 934,
+            "bottom": 457.8500061035156,
+            "left": 894
+          },
+          "center": {
+            "x": 914,
+            "y": 437.8500061035156
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1024,
+            "height": 576,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 149.60000610351562
+          },
+          "field": {
+            "x": 59.60000228881836,
+            "y": 264.25,
+            "width": 826.4000244140625,
+            "height": 48,
+            "top": 264.25,
+            "right": 886.0000267028809,
+            "bottom": 312.25,
+            "left": 59.60000228881836
+          },
+          "button": {
+            "x": 894,
+            "y": 268.25,
+            "width": 40,
+            "height": 40,
+            "top": 268.25,
+            "right": 934,
+            "bottom": 308.25,
+            "left": 894
+          },
+          "center": {
+            "x": 914,
+            "y": 288.25
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 125,
+      "width": 1024,
+      "height": 600,
+      "vw": 819,
+      "vh": 480,
+      "dpr": 1.25,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          36
+        ],
+        "A.active": [
+          36
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 819,
+            "height": 480,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 59.60000228881836,
+            "y": 413.8500061035156,
+            "width": 652,
+            "height": 48,
+            "top": 413.8500061035156,
+            "right": 711.6000022888184,
+            "bottom": 461.8500061035156,
+            "left": 59.60000228881836
+          },
+          "button": {
+            "x": 719.6000366210938,
+            "y": 417.8500061035156,
+            "width": 40,
+            "height": 40,
+            "top": 417.8500061035156,
+            "right": 759.6000366210938,
+            "bottom": 457.8500061035156,
+            "left": 719.6000366210938
+          },
+          "center": {
+            "x": 739.6000366210938,
+            "y": 437.8500061035156
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 819,
+            "height": 480,
+            "dpr": 1.25
+          },
+          "scroll": {
+            "x": 0,
+            "y": 197.60000610351562
+          },
+          "field": {
+            "x": 59.60000228881836,
+            "y": 216.25,
+            "width": 652,
+            "height": 48,
+            "top": 216.25,
+            "right": 711.6000022888184,
+            "bottom": 264.25,
+            "left": 59.60000228881836
+          },
+          "button": {
+            "x": 719.6000366210938,
+            "y": 220.25,
+            "width": 40,
+            "height": 40,
+            "top": 220.25,
+            "right": 759.6000366210938,
+            "bottom": 260.25,
+            "left": 719.6000366210938
+          },
+          "center": {
+            "x": 739.6000366210938,
+            "y": 240.25
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 150,
+      "width": 1920,
+      "height": 1080,
+      "vw": 1280,
+      "vh": 720,
+      "dpr": 1.5,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          36
+        ],
+        "A.active": [
+          36
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1280,
+            "height": 720,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 284.3333435058594,
+            "y": 295.69793701171875,
+            "width": 826.6666870117188,
+            "height": 48,
+            "top": 295.69793701171875,
+            "right": 1111.0000305175781,
+            "bottom": 343.69793701171875,
+            "left": 284.3333435058594
+          },
+          "button": {
+            "x": 1119,
+            "y": 299.69793701171875,
+            "width": 40,
+            "height": 40,
+            "top": 299.69793701171875,
+            "right": 1159,
+            "bottom": 339.69793701171875,
+            "left": 1119
+          },
+          "center": {
+            "x": 1139,
+            "y": 319.69793701171875
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1280,
+            "height": 720,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 284.3333435058594,
+            "y": 295.69793701171875,
+            "width": 826.6666870117188,
+            "height": 48,
+            "top": 295.69793701171875,
+            "right": 1111.0000305175781,
+            "bottom": 343.69793701171875,
+            "left": 284.3333435058594
+          },
+          "button": {
+            "x": 1119,
+            "y": 299.69793701171875,
+            "width": 40,
+            "height": 40,
+            "top": 299.69793701171875,
+            "right": 1159,
+            "bottom": 339.69793701171875,
+            "left": 1119
+          },
+          "center": {
+            "x": 1139,
+            "y": 319.69793701171875
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 150,
+      "width": 1536,
+      "height": 864,
+      "vw": 1024,
+      "vh": 576,
+      "dpr": 1.5,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          42
+        ],
+        "A.active": [
+          42
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 1024,
+            "height": 576,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 59.333335876464844,
+            "y": 470.03125,
+            "width": 826.6666870117188,
+            "height": 48,
+            "top": 470.03125,
+            "right": 886.0000228881836,
+            "bottom": 518.03125,
+            "left": 59.333335876464844
+          },
+          "button": {
+            "x": 894,
+            "y": 474.03125,
+            "width": 40,
+            "height": 40,
+            "top": 474.03125,
+            "right": 934,
+            "bottom": 514.03125,
+            "left": 894
+          },
+          "center": {
+            "x": 914,
+            "y": 494.03125
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 1024,
+            "height": 576,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 206
+          },
+          "field": {
+            "x": 59.333335876464844,
+            "y": 264.03125,
+            "width": 826.6666870117188,
+            "height": 48,
+            "top": 264.03125,
+            "right": 886.0000228881836,
+            "bottom": 312.03125,
+            "left": 59.333335876464844
+          },
+          "button": {
+            "x": 894,
+            "y": 268.03125,
+            "width": 40,
+            "height": 40,
+            "top": 268.03125,
+            "right": 934,
+            "bottom": 308.03125,
+            "left": 894
+          },
+          "center": {
+            "x": 914,
+            "y": 288.03125
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 150,
+      "width": 1366,
+      "height": 768,
+      "vw": 911,
+      "vh": 512,
+      "dpr": 1.5,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          36
+        ],
+        "A.active": [
+          36
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 911,
+            "height": 512,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 59.333335876464844,
+            "y": 413.03125,
+            "width": 744,
+            "height": 48,
+            "top": 413.03125,
+            "right": 803.3333358764648,
+            "bottom": 461.03125,
+            "left": 59.333335876464844
+          },
+          "button": {
+            "x": 811.3333740234375,
+            "y": 417.03125,
+            "width": 40,
+            "height": 40,
+            "top": 417.03125,
+            "right": 851.3333740234375,
+            "bottom": 457.03125,
+            "left": 811.3333740234375
+          },
+          "center": {
+            "x": 831.3333740234375,
+            "y": 437.03125
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 911,
+            "height": 512,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 181.3333282470703
+          },
+          "field": {
+            "x": 59.333335876464844,
+            "y": 231.6979217529297,
+            "width": 744,
+            "height": 48,
+            "top": 231.6979217529297,
+            "right": 803.3333358764648,
+            "bottom": 279.6979217529297,
+            "left": 59.333335876464844
+          },
+          "button": {
+            "x": 811.3333740234375,
+            "y": 235.6979217529297,
+            "width": 40,
+            "height": 40,
+            "top": 235.6979217529297,
+            "right": 851.3333740234375,
+            "bottom": 275.6979217529297,
+            "left": 811.3333740234375
+          },
+          "center": {
+            "x": 831.3333740234375,
+            "y": 255.6979217529297
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 150,
+      "width": 1280,
+      "height": 720,
+      "vw": 853,
+      "vh": 480,
+      "dpr": 1.5,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          36
+        ],
+        "A.active": [
+          36
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 853,
+            "height": 480,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 59.333335876464844,
+            "y": 413.03125,
+            "width": 686.6666870117188,
+            "height": 48,
+            "top": 413.03125,
+            "right": 746.0000228881836,
+            "bottom": 461.03125,
+            "left": 59.333335876464844
+          },
+          "button": {
+            "x": 754,
+            "y": 417.03125,
+            "width": 40,
+            "height": 40,
+            "top": 417.03125,
+            "right": 794,
+            "bottom": 457.03125,
+            "left": 754
+          },
+          "center": {
+            "x": 774,
+            "y": 437.03125
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 853,
+            "height": 480,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 197.3333282470703
+          },
+          "field": {
+            "x": 59.333335876464844,
+            "y": 215.6979217529297,
+            "width": 686.6666870117188,
+            "height": 48,
+            "top": 215.6979217529297,
+            "right": 746.0000228881836,
+            "bottom": 263.6979217529297,
+            "left": 59.333335876464844
+          },
+          "button": {
+            "x": 754,
+            "y": 219.6979217529297,
+            "width": 40,
+            "height": 40,
+            "top": 219.6979217529297,
+            "right": 794,
+            "bottom": 259.6979217529297,
+            "left": 754
+          },
+          "center": {
+            "x": 774,
+            "y": 239.6979217529297
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    },
+    {
+      "screen": "search",
+      "role": "archive",
+      "zoom": 150,
+      "width": 1024,
+      "height": 600,
+      "vw": 683,
+      "vh": 400,
+      "dpr": 1.5,
+      "overflow": 0,
+      "overlap": [],
+      "out": [],
+      "clip": [],
+      "heights": {
+        "A.skip-link": [
+          43
+        ],
+        "BUTTON.": [
+          26
+        ],
+        "A.": [
+          36
+        ],
+        "A.active": [
+          36
+        ],
+        "A.btn btn-secondary": [
+          40
+        ],
+        "A.btn btn-primary": [
+          40
+        ],
+        "INPUT.": [
+          48
+        ],
+        "BUTTON.btn-clear": [
+          40
+        ],
+        "A.btn btn-secondary btn-sm": [
+          40
+        ]
+      },
+      "heading": "Поиск медицинских карт",
+      "count": 17,
+      "clear_geometry": {
+        "before": {
+          "viewport": {
+            "width": 683,
+            "height": 400,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 0
+          },
+          "field": {
+            "x": 54.333335876464844,
+            "y": 400.03125,
+            "width": 526,
+            "height": 48,
+            "top": 400.03125,
+            "right": 580.3333358764648,
+            "bottom": 448.03125,
+            "left": 54.333335876464844
+          },
+          "button": {
+            "x": 588.3333740234375,
+            "y": 404.03125,
+            "width": 40,
+            "height": 40,
+            "top": 404.03125,
+            "right": 628.3333740234375,
+            "bottom": 444.03125,
+            "left": 588.3333740234375
+          },
+          "center": {
+            "x": 608.3333740234375,
+            "y": 424.03125
+          },
+          "centerInViewport": false,
+          "inViewport": false,
+          "hit": null,
+          "reachable": false,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "after": {
+          "viewport": {
+            "width": 683,
+            "height": 400,
+            "dpr": 1.5
+          },
+          "scroll": {
+            "x": 0,
+            "y": 224
+          },
+          "field": {
+            "x": 54.333335876464844,
+            "y": 176.03125,
+            "width": 526,
+            "height": 48,
+            "top": 176.03125,
+            "right": 580.3333358764648,
+            "bottom": 224.03125,
+            "left": 54.333335876464844
+          },
+          "button": {
+            "x": 588.3333740234375,
+            "y": 180.03125,
+            "width": 40,
+            "height": 40,
+            "top": 180.03125,
+            "right": 628.3333740234375,
+            "bottom": 220.03125,
+            "left": 588.3333740234375
+          },
+          "center": {
+            "x": 608.3333740234375,
+            "y": 200.03125
+          },
+          "centerInViewport": true,
+          "inViewport": true,
+          "hit": {
+            "tag": "path",
+            "id": "",
+            "classes": []
+          },
+          "reachable": true,
+          "checks": {
+            "visible": true,
+            "enabled": true,
+            "size": true,
+            "separate": true,
+            "aligned": true
+          }
+        },
+        "ok": true
+      },
+      "clear_separate": true,
+      "issues": []
+    }
+  ]
+}
