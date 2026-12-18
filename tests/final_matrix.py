@@ -16,6 +16,7 @@ from tests.test_postgresql_ui_browser_workspaces import PASSWORD, _login, postgr
 GEOMETRY = (AUDIT / "geometry.js.txt").read_text().replace(
     ".filter(e=>", ".filter(e=>e.checkVisibility() && (!modal || modal.contains(e)) && "
 ).replace("const doc=", "const modal=document.querySelector('dialog:modal'),doc=")
+PASSWORD_LAYOUT = Path(__file__).with_name("password_geometry.js").read_text()
 TARGETS = Path(__file__).with_name("final_targets.js").read_text()
 
 
@@ -37,6 +38,10 @@ def measure(page, out, log, zoom, key, failures):
         assert abs(metrics["vw"] - width * 100 / zoom) <= 1
         assert abs(metrics["vh"] - height * 100 / zoom) <= 1
         issues = page.evaluate(TARGETS)
+        if key.startswith("branch-password-"):
+            layout = page.evaluate(PASSWORD_LAYOUT)
+            issues.extend(layout.pop("issues"))
+            metrics["password_layout"] = layout
         row = dict(screen=key, width=width, height=height, zoom=zoom, issues=issues, **metrics)
         failed = any(row[k] for k in ("overflow", "overlap", "clip", "issues"))
         if failed or (width, height) == CAPTURES.get(zoom):
@@ -60,6 +65,92 @@ def measure(page, out, log, zoom, key, failures):
     page.set_viewport_size(initial)
 
 
+def password_feedback(page, field, message):
+    target = page.locator(f'[name="{field}"]')
+    expect(page.get_by_role("alert")).to_have_count(1)
+    expect(page.locator("#field-error")).to_have_text(message)
+    expect(target).to_have_attribute("aria-invalid", "true")
+    expect(target).to_have_attribute("aria-describedby", "field-error")
+    expect(target).to_be_focused()
+    for control in page.locator('input[type="password"]').all():
+        expect(control).to_have_value("")
+        assert not control.get_attribute("value")
+
+
+def password_states(page, url, suffix, branch_id, shot):
+    """S02. Change normally, then repeat after an actual administrator reset."""
+    login = "browser-branch-" + suffix
+    current = page.locator('[name=current_password]')
+    new = page.locator('[name=new_password]')
+    save = page.get_by_role("button", name="Сохранить пароль")
+    _login(page, url, login)
+    assert page.goto(url + "/password/change").headers["cache-control"] == "no-store"
+
+    for mode in ("ordinary", "required"):
+        if mode == "required":
+            page.context.clear_cookies()
+            _login(page, url, "browser-admin-" + suffix)
+            page.goto(f"{url}/admin/users/{branch_id}?tab=security")
+            page.get_by_role("button", name="Сбросить пароль", exact=True).click()
+            page.fill("#admin-reset-dialog [name=admin_password]", PASSWORD)
+            page.get_by_role("button", name="Сгенерировать временный пароль").click()
+            # No screenshot or measurement of the temporary credential page.
+            temporary = page.locator("main code").inner_text()
+            page.context.clear_cookies()
+            page.goto(url + "/login")
+            page.fill("#username", login)
+            page.fill("#password", temporary)
+            page.press("#password", "Enter")
+            page.wait_for_url("**/password/change")
+            expect(current).to_have_count(0)
+            expect(page.locator(".login-card p")).to_contain_text("сброшен администратором")
+            assert page.request.get(url + "/dashboard").status == 403
+            previous = temporary
+        else:
+            previous = PASSWORD
+            expect(current).to_be_visible()
+            current.focus()
+            page.keyboard.press("Tab")
+            expect(new).to_be_focused()
+
+        expect(new).to_have_value("")
+        expect(page.get_by_role("alert")).to_have_count(0)
+        shot(mode)
+        new.press_sequentially("abc")
+        assert new.evaluate("e => e.validity.tooShort")
+        for reason, value, message in (
+            ("length", "Я" * 37, "Пароль должен содержать от 4 символов до 72 байт"),
+            ("reuse", previous, "Укажите новый пароль"),
+        ):
+            if mode == "ordinary":
+                current.fill(previous)
+            new.fill(value)
+            expect(page.get_by_role("alert")).to_have_count(0)
+            with page.expect_navigation() as response:
+                new.press("Enter")
+            assert response.value.status == 422 and response.value.headers["cache-control"] == "no-store"
+            password_feedback(page, "new_password", message)
+            expect(current).to_have_count(int(mode == "ordinary"))
+            shot(mode + "-" + reason)
+            page.keyboard.press("Tab")
+            expect(save).to_be_focused()
+            page.keyboard.press("Tab")
+            expect(page.get_by_role("button", name="Выйти")).to_be_focused()
+            page.keyboard.press("Shift+Tab")
+            page.keyboard.press("Shift+Tab")
+            expect(new).to_be_focused()
+
+        if mode == "ordinary":
+            current.fill(previous)
+        else:
+            assert page.request.get(url + "/dashboard").status == 403
+        new.fill(PASSWORD + "-" + mode)
+        with page.expect_navigation():
+            new.press("Enter")
+        assert "/password/change" not in page.url
+        assert page.request.get(url + "/dashboard").status == 200
+
+
 def branch_states(page, url, suffix, boxes, cards, initial, shot):
     page.goto(url + "/login")
     shot("login")
@@ -73,10 +164,15 @@ def branch_states(page, url, suffix, boxes, cards, initial, shot):
     page.goto(url + "/password/change")
     page.fill("[name=current_password]", "wrong")
     page.fill("[name=new_password]", "not-retained")
-    page.click('form[action="/password/change"] button')
+    with page.expect_navigation() as response:
+        page.click('form[action="/password/change"] button')
+    assert response.value.status == 403 and response.value.headers["cache-control"] == "no-store"
+    password_feedback(page, "current_password", "Неверный действующий пароль")
     expect(page.locator("[name=current_password]")).to_be_focused()
     assert all(not f.input_value() for f in page.locator("[type=password]").all())
     shot("password-error")
+    page.keyboard.press("Tab")
+    expect(page.locator("[name=new_password]")).to_be_focused()
     assert page.goto(url + "/admin/users").status == 403
     shot("denied")
     page.goto(url + "/packing")
@@ -340,5 +436,8 @@ def test_final_states(examples, history_data, tmp_path, zoom):
                 archive_states(page, url, paths["archive"], placed, boxes["archive"], rid, shot)
             else:
                 admin_states(page, url, suffix, ids, shot)
+        context.clear_cookies()
+        password_states(page, url, suffix, ids["branch"],
+                        lambda key: measure(page, out, log, zoom, "branch-password-" + key, failures))
     assert not events, events
     assert not failures, failures[:3]

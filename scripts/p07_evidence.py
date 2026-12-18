@@ -19,7 +19,7 @@ MATRICES = {
     "q39": ("matrix.jsonl", 39),
     "workspaces": ("populated.jsonl", 15),
     "history": ("q39.json", 22),
-    "final": ("states-*.jsonl", 56),
+    "final": ("states-*.jsonl", 62),
     "print": ("notices-*.json", 6),
 }
 SUITES = ("year", "commands", "history", "audit", "workspaces", "print",

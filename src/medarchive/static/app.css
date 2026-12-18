@@ -748,6 +748,16 @@ mark { padding: 0 2px; background: #fff0bf; border-radius: 3px; }
   .login-card-header h1 { font-size: 22px; }
 }
 
+/* Password feedback shares the field's width and reserves its own row. */
+.password-change .flash-error { display: block; margin: 8px 0 0; overflow-wrap: anywhere; }
+.password-change .login-form { margin-bottom: 12px; }
+@media (max-height: 500px) {
+  .login-page.password-change { padding-block: 8px; }
+  .password-change .login-card { padding-block: 14px; }
+  .password-change .login-card-header, .password-change .form-group { margin-bottom: 10px; }
+  .password-change .flash-error { padding-block: 6px; }
+}
+
 .nav-icon { flex: 0 0 17px; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .sidebar nav a > span:first-of-type { min-width: 0; }
 
