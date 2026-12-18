@@ -14,11 +14,18 @@ from medarchive.adapters.postgresql.models import Card
 from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 from tests.q39_workspaces import SIZES, browser_context
+from tests.history_browser import capture_viewport
 from tests.test_postgresql_ui_browser_workspaces import DATABASE_URL, _login, postgres_browser_server
 
 
 @pytest.fixture
-async def boxes(postgres_browser_server):
+def originals():
+    """Independent expected values, captured before rendering or paging."""
+    return {}
+
+
+@pytest.fixture
+async def boxes(postgres_browser_server, originals):
     url, suffix, active = postgres_browser_server
     assert active
     engine = create_async_engine(DATABASE_URL)
@@ -38,7 +45,7 @@ async def boxes(postgres_browser_server):
                     origin = branch
                 first = 501 if size >= 18 else 801 + len(samples) * 10
                 cards = [Card(service_year=year or 2020 + i % 2, card_number=f"P07-{first+i}-" + "X"*24,
-                              full_name="Синтетический Пациент " + "А"*115,
+                              full_name=f"Синтетический Пациент {first+i} " + "А"*115,
                               date_of_birth=date(1983, 5, 23), origin_branch_id=origin,
                               current_location_id=location, status="active") for i in range(size)]
                 db.add_all(cards)
@@ -46,6 +53,9 @@ async def boxes(postgres_browser_server):
                 box = await flow.create_box(location_id=location, actor_id=actor,
                                             card_ids=[c.id for c in cards], service_year=year)
                 samples[role, size] = f"{url}/boxes/{box.id}"
+                originals[samples[role, size]] = (
+                    box.box_number, year, bool(branch), [(c.card_number, c.full_name) for c in cards]
+                )
             await db.commit()
     finally:
         await engine.dispose()
@@ -108,6 +118,28 @@ def verify_grid(page, rows, width, height):
     return [round(left, 2), round(right, 2), round(clip.x1, 2)]
 
 
+def check_source(page, originals):
+    path, form = page.url.rsplit("/", 1)
+    number, year, branch, cards = originals[path]
+    expect(page.locator("main h1")).to_have_text(number)
+    heading = page.locator("main .heading p").all_text_contents()
+    assert heading == (["Реестр медицинских карт"] if form == "register" else []) + (
+        [str(year)] if year else []) + (["Browser Test Branch"] if branch else [])
+    assert not page.locator("img, svg, canvas, [data-payload]").count()
+    if form == "label":
+        expect(page.locator("main section")).to_have_count(1)
+        assert compact(page.locator("main section").inner_text()) == compact(number + "".join(heading))
+        return
+    rows = page.locator("tbody tr").evaluate_all(
+        "rows => rows.map(row => Array.from(row.cells, cell => cell.textContent))")
+    assert [r[0] for r in rows] == [str(i+1) for i in range(len(cards))]
+    assert sorted(tuple(r[1:]) for r in rows) == sorted(cards)
+    for table in page.locator("main table").all():
+        expect(table.locator("th")).to_have_text(["№", "Номер карты", "ФИО"])
+    expect(page.locator("main strong")).to_have_count(1)
+    expect(page.locator("main article").last.locator("strong")).to_have_text(f"Всего карт — {len(cards)}")
+
+
 def capture(page, out, key, scale=1):
     sections = page.locator("section").evaluate_all("""pages => pages.map(section => {
         const table = section.querySelector('table');
@@ -140,7 +172,10 @@ def capture(page, out, key, scale=1):
             assert text and text == compact(expected["text"]), (key, index, text[:80])
             assert all(x >= 42 and y >= 42 and r <= sheet.rect.width-42 and b <= sheet.rect.height-42
                        for x, y, r, b, *_ in sheet.get_text("words"))
-            metrics = {"page": index}
+            fonts = [span["size"] for block in sheet.get_text("dict")["blocks"]
+                     for line in block.get("lines", []) for span in line["spans"] if span["text"].strip()]
+            metrics = {"page": index, "min_font_pt": round(min(fonts), 2),
+                       "size_pt": [sheet.rect.width, sheet.rect.height]}
             if expected.get("rows") is not None:
                 factor = .75 * min(1, scale)
                 metrics["rows"] = expected["rows"]
@@ -176,10 +211,10 @@ def matrix(page, zoom, out, form):
     return result
 
 
-def test_printing(boxes, postgres_browser_server, tmp_path):
+def test_printing(boxes, originals, postgres_browser_server, tmp_path):
     url, suffix, _ = postgres_browser_server
     out = output(tmp_path)
-    metrics, screens = {}, []
+    metrics, screens, pagination = {}, [], {}
     with sync_playwright() as pw:
         for zoom in (100, 125, 150):
             ctx = browser_context(pw, tmp_path / str(zoom), zoom)
@@ -188,7 +223,15 @@ def test_printing(boxes, postgres_browser_server, tmp_path):
             for form in ("register", "label"):
                 for size in ((0, 1, 72, 18) if zoom == 100 else (18,)):
                     preview(page, boxes["branch", size] + "/" + form)
+                    check_source(page, originals)
                     key = f"{form}-{size}"
+                    pages = [compact(v) for v in page.locator("main section").all_text_contents()]
+                    assert pages == pagination.setdefault(key, pages)
+                    if zoom == 100:
+                        for index, frame in enumerate(page.locator("main .frame").all(), 1):
+                            frame.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+                            capture_viewport(page, out / f"{key}-preview-{index}.png")
+                        page.locator("main").evaluate("el => el.scrollTo(0,0)")
                     if form == "register":
                         numbers = page.locator("tbody td:nth-child(2)").all_text_contents()
                         assert len(numbers) == len(set(numbers)) == size
@@ -228,7 +271,7 @@ def test_printing(boxes, postgres_browser_server, tmp_path):
 
 
 @pytest.fixture
-async def received(boxes, postgres_browser_server):
+async def received(boxes, originals, postgres_browser_server):
     """Initial boxes retain their branch and year after physical transfer."""
     url, suffix, _ = postgres_browser_server
     engine = create_async_engine(DATABASE_URL)
@@ -265,18 +308,63 @@ async def received(boxes, postgres_browser_server):
                     if dst == destination:
                         break
                 initial[destination] = (f"{url}/boxes/{box.id}", year)
+                originals[initial[destination][0]] = (
+                    box.box_number, year, True, [(card.card_number, card.full_name)]
+                )
             await db.commit()
     finally:
         await engine.dispose()
     return initial
 
 
-def test_scope_and_freshness(boxes, received, postgres_browser_server, tmp_path):
+@pytest.mark.parametrize("zoom", [100, 125, 150])
+def test_scope_and_freshness(boxes, originals, received, postgres_browser_server, tmp_path, zoom):
     url, suffix, _ = postgres_browser_server
     out = output(tmp_path)
     branch = boxes["branch", 0]
+    documents, notices = {}, []
+
+    def notice(tab, key):
+        previous = tab.viewport_size
+        if zoom == 100:
+            tab.screenshot(path=out / f"{key}.png")
+        for width, height in SIZES:
+            tab.set_viewport_size(dict(width=width, height=height))
+            info = tab.evaluate("""async () => {
+                await new Promise(requestAnimationFrame);
+                const controls = [...document.querySelectorAll('nav a, nav button, #notice')];
+                const bounds = controls.map(el => el.getBoundingClientRect());
+                const overlap = bounds.some((a,i) => bounds.slice(i+1).some(b =>
+                    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+                const fits = controls.every((el,i) => {
+                    const r = bounds[i];
+                    return r.left >= 0 && r.right <= innerWidth+1 && r.top >= 0 && r.bottom <= innerHeight+1 &&
+                      el.scrollWidth <= el.clientWidth+1 && el.scrollHeight <= el.clientHeight+1;
+                });
+                return {dpr:devicePixelRatio, vw:innerWidth, vh:innerHeight, overlap, fits,
+                    overflow:document.documentElement.scrollWidth > innerWidth};
+            }""")
+            name = f"{key}-{width}x{height}-{zoom}.png"
+            capture_viewport(tab, out / name)
+            assert abs(info["dpr"] - zoom / 100) < .01
+            assert abs(info["vw"] * info["dpr"] - width) <= 1
+            assert abs(info["vh"] * info["dpr"] - height) <= 1
+            assert info["fits"] and not info["overlap"] and not info["overflow"], name
+            notices.append(dict(screen=key, width=width, height=height, zoom=zoom, png=name, **info))
+        tab.set_viewport_size(previous)
+
+    def record(page, key):
+        check_source(page, originals)
+        if zoom == 100:
+            page.screenshot(path=out / f"{key}.png")
+            documents[key] = capture(page, out, key)
+        else:
+            page.click("#print")
+            expect(page.locator("body")).to_have_class("ma-design verified")
+            page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+
     with sync_playwright() as pw:
-        ctx = browser_context(pw, tmp_path / "roles", 100)
+        ctx = browser_context(pw, tmp_path / "roles", zoom)
         page = ctx.pages[0]
         errors = []
         page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -301,17 +389,15 @@ def test_scope_and_freshness(boxes, received, postgres_browser_server, tmp_path)
                     assert initial.split("/")[-1] in link
                     assert page.request.get(url + link, max_redirects=0).status == 200
                     expect(page.locator(".heading")).to_contain_text(str(year))
-                    page.click("#print")
-                    expect(page.locator("body")).to_have_class("ma-design verified")
-                    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+                    record(page, f"{role}-received-{form}")
                 preview(page, box + "/" + form)
                 back = page.locator("nav a").get_attribute("href")
                 assert box.split("/")[-1] in back
                 assert page.request.get(url + back, max_redirects=0).status == 200
-                page.click("#print")
-                expect(page.locator("body")).to_have_class("ma-design verified")
+                record(page, f"{role}-own-{form}" if role != "admin" else "admin-label")
                 assert page.evaluate("window.calls") == 1
-                page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+        if zoom == 100:
+            (out / "roles.json").write_text(json.dumps(documents, indent=2))
 
         # A browser menu print without validation cannot expose the document.
         with pdf.open(stream=page.pdf(prefer_css_page_size=True), filetype="pdf") as unchecked:
@@ -332,7 +418,7 @@ def test_scope_and_freshness(boxes, received, postgres_browser_server, tmp_path)
             tab.click("#print")
             expect(tab.get_by_role("alert")).to_contain_text("Данные изменились")
             assert tab.evaluate("window.calls") == calls
-            tab.screenshot(path=out / f"{form}-changed.png")
+            notice(tab, f"{form}-changed")
             if form == "register":
                 expect(tab.locator("strong")).to_have_text("Всего карт — 1")
                 expect(tab.locator("tbody")).to_contain_text("LATE")
@@ -353,7 +439,7 @@ def test_scope_and_freshness(boxes, received, postgres_browser_server, tmp_path)
             expect(tab.get_by_role("alert")).to_contain_text("Проверьте соединение")
             expect(tab.locator("#print")).to_be_enabled()
             assert tab.evaluate("window.calls") == calls + 1
-            tab.screenshot(path=out / f"{form}-offline.png")
+            notice(tab, f"{form}-offline")
         ctx.clear_cookies()
         _login(ctx.new_page(), url, f"browser-archive-{suffix}")
         for tab, form in ((register, "register"), (label, "label")):
@@ -361,6 +447,8 @@ def test_scope_and_freshness(boxes, received, postgres_browser_server, tmp_path)
             expect(tab.get_by_role("alert")).to_contain_text("недоступен")
             expect(tab.locator("#print")).to_be_disabled()
             expect(tab.locator("article, template")).to_have_count(0)
-            tab.screenshot(path=out / f"{form}-denied.png")
+            notice(tab, f"{form}-denied")
+        assert len(notices) == 30
+        (out / f"notices-{zoom}.json").write_text(json.dumps(notices, indent=2))
         assert not errors
         ctx.close()

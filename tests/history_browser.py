@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -19,7 +20,7 @@ from medarchive.services.postgresql_grouped_requests import PostgreSQLGroupedReq
 from medarchive.services.postgresql_admin_service import PostgreSQLAdminService
 from medarchive.services.postgresql_card_writeoff import PostgreSQLCardWriteoffRequests
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
-from tests.q39_workspaces import AUDIT, SIZES, workspaces, browser_context
+from tests.q39_workspaces import AUDIT, CAPTURES, SIZES, workspaces, browser_context
 from tests.test_postgresql_ui_browser_workspaces import (
     DATABASE_URL,
     _login,
@@ -170,12 +171,14 @@ def test_browser(history_data, postgres_chromium, tmp_path):
     def capture(page, name):
         path = out / (name + ".png")
         page.screenshot(path=path, full_page=True)
+        with Image.open(path) as png:
+            width, height = png.size
         records.append(
             dict(
-                path=path.name,
+                path=path.name, width=width, height=height,
                 sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                 **page.evaluate(
-                    "({width:innerWidth,height:innerHeight,overflow:document.documentElement.scrollWidth-innerWidth})"
+                    "({viewport_width:innerWidth,viewport_height:innerHeight,overflow:document.documentElement.scrollWidth-innerWidth})"
                 ),
             )
         )
@@ -371,6 +374,8 @@ def test_history_q39(history_data, tmp_path):
                         for width, height in SIZES:
                             page.set_viewport_size(dict(width=width, height=height))
                             page.evaluate("window.scrollTo(0,0)")
+                            if (width, height) == CAPTURES.get(zoom):
+                                capture_viewport(page, out / f"{role}-{name}-{zoom}.png")
                             m = page.evaluate(geometry)
                             if name == "search":
                                 capture = (width, height, zoom) == (1024, 600, 150)
