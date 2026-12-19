@@ -3,9 +3,8 @@
 {% macro year_input(value="") %}
 <label{% if mixed %} hidden{% endif %}>Год оказания услуг
 <input type="text" name="service_year" inputmode="numeric" pattern="[0-9]{4}" required
-       aria-describedby="year-hint" data-year="{{ calendar.year }}" data-remaining="{{ calendar.remaining_ms }}"
+       data-year="{{ calendar.year }}" data-remaining="{{ calendar.remaining_ms }}"
        value="{{ entered_year|default(value) }}"{% if mixed %} disabled{% endif %}>
-<small id="year-hint">Четыре цифры от 1900 до <span>{{ calendar.year }}</span> включительно</small>
 </label>
 {% endmacro %}
 {% block content %}
@@ -16,7 +15,7 @@
 <div class="branch-create">
 <form method="post" action="/packing/new-box" class="ma-fields">
 <label>Комплектование <select name="packing_mode">
-<option value="initial">Первоначальная · в архив</option><option value="mixed"{% if mixed %} selected{% endif %}>Смешанная · в ЦО</option>
+<option value="initial">В АРХИВ</option><option value="mixed"{% if mixed %} selected{% endif %}>В ЦЕНТРАЛЬНЫЙ ОФИС</option>
 </select></label>
 {{ year_input() }}
 <input type="hidden" name="command_id" value="{{ command_key() }}"><button class="btn btn-primary" type="submit" aria-label="Создать коробку">+ Создать коробку</button></form>
@@ -68,7 +67,7 @@
 {% else %}<p class="muted">Коробка пуста.</p>{% endfor %}
 {% endif %}
 </div>
-<script src="/static/service-year.js" defer></script>
+<script src="/static/service-year.js?v=2" defer></script>
 <script>
 (() => {
     const field = document.querySelector(".branch-scan input[name=qr_payload]");

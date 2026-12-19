@@ -5,7 +5,7 @@
 {% block content %}
 <div class="archive-v14">
 <h1>Приёмка отправлений</h1>
-<p class="muted">Пересчитайте карты в каждой коробке и проверьте состав по бумажному реестру.</p>
+<p class="muted">{% if role_label == "Филиал" %}Пересчитайте карты и сверьте всё отправление с бумажным реестром.{% elif role_label == "Центральный офис" %}Сверьте карты с реестром. Отправление из архива принимается целиком, из филиала — по коробкам.{% else %}Пересчитайте карты в каждой коробке и проверьте состав по бумажному реестру.{% endif %}</p>
 <nav class="archive-v14-tabs" aria-label="Реестр приёмки">
 {% for key,label in [('active','В работе'),('done','Завершённые'),('all','Все')] %}
 <a class="btn btn-{{ 'primary' if mode == key else 'secondary' }}" href="/receive?mode={{ key }}&amp;created_from={{ created_from }}&amp;created_to={{ created_to }}"{% if mode == key %} aria-current="page"{% endif %}>{{ label }}</a>
@@ -21,7 +21,7 @@
 {% endif %}
 {% for shipment in incoming %}
 <article class="archive-v14-item receipt-shipment">
-<div><strong>№ {{ shipment.number }}</strong><p class="muted">{{ shipment.source }} · Создано: {{ shipment.created_at|local_time }} · Получено коробок: {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }}</p><span class="sr-only">{{ shipment.courier }}</span></div>
+<div><strong>№ {{ shipment.number }}</strong><p class="muted">{{ shipment.source }} · Создано: {{ shipment.created_at|local_time }} · {% if shipment.boxed %}Получено коробок: {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }}{% else %}{{ shipment.card_count|quantity('карта') }} · {{ 'Получено' if shipment.received_at else 'В пути' }}{% endif %}</p><span class="sr-only">{{ shipment.courier }}</span></div>
 <a class="btn btn-secondary" aria-label="Открыть отправление" href="/receive?selected_shipment={{ shipment.id }}">Открыть</a>
 </article>
 {% else %}<p class="muted">Отправлений с таким статусом нет.</p>{% endfor %}

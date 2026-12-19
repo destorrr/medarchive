@@ -34,7 +34,7 @@
       <div><dt>Создано</dt><dd>{{ shipment.created_at|local_time if shipment.created_at else "—" }}</dd></div>
       <div><dt>Передано курьеру</dt><dd>{{ shipment.handed_over_at|local_time if shipment.handed_over_at else "—" }}</dd></div>
       <div><dt>Принято</dt><dd>{{ shipment.received_at|local_time if shipment.received_at else "—" }}</dd></div>
-      <div><dt>Состав</dt><dd>{{ shipment.box_count|quantity('коробка') }} · {{ shipment.card_count|quantity('карта') }}</dd></div>
+      <div><dt>Состав</dt><dd>{% if shipment.boxed %}{{ shipment.box_count|quantity('коробка') }} · {% endif %}{{ shipment.card_count|quantity('карта') }}</dd></div>
     </dl>
     {% if courier_change_request %}<a class="btn btn-secondary" href="/requests/archive/grouped?selected_request={{ courier_change_request }}#change-courier">Изменить курьера</a>{% endif %}
     {% if shipment.exception_note %}<div class="shipment-exception"><strong>Инцидент</strong><p>{{ shipment.exception_note }}</p></div>{% endif %}
@@ -48,11 +48,32 @@
       {% else %}<p class="shipment-muted">Пустая коробка</p>{% endif %}
     </section>
     {% endfor %}
-    {% if standalone_cards %}<section class="shipment-manifest-group"><h3>Отдельные карты</h3>
+    {% if standalone_cards %}<section class="shipment-manifest-group"><h3>Карты по заявке</h3>
+      <p>Ответственность: {{ shipment.destination if shipment.received_at else 'Курьер — ' ~ shipment.courier if shipment.handed_over_at else shipment.source }}</p>
+      {% if shipment.status in ('draft','received') and (shipment.issue_recipient == (shipment.status == 'received')) %}
+      <a class="btn btn-secondary" href="/shipments/{{ shipment.id }}/register" target="_blank" rel="noopener">Печать реестра</a>
+      {% endif %}
       <ul>{% for card in standalone_cards %}<li><strong>{{ card.card_number }}</strong><span>{{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</span></li>{% endfor %}</ul>
     </section>{% endif %}
     {% if not boxes and not standalone_cards %}<p class="shipment-muted">Состав отправления пуст.</p>{% endif %}
   </article>
+  {% if shipment.issue_recipient %}
+  <article class="card">
+    <h2>Проверка приёмки</h2>
+    {% if shipment.issue_receipt %}
+    <details><summary>Исправить ошибочную приёмку</summary>
+      <form method="post" action="/shipments/{{ shipment.id }}/correct-issue" inert data-title="Исправить приёмку отправления № {{ shipment.number }}" data-confirm="Все карты отправления вернутся под ответственность курьера. Заявка снова будет в обработке.">
+        <input type="hidden" name="command_id" value="{{ command_key() }}">
+        <input type="hidden" name="original_event_id" value="{{ shipment.issue_receipt }}">
+        <label>Причина исправления<textarea name="reason" required></textarea></label>
+        <button type="submit" class="btn btn-secondary">Исправить приёмку всего отправления</button>
+      </form>
+    </details>
+    {% else %}
+    <a class="btn btn-primary" href="/receive?selected_shipment={{ shipment.id }}">{{ 'Повторная сверка отправления' if shipment.issue_reopened else 'Сверка отправления' }}</a>
+    {% endif %}
+  </article>
+  {% endif %}
   {% if receipt_actions %}<article class="card">
     <h2>Проверка приёмки</h2>
     {% for event in receipt_actions %}<div>

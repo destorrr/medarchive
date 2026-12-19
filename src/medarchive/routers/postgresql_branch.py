@@ -1,4 +1,4 @@
-"""Branch entry point for the shared box register."""
+"""Branch entry point for the shared receipt register."""
 import uuid
 
 from fastapi import APIRouter, Depends, Request
@@ -14,7 +14,8 @@ router = APIRouter()
 @router.get("/branch/receive")
 async def branch_receive_page(
     request: Request, selected_shipment: uuid.UUID | None = None,
+    message: str | None = None, error: str | None = None,
     user: User = Depends(require_pg_role("branch")),
     session: AsyncSession = Depends(get_pg_session),
 ):
-    return await receive_page(request, selected_shipment=selected_shipment, user=user, session=session)
+    return await receive_page(request, selected_shipment=selected_shipment, message=message, error=error, user=user, session=session)

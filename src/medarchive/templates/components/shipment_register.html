@@ -29,7 +29,7 @@
         <td><a class="shipment-number-link" href="/shipments/{{ item.id }}">№ {{ item.number }}</a></td>
         <td><span>{{ item.source }}</span><span class="shipment-route-arrow">→</span><span>{{ item.destination }}</span></td>
         <td>{{ item.courier }}</td>
-        <td>{{ item.box_count|quantity('коробка') }} · {{ item.card_count|quantity('карта') }}</td>
+        <td>{% if item.box_count %}{{ item.box_count|quantity('коробка') }} · {% endif %}{{ item.card_count|quantity('карта') }}</td>
         <td><span class="badge badge-{{ item.status }}">{{ item.status_label }}</span></td>
         <td>{{ item.created_at|local_time if item.created_at else "—" }}</td>
       </tr>

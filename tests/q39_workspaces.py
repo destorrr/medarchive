@@ -184,7 +184,8 @@ def check_components(page, key):
             assert abs(a["y"] - b["y"]) <= 1
         if c["x"] > b["x"]:
             assert abs(b["y"] - c["y"]) <= 1
-        assert page.locator("#year-hint").is_visible() and year.get_attribute("aria-describedby") == "year-hint"
+        assert not page.locator("#year-hint").count() and not year.get_attribute("aria-describedby")
+        assert page.locator(".branch-create option").all_text_contents() == ["В АРХИВ", "В ЦЕНТРАЛЬНЫЙ ОФИС"]
     if key.startswith("admin-") or key in ("archive-home", "central-home", "archive-analytics", "central-analytics"):
         link = page.locator(".workspace-account a")
         assert link.is_visible()

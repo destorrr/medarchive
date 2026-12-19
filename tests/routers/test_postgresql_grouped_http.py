@@ -1,5 +1,6 @@
 """B11-2: grouped P09 through the actual HTTP routes under final runtime ACL."""
 import os
+import re
 from datetime import date
 from uuid import uuid4
 
@@ -116,25 +117,18 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             assert 'href="/requests/archive/grouped?register=all"' in filtered_archive.text
             await post("/requests/archive/grouped/start", request_id=str(parent))
             assert await status("archive_requests", parent) == "processing"
-            for _ in range(2):
-                await post("/requests/archive/grouped/new-box", request_id=str(parent))
-            boxes = (await session.scalars(text(
-                "SELECT id FROM boxes WHERE current_location_id=:loc ORDER BY id"
-            ), {"loc": archive.id})).all()
-            assert len(boxes) == 2
-            positions = (await session.scalars(text(
-                "SELECT id FROM archive_request_items WHERE request_id=:rid ORDER BY card_id"
-            ), {"rid": parent})).all()
-            assignments = {f"issue_{p}": str(boxes[min(i, 1)]) for i, p in enumerate(positions)}
+            processing = await client.get("/requests/archive/grouped", params={"selected_request": str(parent)})
+            assert 'class="table-wrap issue-table"' in processing.text and 'name="issue_' not in processing.text
+            assert processing.text.count('aria-label="Изменить результат ') == len(ids)
+            assert (await client.post("/requests/archive/grouped/new-box", data={"request_id": str(parent)})).status_code == 400
             malformed = await client.post("/requests/archive/grouped/draft", data={
-                **assignments, "request_id": str(parent), "courier_id": str(cid),
-                f"issue_{positions[0]}": [str(boxes[0]), str(boxes[1])]
+                "request_id": str(parent), "courier_id": str(cid), f"issue_{uuid4()}": [str(uuid4()), str(uuid4())]
             })
             assert "error=" in malformed.headers["location"]
-            await post("/requests/archive/grouped/draft", request_id=str(parent), courier_id=str(cid), **assignments)
+            await post("/requests/archive/grouped/draft", request_id=str(parent), courier_id=str(cid))
             shipment = await session.scalar(text("SELECT id FROM shipments WHERE request_id=:id"), {"id": parent})
             assert shipment is not None and await status("shipments", shipment) == "draft"
-            print_url = f"/boxes/{boxes[0]}/register"
+            print_url = f"/shipments/{shipment}/register"
             draft = await client.get("/requests/archive/grouped", params={"selected_request": str(parent)})
             assert draft.status_code == 200 and print_url in draft.text
             change_url = "/requests/archive/grouped/courier"
@@ -153,6 +147,8 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
                     WHERE shipment_id=:id ORDER BY card_id
                 """), {"id": shipment})).all()
             original_composition = await composition()
+            assert len(original_composition) == 3 and all(not row.box_id for row in original_composition)
+            assert not await session.scalar(text("SELECT count(*) FROM shipment_boxes WHERE shipment_id=:id"), {"id": shipment})
             client.cookies.set("session", peer_token)
             assert form_marker not in (await client.get(f"/requests/archive/grouped?selected_request={parent}")).text
             assert change_link not in (await client.get(detail_url)).text
@@ -185,7 +181,14 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             finally:
                 await session.execute(text("SET LOCAL ROLE medarchive_runtime"))
             roster = await client.get(print_url)
-            assert roster.status_code == 200 and name in roster.text and branch.name not in roster.text
+            assert roster.status_code == 200 and roster.text.count(name) == 3
+            assert display_number in roster.text and "Отправление №" in roster.text
+            assert "Отправитель — Archive" in roster.text and unit.name in roster.text
+            assert "private, no-store" in roster.headers["cache-control"]
+            assert "Маркировка" not in roster.text and not re.search(r"\b1980\b", roster.text)
+            assert re.findall(r"<td>(.*?)</td>", roster.text) == [
+                value for n, card in enumerate(sorted(numbers), 1) for value in (str(n), card, name)
+            ]
             client.cookies.set("session", requester_token)
             assert (await client.get(print_url)).status_code == 403
             client.cookies.set("session", archive_token)
@@ -227,45 +230,47 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
                             "/central/receive/grouped/confirm", "/central/receive/confirm",
                             "/receive/confirm", "/branch/receive/confirm", f"/shipments/{shipment}/reconfirm-receipt"):
                 assert (await client.post(retired, data={"shipment_id": str(shipment)})).status_code in (404, 405)
-            params = {"shipment_id": str(shipment), "box_id": str(boxes[0])}
-            assert (await client.post("/receive/box", data=params)).status_code == 422
-            mismatch = await client.post("/receive/box", data={**params, "box_id": str(boxes[1]),
-                                                                    "actual_count": 2, "composition_mismatch": "true"})
-            assert "error=" in mismatch.headers["location"]
-            assert "состав расходится" in (await client.get(mismatch.headers["location"])).text
-            await post("/receive/box", **params, actual_count=1)
-            partial_page = await client.get(register_url, params={"selected_shipment": str(shipment)})
-            assert partial_page.status_code == 200
+            params = {"shipment_id": str(shipment), "composition_mismatch": "false"}
+            assert "/receive/box" not in page.text and "/receive/issue" in page.text
+            assert (await client.post("/receive/issue", data=params)).status_code == 422
+            valid = dict(**params, actual_count="3", command_id=str(uuid4()))
+            for invalid in ({"actual_count": ["2", "3"]}, {"composition_mismatch": ["true", "false"]},
+                            {"card_id": ids[0]}, {"box_id": str(uuid4())}):
+                assert (await client.post("/receive/issue", data=valid | invalid)).status_code == 422
+            for count, mismatch in [(2, "false"), (3, "true")]:
+                attempt = await client.post("/receive/issue", data={
+                    **params, "actual_count": count, "composition_mismatch": mismatch, "command_id": str(uuid4())
+                })
+                assert "error=" in attempt.headers["location"]
+                rejected = await client.get(attempt.headers["location"])
+                assert "Отправление не принято" in rejected.text and "Ответственность: Курьер" in rejected.text
+                assert await status("shipments", shipment) == "in_transit"
+                assert await status("archive_requests", parent) == "processing"
+            await post("/receive/issue", **params, actual_count=3)
+            await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+            await session.execute(text("SET CONSTRAINTS ALL DEFERRED"))
+            received = await client.get(register_url, params={"selected_shipment": str(shipment)})
+            recipient_label = "ЦО" if recipient == "central_office" else branch.name
+            assert f"Ответственность: {recipient_label}" in received.text and "/receive/issue" not in received.text
             assert name in (await client.get(print_url)).text
             client.cookies.set("session", archive_token)
             assert (await client.get(print_url)).status_code == 403
             client.cookies.set("session", requester_token)
-            recipient_label = "ЦО" if recipient == "central_office" else branch.name
-            assert f"Ответственность: {recipient_label}" in partial_page.text and "Ответственность: Курьер — " in partial_page.text
-            assert await status("shipments", shipment) == "partially_received"
-            assert await status("archive_requests", parent) == "processing"
-            await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
-            await session.execute(text("SET CONSTRAINTS ALL DEFERRED"))
-            await post("/receive/box", shipment_id=str(shipment), box_id=str(boxes[1]), actual_count=2)
-            await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
-            await session.execute(text("SET CONSTRAINTS ALL DEFERRED"))
             detail = await client.get(f"/shipments/{shipment}")
             assert branch.name in detail.text and "2024" in detail.text
             assert detail.status_code == 200 and "Исправить ошибочную приёмку" in detail.text
             eid = await session.scalar(text("""
-                SELECT id FROM domain_events WHERE aggregate_id=:sid AND event_type='shipment.box_received'
-                  AND payload->>'box_id'=:box
-            """), {"sid": shipment, "box": str(boxes[1])})
-            await post(f"/shipments/{shipment}/correct-receipt", box_id=str(boxes[1]),
-                       original_event_id=eid, reason_code="wrong_box")
+                SELECT id FROM domain_events WHERE aggregate_id=:sid AND event_type='shipment.received'
+            """), {"sid": shipment})
+            await post(f"/shipments/{shipment}/correct-issue", original_event_id=eid, reason="Ошибочное подтверждение")
             corrected = await client.get(f"/shipments/{shipment}")
-            assert "Повторная сверка коробки" in corrected.text
+            assert "Повторная сверка отправления" in corrected.text
             assert "Хронология" not in corrected.text and 'href="/history/' not in corrected.text
-            assert await status("shipments", shipment) == "partially_received"
+            assert await status("shipments", shipment) == "in_transit"
             assert await status("archive_requests", parent) == "processing"
             await session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
             await session.execute(text("SET CONSTRAINTS ALL DEFERRED"))
-            await post("/receive/box", shipment_id=str(shipment), box_id=str(boxes[1]), actual_count=2)
+            await post("/receive/issue", **params, actual_count=3)
             assert await status("shipments", shipment) == "received"
             assert await status("archive_requests", parent) == "completed"
             assert await session.scalar(text("SELECT request_number FROM archive_requests WHERE id=:id"), {"id": parent}) == number
@@ -278,9 +283,15 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
                 AND c.current_shipment_id IS NULL
             """), {"id": shipment, "destination": destination}) == 3
             if recipient == "branch":
+                new = await client.post("/packing/new-box", data={"packing_mode": "mixed", "command_id": str(uuid4())})
+                assert new.status_code == 303
+                bid = await session.scalar(text("SELECT id FROM boxes WHERE current_location_id=:id"), {"id": location.id})
+                for card_id in ids[:2]:
+                    added = await client.post("/packing/add-existing", data={"box_id": str(bid), "card_id": card_id})
+                    assert added.status_code == 303
                 page = await client.get("/transfer")
                 assert 'data-kind="central_office"' in page.text and 'data-mode="mixed"' in page.text
-                await post("/transfer/drafts", box_id=[str(boxes[1])], box_courier=[str(cid)],
+                await post("/transfer/drafts", box_id=[str(bid)], box_courier=[str(cid)],
                            to_location_id=str(central.id))
                 next_ship = await session.scalar(text(
                     "SELECT id FROM shipments WHERE from_location_id=:loc AND request_id IS NULL"
@@ -288,7 +299,7 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
                 await post(f"/transfer/draft/{next_ship}/handover")
                 client.cookies.set("session", outsider_token)
                 assert str(next_ship) in (await client.get("/central/receive")).text
-                await post("/receive/box", shipment_id=str(next_ship), box_id=str(boxes[1]), actual_count=2)
+                await post("/receive/box", shipment_id=str(next_ship), box_id=str(bid), actual_count=2)
                 assert await status("archive_requests", parent) == "completed"
             for path in ("/central/custody", "/central/packing"):
                 assert (await client.get(path)).status_code == 200

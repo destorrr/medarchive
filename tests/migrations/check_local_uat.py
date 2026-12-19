@@ -151,12 +151,13 @@ async def journey(runtime, archive_password):
                     rid = await requests.create_draft(actor_id=receiver, card_ids=cards)
                     await requests.submit(actor_id=receiver, request_id=rid)
                     await requests.start_processing(actor_id=sender, request_id=rid)
-                    box = (await flow.create_box(location_id=locations[source], actor_id=sender)).id
-                    positions = await s.scalars(text("SELECT id FROM archive_request_items WHERE request_id=:r"),
-                                                {"r": rid})
                     sid = await requests.create_fulfillment_draft(
-                        actor_id=sender, request_id=rid, courier_id=courier, boxes_by_item=dict.fromkeys(positions, box))
+                        actor_id=sender, request_id=rid, courier_id=courier)
+                    require(not await s.scalar(text("SELECT count(*) FROM shipment_boxes WHERE shipment_id=:id"),
+                                               {"id": sid}), "unexpected issue box")
                 else:
+                    if route == "branch_co":
+                        box = (await flow.create_box(location_id=locations[source], actor_id=sender, card_ids=cards)).id
                     sid = (await flow.create_draft(from_location_id=locations[source],
                                                    to_location_id=locations[target], courier_id=courier,
                                                    issued_by=sender)).id
@@ -166,37 +167,44 @@ async def journey(runtime, archive_password):
                     await PostgreSQLGroupedRequests(s).handover(shipment_id=sid, actor_id=sender)
                 else:
                     await PostgreSQLShipmentWorkflow(s).hand_over(shipment_id=sid, actor_id=sender)
-            receipt = dict(shipment_id=sid, box_id=box, actor_id=receiver)
+            receipt = dict(shipment_id=sid, actor_id=receiver)
+            if sender != archive:
+                receipt["box_id"] = box
+
+            async def accept(session, actual, key=None):
+                service = PostgreSQLShipmentWorkflow(session)
+                method = service.receive_issue if sender == archive else service.receive_box
+                return await method(**receipt, actual_count=actual, command_id=key)
+
             key = uuid4()
             for _ in range(2):
                 async with db.transaction() as s:
-                    result = await PostgreSQLShipmentWorkflow(s).receive_box(**receipt, actual_count=1, command_id=key)
+                    result = await accept(s, 1, key)
                     require(not result["accepted"], "mismatch")
                     owners = await current_responsibilities(s, Card, cards)
                     require(all(owners[c].subject_id == courier for c in cards), "courier")
             async with db.transaction() as s:
-                result = await PostgreSQLShipmentWorkflow(s).receive_box(**receipt, actual_count=2)
+                result = await accept(s, 2)
                 require(result["accepted"], "receipt")
             if route == "archive_branch":
                 async with db.transaction() as s:
                     original = await s.scalar(text("""
-                        SELECT id FROM domain_events WHERE aggregate_id=:sid AND event_type='shipment.box_received'
+                        SELECT id FROM domain_events WHERE aggregate_id=:sid AND event_type='shipment.received'
                     """), {"sid": sid})
-                    await PostgreSQLShipmentWorkflow(s).correct_box_receipt(
-                        **receipt, original_event_id=original, reason_code="wrong_box")
+                    await PostgreSQLShipmentWorkflow(s).correct_issue_receipt(
+                        **receipt, original_event_id=original, reason="Ошибочное подтверждение")
                 async with db.transaction() as s:
                     require(await s.scalar(text("SELECT status FROM archive_requests WHERE id=:r"),
                                            {"r": rid}) == "processing", "reopening")
                     stats = await movement_series(s, route=route)
                     require([m["total"] for m in stats] == [0, 2, 0] and stats[0]["corrections"] == 1,
                             "cancelled receipt still counted")
-                    require((await PostgreSQLShipmentWorkflow(s).receive_box(
-                        **receipt, actual_count=2))["accepted"], "retry")
+                    require((await accept(s, 2))["accepted"], "retry")
             async with db.transaction() as s:
                 owners = await current_responsibilities(s, Card, cards)
                 require(all(owners[c].subject_id == locations[target] for c in cards), "recipient")
                 stats = await movement_series(s, route=route)
-                require([m["total"] for m in stats] == [1, 2, 2] and stats[0]["mismatches"] == 1, route)
+                require([m["total"] for m in stats] == [int(sender != archive), 2, 2] and stats[0]["mismatches"] == 1, route)
                 measured[route] = dict(totals=[m["total"] for m in stats], mismatches=stats[0]["mismatches"],
                                        corrections=stats[0]["corrections"])
                 if sender == archive:
@@ -214,7 +222,6 @@ async def journey(runtime, archive_password):
                     require(history[-2] == (box, False) and history[-1][0] != box and history[-1][1],
                             "archive repack history")
         async with db.transaction() as s:
-            await PostgreSQLShipmentWorkflow(s).remove_card_from_box(box_id=box, card_id=cards[0], actor_id=office)
             await PostgreSQLCardCustodyWorkflow(s).mark_external(
                 card_id=cards[0], actor_id=office, custody_status="at_court", organization="Суд UAT")
         async with db.transaction() as s:
@@ -285,8 +292,8 @@ async def verify(passwords, docker, admin):
                    input=dump, check=True)
     copy = admin.rsplit("/", 1)[0] + "/uat_restore"
     restored = await snapshot(copy)
-    require(source[0] == restored[0], "0072 catalog/ACL mismatch")
-    require(source[1] == restored[1], "0072 data mismatch")
+    require(source[0] == restored[0], "0073 catalog/ACL mismatch")
+    require(source[1] == restored[1], "0073 data mismatch")
     conn = await asyncpg.connect(runtime.rsplit("/", 1)[0] + "/uat_restore")
     try:
         await runtime_boundary(conn)
@@ -302,4 +309,4 @@ async def verify(passwords, docker, admin):
                       history_grants=1, grant_audit=1, restored_replay=True, catalog_acl_equal=True)
         (Path(directory) / "p07-runtime.json").write_text(json.dumps(report, indent=2))
     print("P07-08: concurrent history_view grant, single ledger/audit and restored replay passed")
-    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0072 restore passed")
+    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0073 restore passed")

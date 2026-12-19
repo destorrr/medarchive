@@ -62,3 +62,29 @@
 
 [data-workspace="archive"] .archive-v14 #repack-dialog label.repack-card { display:grid; grid-template-columns:18px minmax(0,1fr); align-items:center; justify-items:start; column-gap:14px; width:100%; }
 [data-workspace="archive"] .archive-v14 #repack-dialog .repack-card span { width:100%; }
+
+/* Keep long requests compact and keyboard-scrollable on narrow screens. */
+[data-workspace="archive"] .issue-table {
+    max-height: 60vh;
+    overflow: auto;
+    margin-bottom: 16px;
+}
+[data-workspace="archive"] .issue-table table { width: 100%; min-width: 570px; }
+[data-workspace="archive"] .issue-table :is(th,td) {
+    padding: 6px 9px;
+    line-height: 1.3;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+[data-workspace="archive"] .issue-table th {
+    position: sticky;
+    top: 0;
+    background: #edf5f7;
+    z-index: 1;
+}
+[data-workspace="archive"] .issue-table td:first-child { width: 40%; }
+[data-workspace="archive"] .issue-table td:last-child > select { min-width: 0; width: 128px; }
+@media (max-width: 950px) {
+    [data-workspace="archive"] .issue-table td:first-child { width: 34%; }
+    [data-workspace="archive"] .issue-table :is(th,td) { padding-inline: 5px; }
+}

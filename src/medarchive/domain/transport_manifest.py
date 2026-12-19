@@ -9,7 +9,7 @@ from medarchive.domain.transport_responsibility import classify_transport_route
 @dataclass(frozen=True, slots=True)
 class ManifestCard:
     card_id: UUID
-    box_id: UUID
+    box_id: UUID | None
     request_item_id: UUID | None = None
     request_id: UUID | None = None
 
@@ -34,16 +34,19 @@ def validate_manifest(
     This check is for final ordinary handover or P09 draft creation.
     """
     route = classify_transport_route(manifest.source_kind, manifest.destination_kind)
-    if (not manifest.box_ids or None in manifest.box_ids
-            or len(set(manifest.box_ids)) != len(manifest.box_ids)
-            or set(manifest.box_ids) != {row.box_id for row in manifest.cards}
-            or len({row.card_id for row in manifest.cards}) != len(manifest.cards)):
-        raise ValueError("Every box needs cargo and every card exactly one box")
+    if not manifest.cards or len({row.card_id for row in manifest.cards}) != len(manifest.cards):
+        raise ValueError("A manifest requires distinct cards")
     if route == "ordinary_box":
+        if (not manifest.box_ids or None in manifest.box_ids
+                or len(set(manifest.box_ids)) != len(manifest.box_ids)
+                or set(manifest.box_ids) != {row.box_id for row in manifest.cards}):
+            raise ValueError("Every box needs cargo and every card exactly one box")
         if manifest.request_id is not None or ready_items or any(
                 row.request_item_id or row.request_id for row in manifest.cards):
             raise ValueError("Ordinary shipment cannot reference a request")
         return
+    if manifest.box_ids or any(row.box_id is not None for row in manifest.cards):
+        raise ValueError("Archive issue cannot include boxes")
     if manifest.request_id is None:
         raise ValueError("Archive issue needs a request")
     for rows in (manifest.cards, ready_items):
@@ -62,7 +65,7 @@ def receipt_progress(
 ) -> str:
     """Derive transport receipt progress, not final ordinary closure.
 
-    Effective per-object receipts must already be validated. Ordinary
+    An archive issue contributes exactly one effective receipt. Ordinary
     discrepancy closure is separate; do not use this result alone to close
     an ordinary shipment. Cancellation is also a separate transition.
     """

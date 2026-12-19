@@ -20,10 +20,11 @@ MATRICES = {
     "workspaces": ("populated.jsonl", 15),
     "history": ("q39.json", 22),
     "final": ("states-*.jsonl", 62),
+    "p08": ("matrix.jsonl", 3),
     "print": ("notices-*.json", 6),
 }
 SUITES = ("year", "commands", "history", "audit", "workspaces", "print",
-          "interactions", "q39", "browser", "final", "evidence")
+          "interactions", "q39", "browser", "final", "p08", "evidence")
 
 
 def require(ok, message):
@@ -116,13 +117,13 @@ def check_print(directory):
 
 def check_runtime(report):
     routes = report["routes"]
-    require(report["revision"] == "0072_history_view" and report["restored_relations"] > 0
+    require(report["revision"] == "0073_archive_issue" and report["restored_relations"] > 0
             and report["catalog_acl_equal"] and report["restored_replay"], "restore")
     require(report["history_grants"] == report["grant_audit"] == 1, "permission race")
     require(set(routes) == {"branch_archive", "archive_branch", "branch_co", "co_to_archive", "archive_co"},
             "five routes")
     for route, data in routes.items():
-        require(data["totals"] == [1, 2, 2] and data["mismatches"] == 1
+        require(data["totals"] == [int(not route.startswith("archive_")), 2, 2] and data["mismatches"] == 1
                 and data["corrections"] == int(route == "archive_branch"), route)
 
 
@@ -181,6 +182,12 @@ def assemble(source, root, metadata):
             shutil.copyfile(path, target / path.name)
     trace = [row for group in MATRICES for row in check_matrix(root / group, group)]
     trace.extend(check_print(root / "print"))
+    issue = root / "p08"
+    pages = rows(issue / "pages.json")
+    with pymupdf.open(issue / "archive-issue.pdf") as document:
+        require(len(document) == len(pages) > 1 and sum(p["rows"] for p in pages) == 200, "P08 pagination")
+        for index in range(1, len(document) + 1):
+            require((issue / f"archive-issue-p{index}.png").is_file(), "P08 page raster")
     for name in ("writeoff", "restore"):
         result = rows(root / "interactions" / f"{name}.json")
         require(result["ui_posts"] == result["commands"] == 1 and result["replay_http"] == 303, name)

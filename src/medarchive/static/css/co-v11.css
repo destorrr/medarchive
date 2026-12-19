@@ -52,3 +52,14 @@
 [data-workspace="central"] .co-v11-cards td:nth-child(2) {max-width:180px;overflow-wrap:anywhere;word-break:normal}
 
 [data-workspace="central"] .co-registry-card[hidden],[data-workspace="central"] #co-registry-search[hidden] {display:none}
+
+[data-workspace="central"] .co-pack-tools,
+[data-workspace="central"] .main .co-pack-tools .ma-print-actions:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    max-width: 100%;
+}
+[data-workspace="central"] .co-pack-tools .btn { margin: 0; }

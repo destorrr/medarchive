@@ -13,8 +13,8 @@ from medarchive.domain.transport_responsibility import (
 @pytest.mark.parametrize("source,destination,route", [
     ("branch", "archive", "ordinary_box"),
     ("central_office", "archive", "ordinary_box"),
-    ("archive", "central_office", "request_box"),
-    ("archive", "branch", "request_box"),
+    ("archive", "central_office", "request_cards"),
+    ("archive", "branch", "request_cards"),
     ("branch", "central_office", "ordinary_box"),
 ])
 def test_transport_responsibility_per_object(source, destination, route):
@@ -32,7 +32,7 @@ def test_transport_responsibility_per_object(source, destination, route):
     received = replace(handed, received_at=now + timedelta(seconds=1))
     result = resolve_transport_responsibility(received)
     assert (result.subject_kind, result.subject_id) == ("location", destination_id)
-    # Another object in the same shipment has not been received.
+    # Before acceptance the courier remains responsible for the consignment.
     assert resolve_transport_responsibility(handed).subject_id == courier_id
 
 

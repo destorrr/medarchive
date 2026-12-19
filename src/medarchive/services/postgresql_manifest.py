@@ -1,4 +1,4 @@
-"""Read ordinary box manifests without duplicating shipment card rows."""
+"""Read shipment manifests without duplicating shipment card rows."""
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,12 +14,12 @@ async def manifest_cards(session: AsyncSession, shipment: Shipment):
     Drafts use the current membership; historical shipments never use today's
     box contents as evidence of past cargo.
     """
-    legacy = (await session.execute(
+    rows = (await session.execute(
         select(ShipmentCard.box_id, Card).join(Card, Card.id == ShipmentCard.card_id)
-        .where(ShipmentCard.shipment_id == shipment.id).order_by(Card.card_number)
+        .where(ShipmentCard.shipment_id == shipment.id).order_by(Card.card_number, Card.id)
     )).all()
-    if legacy:
-        return legacy
+    if rows:
+        return rows
     if shipment.handed_over_at is None:
         return (await session.execute(
             select(BoxCardMembership.box_id, Card).select_from(Card)
