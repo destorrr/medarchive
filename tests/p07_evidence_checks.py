@@ -51,9 +51,9 @@ def test_manifest_covers_actual_pixels_and_metadata(tmp_path):
 
 
 def test_runtime_requires_every_route_and_a_single_grant():
-    routes = {route: dict(totals=[1, 2, 2], mismatches=1, corrections=int(route == "archive_branch"))
+    routes = {route: dict(totals=[int(not route.startswith("archive_")), 2, 2], mismatches=1, corrections=int(route == "archive_branch"))
               for route in ("branch_archive", "archive_branch", "branch_co", "co_to_archive", "archive_co")}
-    report = dict(revision="0072_history_view", routes=routes, restored_relations=32, catalog_acl_equal=True,
+    report = dict(revision="0073_archive_issue", routes=routes, restored_relations=32, catalog_acl_equal=True,
                   restored_replay=True, history_grants=1, grant_audit=1)
     kit.check_runtime(report)
     with pytest.raises(ValueError, match="permission race"):

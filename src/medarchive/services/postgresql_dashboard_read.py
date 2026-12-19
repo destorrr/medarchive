@@ -49,7 +49,7 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
     start = datetime.combine(today - timedelta(days=days - 1), datetime.min.time(), ZONE)
     rows = (await session.execute(text("""
         WITH routes AS (
-            SELECT s.id,s.boxed,s.handed_over_at,
+            SELECT s.id,s.boxed,s.handed_over_at,s.received_at,
                    CASE
                      WHEN f.kind='branch' AND t.kind='archive' THEN 'branch_archive'
                      WHEN f.kind='central_office' AND t.kind='archive' THEN 'co_to_archive'
@@ -75,7 +75,7 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
                    ) ELSE sb.received_at END AS accepted
             FROM selected s JOIN shipment_boxes sb ON sb.shipment_id=s.id
         ), cargo AS (
-            SELECT s.id,sc.card_id,s.handed_over_at, CASE WHEN sc.box_id IS NULL THEN sc.received_at
+            SELECT s.id,sc.card_id,s.handed_over_at, CASE WHEN sc.box_id IS NULL THEN s.received_at
                                            ELSE r.accepted END AS accepted
             FROM selected s JOIN shipment_cards sc ON sc.shipment_id=s.id
             LEFT JOIN receipts r ON r.shipment_id=s.id AND r.box_id=sc.box_id
@@ -92,11 +92,11 @@ async def movement_series(session, days=7, route="all", *, as_of=None):
             UNION ALL SELECT handed_over_at, 'issued' FROM cargo
             UNION ALL SELECT accepted, 'received' FROM cargo
             UNION ALL
-            SELECT e.occurred_at, CASE WHEN e.event_type='shipment.box_counted'
+            SELECT e.occurred_at, CASE WHEN e.event_type IN ('shipment.box_counted','shipment.cards_counted')
                 THEN 'mismatches' ELSE 'corrections' END
             FROM selected s JOIN domain_events e ON e.aggregate_type='shipment' AND e.aggregate_id=s.id
-            WHERE e.event_type='shipment.box_receipt_corrected'
-               OR (e.event_type='shipment.box_counted' AND e.payload->>'accepted'='false')
+            WHERE e.event_type IN ('shipment.box_receipt_corrected','shipment.receipt_corrected')
+               OR (e.event_type IN ('shipment.box_counted','shipment.cards_counted') AND e.payload->>'accepted'='false')
         )
         SELECT (happened AT TIME ZONE 'Asia/Krasnoyarsk')::date AS day, metric, count(*) AS amount
         FROM facts WHERE happened >= :start AND happened <= :now

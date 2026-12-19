@@ -210,6 +210,7 @@ async def receive_page(
                 "card_count": card_count,
                 "boxes": manifest_boxes,
                 "standalone_cards": standalone_cards,
+                "boxed": shipment.boxed,
             })
     if selected_shipment and not incoming:
         raise HTTPException(404)
@@ -279,6 +280,42 @@ async def record_discrepancy(
         return await receive_page(request, error=str(exc) if isinstance(exc, ValueError)
                                   else "Не удалось сохранить расхождение.", user=user, session=session)
     return RedirectResponse(url=f"/receive?selected_shipment={shipment_id}&message=" + quote("Расхождение зафиксировано.", safe=""), status_code=303)
+
+
+@router.post("/receive/issue")
+async def receive_issue(
+    request: Request,
+    shipment_id: uuid.UUID = Form(...),
+    actual_count: int = Form(..., ge=0, le=2147483647),
+    composition_mismatch: bool = Form(...),
+    command_id: uuid.UUID = Form(...),
+    user: User = Depends(requester),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    form = await request.form()
+    fields = {"shipment_id", "actual_count", "composition_mismatch", "command_id"}
+    if any(len(form.getlist(key)) != 1 for key in fields) or "box_id" in form or "card_id" in form:
+        raise HTTPException(422, "Для сверки укажите один результат для всего отправления")
+    path = "/central/receive/grouped" if user.role == "central_office" else "/branch/receive"
+    url = f"{path}?selected_shipment={shipment_id}"
+    try:
+        result = await PostgreSQLShipmentWorkflow(session).receive_issue(
+            shipment_id=shipment_id, actor_id=user.id, command_id=command_id,
+            actual_count=actual_count, composition_mismatch=composition_mismatch,
+        )
+        # A mismatch is also a committed, replayable attempt.
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        reason = str(exc) if isinstance(exc, ValueError) else "Приёмка заблокирована ограничениями целостности."
+        return RedirectResponse(f"{url}&error={quote(reason)}", 303)
+    if not result["accepted"]:
+        reason = f"По реестру {result['expected']}, фактически {result['actual']}."
+        if result["composition_mismatch"]:
+            reason += " Фактический состав расходится с реестром."
+        reason += " Отправление не принято. Устраните расхождение и повторите сверку."
+        return RedirectResponse(f"{url}&error={quote(reason)}", 303)
+    return RedirectResponse(url + "&message=" + quote("Отправление принято полностью."), 303)
 
 
 @router.post("/receive/box")
@@ -924,9 +961,8 @@ async def grouped_requests_page(
         items = (await session.execute(text("""
             SELECT i.id,i.card_id,i.status,c.card_number,c.full_name,c.date_of_birth,c.service_year,
                    (SELECT name FROM branches WHERE id=c.origin_branch_id) AS origin,
-                   CASE WHEN c.current_shipment_id=sc.shipment_id THEN NULL ELSE sc.received_at END AS received_at
+                   CASE WHEN i.status='completed' THEN i.resolved_at END AS received_at
             FROM archive_request_items i JOIN cards c ON c.id=i.card_id
-            LEFT JOIN shipment_cards sc ON sc.request_item_id=i.id
             WHERE i.request_id=:id AND i.status<>'removed_by_central_office'
             ORDER BY c.full_name,c.card_number
         """), {"id": parent["id"]})).mappings().all()
@@ -1057,15 +1093,18 @@ async def grouped_archive_page(
         items = (await session.execute(text("""
             SELECT i.id,i.status,c.card_number,c.full_name,c.service_year,c.date_of_birth,
                    (SELECT name FROM branches WHERE id=c.origin_branch_id) AS origin,
-                   (SELECT bx.box_number FROM shipment_cards sc JOIN boxes bx ON bx.id=sc.box_id
-                    WHERE sc.request_item_id=i.id) AS issued_box,
-                   (SELECT box_id FROM shipment_cards WHERE request_item_id=i.id) AS issued_id,
-                   b.box_number,b.id AS box_id,
+                   b.box_number,b.id AS box_id,return_box.box_number AS return_number,
                    sh.section_name,sh.shelf_name
             FROM archive_request_items i JOIN cards c ON c.id=i.card_id
             LEFT JOIN box_card_memberships m ON m.card_id=c.id AND m.removed_at IS NULL
-            LEFT JOIN box_card_memberships original ON original.id=i.source_membership_id
-            LEFT JOIN boxes b ON b.id=coalesce(original.box_id,m.box_id)
+            LEFT JOIN box_card_memberships last_source ON last_source.id=i.source_membership_id
+            LEFT JOIN boxes return_box ON return_box.id=last_source.box_id
+            LEFT JOIN domain_events extracted ON extracted.aggregate_type='archive_request'
+                AND extracted.aggregate_id=i.request_id AND extracted.event_type='archive_request.item_extracted'
+                AND extracted.payload->>'item_id'=i.id::text
+            LEFT JOIN box_card_memberships original
+                ON original.id=CAST(extracted.payload->>'source_membership_id' AS uuid)
+            LEFT JOIN boxes b ON b.id=CASE WHEN i.extracted_at IS NULL THEN m.box_id ELSE original.box_id END
             LEFT JOIN LATERAL (
                 SELECT p.shelf_id FROM box_placements p WHERE p.box_id=b.id
                 AND ((original.id IS NULL AND p.removed_at IS NULL)
@@ -1082,9 +1121,7 @@ async def grouped_archive_page(
         SELECT id,full_name FROM couriers WHERE is_active ORDER BY full_name
     """))).mappings().all()
     boxes = (await session.execute(text("""
-        SELECT b.id,b.box_number,
-            b.packing_mode='mixed' AND NOT EXISTS (SELECT FROM box_placements WHERE box_id=b.id AND removed_at IS NULL)
-            AND NOT EXISTS (SELECT FROM box_card_memberships WHERE box_id=b.id AND removed_at IS NULL) AS can_issue
+        SELECT b.id,b.box_number
         FROM boxes b JOIN locations l ON l.id=b.current_location_id
         WHERE l.kind='archive' AND l.is_active AND b.status='active'
         AND b.current_shipment_id IS NULL
@@ -1125,27 +1162,10 @@ async def grouped_archive_action(
             await workflow.restore_item(**args, item_id=item_id, source_box_id=box_id, command_id=command_id)
         elif action == "complete-empty":
             await workflow.complete_empty(**args, command_id=command_id)
-        elif action == "new-box":
-            archive = await _archive_location(session)
-            if not archive or not await session.scalar(text("""
-                SELECT EXISTS (SELECT FROM archive_requests r WHERE r.id=:rid AND r.status='processing'
-                    AND NOT EXISTS (SELECT FROM shipments WHERE request_id=r.id))
-            """), {"rid": request_id}):
-                raise HTTPException(409)
-            await reject_year_override(request)
-            await PostgreSQLShipmentWorkflow(session).create_box(
-                location_id=archive.id, actor_id=user.id, command_id=command_id)
         elif action == "draft" and courier_id:
-            form = await request.form()
-            assignments = {}
-            for key, value in form.multi_items():
-                if key.startswith("issue_"):
-                    position = uuid.UUID(key.removeprefix("issue_"))
-                    if position in assignments:
-                        raise ValueError("Повтор позиции в отправлении")
-                    assignments[position] = uuid.UUID(str(value))
-            await workflow.create_fulfillment_draft(
-                **args, courier_id=courier_id, boxes_by_item=assignments, command_id=command_id)
+            if box_id or item_id or any(k.startswith("issue_") for k in await request.form()):
+                raise ValueError("Состав отправления определяется готовыми картами заявки")
+            await workflow.create_fulfillment_draft(**args, courier_id=courier_id, command_id=command_id)
         elif action == "courier" and shipment_id and courier_id:
             await workflow.change_fulfillment_courier(shipment_id=shipment_id, actor_id=user.id,
                                                       courier_id=courier_id, command_id=command_id)

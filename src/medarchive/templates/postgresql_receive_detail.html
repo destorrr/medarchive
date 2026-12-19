@@ -7,6 +7,7 @@
 <div class="archive-v14-back"><a class="btn btn-secondary" href="{{ '/central/receive' if shipment.role == 'central_office' else '/receive' }}" data-list-back>← К входящим</a></div>
 <h1>Отправление № {{ shipment.number }}</h1>
 
+{% if shipment.boxed %}
 <p class="muted">{{ shipment.source }} → {{ shipment.destination }} · Создано: {{ shipment.created_at|local_time }} · Получено коробок: {{ shipment.boxes|selectattr('received')|list|length }} из {{ shipment.box_count }}</p>
 
 <h2>Коробки в отправлении</h2>
@@ -73,7 +74,31 @@
     </form></dialog>
     {% endif %}
 </section>
-{% for card in shipment.standalone_cards %}<p>{{ card.card_number }} · {{ card.full_name }} · {{ card.year }} · {{ card.origin }}</p>{% endfor %}
+{% else %}
+<article>
+<p class="muted">{{ shipment.source }} → {{ shipment.destination }} · Создано: {{ shipment.created_at|local_time }}</p>
+<p>Ответственность: {{ ('ЦО' if shipment.role == 'central_office' else shipment.destination) if shipment.received_at else 'Курьер — ' ~ shipment.courier }}</p>
+<h2>По реестру — {{ shipment.card_count|quantity('карта') }}</h2>
+<div class="table-wrap" role="region" aria-label="Карты отправления" tabindex="0">
+<table><thead><tr><th>№</th><th>Номер карты</th><th>ФИО</th><th>Год</th><th>Филиал</th></tr></thead><tbody>
+{% for card in shipment.standalone_cards %}<tr><td>{{ loop.index }}</td><td>{{ card.card_number }}</td><td>{{ card.full_name }}</td><td>{{ card.year }}</td><td>{{ card.origin }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if shipment.received_at %}
+<p><strong>Приёмка подтверждена</strong> · {{ shipment.received_at|local_time }}</p>
+<a class="btn btn-secondary" href="{{ '/central/custody' if shipment.role == 'central_office' else '/packing' }}">{{ 'Внешнее хранение' if shipment.role == 'central_office' else 'К комплектованию' }}</a>
+{% else %}
+<form method="post" class="ma-fields" action="/receive/issue" inert data-title="Сверка отправления № {{ shipment.number }}" data-confirm="Сохранить результат сверки? При совпадении количества и состава будут приняты все карты. При расхождении всё отправление останется у курьера.">
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+<input type="hidden" name="shipment_id" value="{{ shipment.id }}">
+<label>Фактическое количество карт<input type="number" name="actual_count" min="0" max="2147483647" required></label>
+<label>Состав по бумажному реестру<select name="composition_mismatch" required>
+<option value="">Выберите результат</option><option value="false">Состав совпадает</option><option value="true">Состав расходится</option>
+</select></label>
+<button class="btn btn-primary" type="submit">Подтвердить сверку</button>
+</form>
+{% endif %}
+</article>
+{% endif %}
 <a href="/shipments/{{ shipment.id }}">Состав и исправление приёмки</a> {% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/shipment/{{ shipment.id }}">История</a>{% endif %}
 </div>
 {% endblock %}

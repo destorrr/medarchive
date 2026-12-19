@@ -14,8 +14,9 @@
 {% with source='packing' %}{% include 'components/central_dispatch.html' %}{% endwith %}
 {% else %}{% set item = box_items[0] %}
 <h1>Наполнение коробки</h1>
+<div class="co-box-heading co-pack-tools"><a class="btn btn-secondary" href="/central/packing" data-list-back>← Ко всем коробкам</a><strong>{{ item.box.box_number }}</strong>{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/box/{{ item.box.id }}">История</a>{% endif %}<span class="co-box-count">{{ item.cards|length|quantity('карта') }}</span>
 {% if item.state != 'transit' %}{{ print_actions(item.box.id) }}{% endif %}
-<div class="co-box-heading"><a class="btn btn-secondary" href="/central/packing" data-list-back>← Ко всем коробкам</a><strong>{{ item.box.box_number }}</strong>{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/box/{{ item.box.id }}">История</a>{% endif %}<span class="co-box-count">{{ item.cards|length|quantity('карта') }}</span></div>
+</div>
 {% if item.state == 'free' %}
 {% with target=item.box, scan_class="co-scan-panel" %}{% include "components/packing_scan.html" %}{% endwith %}
 <div class="co-actions"><button type="button" class="btn btn-secondary" id="co-box-search-toggle">Найти карту по ФИО</button></div>

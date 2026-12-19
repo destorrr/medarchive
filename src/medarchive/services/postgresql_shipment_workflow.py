@@ -323,3 +323,34 @@ class PostgreSQLShipmentWorkflow:
                 "idempotency_key_reused": "Изменились параметры попытки. Обновите страницу.",
             }.get(code, "Коробка недоступна для приёмки"))
         return result["result_payload"]
+
+    async def receive_issue(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID,
+                            actual_count: int, composition_mismatch: bool = False,
+                            command_id: uuid.UUID | None = None) -> dict:
+        if type(actual_count) is not int or not 0 <= actual_count <= 2147483647:
+            raise ShipmentWorkflowError("Укажите фактическое количество карт")
+        return await self._issue_receipt(actor_id, shipment_id, command_id,
+                                         actual=actual_count, mismatch=composition_mismatch)
+
+    async def correct_issue_receipt(self, *, shipment_id: uuid.UUID, actor_id: uuid.UUID,
+                                    original_event_id: int, reason: str,
+                                    command_id: uuid.UUID | None = None) -> None:
+        if not reason.strip() or not 0 < original_event_id < 2**63:
+            raise ShipmentWorkflowError("Укажите причину и действующую приёмку")
+        await self._issue_receipt(actor_id, shipment_id, command_id, event=original_event_id, reason=reason.strip())
+
+    async def _issue_receipt(self, actor_id, shipment_id, command_id, *, actual=None, mismatch=None,
+                             event=None, reason=None):
+        result = await self.session.scalar(text("""
+            SELECT public.medarchive_issue_receipt_command(:actor,:ship,:actual,:mismatch,:event,:reason,:key,:key)
+        """), dict(actor=actor_id, ship=shipment_id, actual=actual, mismatch=mismatch,
+                   event=event, reason=reason, key=command_id or uuid.uuid4()))
+        code = result["result_code"]
+        if code != "success":
+            raise ShipmentWorkflowError({
+                "scope": "Отправление недоступно для этого подразделения",
+                "original": "Приёмка уже изменилась. Обновите страницу.",
+                "subsequent": "После приёмки с картами проводились операции. Исправление невозможно.",
+                "idempotency_key_reused": "Изменились параметры попытки. Обновите страницу.",
+            }.get(code, "Операция недоступна для этого отправления"))
+        return result["result_payload"]

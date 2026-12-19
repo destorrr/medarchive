@@ -979,7 +979,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 
 .branch-v8 h2 { font-size:19px; margin:22px 0 12px; }
 .branch-v8 .branch-create { container-type:inline-size; margin:22px 0 8px; }
-.branch-v8 #year-hint { display:block; font-size:13px; font-weight:400; }
 .branch-v8 .branch-small { font-size:13px; }
 .branch-v8 .branch-print { margin-left:auto; }
 .branch-v8 .branch-boxrow { display:grid; grid-template-columns:minmax(0,1fr) max-content; align-items:center; gap:12px; border-bottom:1px solid #e2ebef; padding:12px 0; }

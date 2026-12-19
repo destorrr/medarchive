@@ -8,12 +8,18 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from scripts.q15_preflight import report
-from tests.migrations.check_box_logistics import COMMANDS, HEAD as BASE, MARKERS as PREVIOUS
+from tests.migrations.check_box_logistics import COMMANDS as BOX_COMMANDS, HEAD as BASE, MARKERS as PREVIOUS
 from tests.migrations.check_p00 import command, connect, runtime_boundary
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 GUARDS = "0070_year_guards"
-HEAD = "0072_history_view"
+HEAD = "0073_archive_issue"
+COMMANDS = BOX_COMMANDS - {
+    "medarchive_grouped_fulfill_command(uuid,text,uuid,uuid,uuid,jsonb,uuid,uuid)"
+} | {
+    "medarchive_grouped_fulfill_command(uuid,text,uuid,uuid,uuid,uuid,uuid)",
+    "medarchive_issue_receipt_command(uuid,uuid,integer,boolean,bigint,text,uuid,uuid)",
+}
 MARKERS = dict(PREVIOUS)
 for name in ("pack(uuid,uuid,uuid,uuid[],text,boolean,integer,uuid)",
              "register_card_command(uuid,uuid,text,text,date,text,text,boolean,uuid,uuid)",
@@ -21,8 +27,19 @@ for name in ("pack(uuid,uuid,uuid,uuid[],text,boolean,integer,uuid)",
     MARKERS[name] = PREVIOUS.get(name, []) + ["1900 AND public.medarchive_year_limit()"]
 
 
+YEAR_MARKERS = dict(MARKERS)
+del MARKERS["grouped_fulfill(uuid,text,uuid,uuid,uuid,jsonb)"]
+MARKERS.update({
+    "grouped_fulfill(uuid,text,uuid,uuid,uuid)": ["medarchive_validate_issue", "requester_location_id", "standalone_cards"],
+    "issue_receipt_command(uuid,uuid,integer,boolean,bigint,text,uuid,uuid)": [
+        "shipment.cards_counted", "expected=p_actual AND NOT p_mismatch", "correction_of_event_id", "subsequent"],
+    "validate_issue(uuid)": ["sc.box_id IS NOT NULL", "issued_pending_receipt", "medarchive_issue_reopened"],
+})
+
+
 async def snapshot(db, revision):
-    cat = await catalog(db, commands=COMMANDS, patches=PREVIOUS if revision == BASE else MARKERS)
+    patches = PREVIOUS if revision == BASE else MARKERS if revision == HEAD else YEAR_MARKERS
+    cat = await catalog(db, commands=COMMANDS if revision == HEAD else BOX_COMMANDS, patches=patches)
     async with db.transaction(isolation="repeatable_read", readonly=True):
         data = await fingerprints(db, cat)
     del data["alembic_version"]
@@ -72,8 +89,9 @@ async def race(db, first, second, actors, location):
 
 
 async def run(phase):
-    revision = {"before": BASE, "seed": BASE, "blocked": BASE, "guarded": GUARDS, "populated": "0071_service_year", "after": HEAD}[phase]
-    target = "seed" if phase in ("before", "populated", "after") else "q15"
+    revision = {"before": BASE, "seed": BASE, "blocked": BASE, "guarded": GUARDS, "populated": "0071_service_year",
+                "history": "0072_history_view", "after": HEAD}[phase]
+    target = "seed" if phase in ("before", "populated", "history", "after") else "q15"
     temp = Path(os.environ["RUNNER_TEMP"])
     path = temp / "q15-before.json"
     dirty = temp / "q15-dirty.json"
@@ -87,7 +105,7 @@ async def run(phase):
         require(len(actors) == 2 and actors[0][1] == actors[1][1], "expected two branch users")
         actor, other = (r["id"] for r in actors)
         loc = await db.fetchval("SELECT id FROM locations WHERE branch_id=$1", actors[0]["branch_id"])
-        if phase in ("before", "seed", "populated", "after"):
+        if phase in ("before", "seed", "populated", "history", "after"):
             require(not result["blockers"] and result["review"]["reservations"] > 0, "unexpected preflight")
             if phase == "before":
                 path.write_text(json.dumps(data))
@@ -95,9 +113,11 @@ async def run(phase):
             require(data == json.loads(path.read_text()), "Q15 changed populated data or restore")
             if phase == "populated":
                 return
-            if phase == "after":
+            if phase in ("history", "after"):
                 require(not await db.fetchval("SELECT EXISTS (SELECT FROM user_permissions WHERE permission_code='history_view')"), "automatic history grant")
                 require(await db.fetchval("SELECT count(*) FROM pg_trigger WHERE tgname='history_actor' AND tgenabled='O'")==1, "history attribution trigger")
+            if phase == "history":
+                return
             admin = await db.fetchval("SELECT id FROM users WHERE role='admin'")
             for user in (actor, other):
                 await command(first, "set_permission", admin, user, "card_correct", True)

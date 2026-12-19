@@ -457,7 +457,7 @@ async def central_custody_page(
                         AND e.aggregate_id=s.id AND e.event_type='shipment.box_received'
                         AND e.payload->>'box_id'=sc.box_id::text
                         AND NOT EXISTS (SELECT FROM box_receipt_invalidations i WHERE i.receipt_event_id=e.id)
-                    ) ELSE coalesce(sc.received_at,s.received_at) END)
+                    ) ELSE s.received_at END)
                     FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
                     WHERE sc.card_id=c.id AND s.to_location_id=:loc) AS accepted_at
             FROM cards c

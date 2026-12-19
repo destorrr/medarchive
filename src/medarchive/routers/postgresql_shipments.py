@@ -293,14 +293,24 @@ async def shipment_detail(
     courier_change_request = None
     if (
         user.role == "archive" and origin.id == location.id and shipment.request_id
-        and shipment.boxed and shipment.status == "draft" and shipment.issued_by == user.id
+        and not shipment.boxed and shipment.status == "draft" and shipment.issued_by == user.id
     ):
         courier_change_request = await session.scalar(text("""
             SELECT r.id FROM archive_requests r
             JOIN locations l ON l.id=r.requester_location_id
             WHERE r.id=:request_id AND r.status='processing' AND l.is_active
         """), {"request_id": shipment.request_id})
+    issue_receipt = None
+    issue_recipient = not shipment.boxed and target.id == location.id
+    if issue_recipient:
+        issue_receipt = await session.scalar(text("""
+            SELECT max(id) FROM domain_events WHERE aggregate_id=:ship
+            AND aggregate_type='shipment' AND event_type='shipment.received'
+        """), {"ship": shipment.id})
     detail = {
+        "boxed": shipment.boxed, "issue_recipient": issue_recipient,
+        "issue_receipt": issue_receipt if shipment.status == "received" else None,
+        "issue_reopened": issue_receipt is not None and shipment.status == "in_transit",
         "id": shipment.id, "number": shipment.shipment_number,
         "source": await _department_name(session, origin), "destination": await _department_name(session, target),
         "courier": courier_names.get(shipment.id, courier.full_name),
@@ -320,6 +330,29 @@ async def shipment_detail(
             can_manage_draft=central_outgoing and shipment.status == "draft" and shipment.issued_by == user.id,
         ),
     )
+
+
+@router.post("/shipments/{shipment_id}/correct-issue")
+async def correct_issue(
+    shipment_id: uuid.UUID,
+    original_event_id: int = Form(...),
+    reason: str = Form(...),
+    command_id: uuid.UUID = Form(...),
+    user: User = Depends(shipment_reader),
+    session: AsyncSession = Depends(get_pg_session),
+):
+    url = f"/shipments/{shipment_id}"
+    try:
+        await PostgreSQLShipmentWorkflow(session).correct_issue_receipt(
+            shipment_id=shipment_id, original_event_id=original_event_id,
+            reason=reason, actor_id=user.id, command_id=command_id,
+        )
+        await session.commit()
+    except (ValueError, IntegrityError) as exc:
+        await session.rollback()
+        message = str(exc) if isinstance(exc, ValueError) else "Исправление не сохранено"
+        return RedirectResponse(url + "?error=" + quote(message, safe=""), 303)
+    return RedirectResponse(url + "?message=" + quote("Приёмка исправлена. Отправление снова в пути."), 303)
 
 
 @router.post("/shipments/{shipment_id}/correct-receipt")

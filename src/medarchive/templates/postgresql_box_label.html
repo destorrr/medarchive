@@ -13,7 +13,7 @@
 <header class="main">
   <div class="workspace-header"><b>МедАрхив</b><span>Предпросмотр · {{ kind }} · A4</span></div>
   <nav aria-label="Предпросмотр">
-    <a class="btn btn-secondary" href="{{ back }}">← К коробке {{ number }}</a>
+    <a class="btn btn-secondary" href="{{ back }}">← {% if issue %}{{ "К заявке" if issue.status == "draft" else "К отправлению" }}{% else %}К коробке {{ number }}{% endif %}</a>
     <div class="zoom">
       <button class="btn btn-secondary" id="fit" aria-pressed="true">Весь лист</button>
       <button class="btn btn-secondary" id="minus" aria-label="Уменьшить">−</button>
@@ -29,7 +29,10 @@
   <section class="{{ 'register' if register else 'mark' }}">
     <div class="heading">
       {% if register %}<p>Реестр медицинских карт</p>{% endif %}
-      <h1>{{ number }}</h1>
+      {% if issue %}
+      <h1>Отправление № {{ number }}</h1><p>Заявка P09-{{ issue.request_number }}</p>
+      <p>Отправитель — {{ issue.sender }}</p><p>Получатель — {{ issue.recipient }}</p>
+      {% else %}<h1>{{ number }}</h1>{% endif %}
       {% if year %}<p>{{ year }}</p>{% endif %}
       {% if origin %}<p>{{ origin }}</p>{% endif %}
     </div>

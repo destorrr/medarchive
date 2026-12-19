@@ -89,30 +89,28 @@ class PostgreSQLGroupedRequests:
         await self._protected_process(actor_id=actor_id, action="restore", request_id=request_id, item_id=item_id, box_id=source_box_id, command_id=command_id)
 
     async def _protected_fulfill(self, *, actor_id, action, request_id=None, shipment_id=None,
-                                  courier_id=None, boxes_by_item=None, command_id=None):
-        items = {str(item): str(box) for item, box in (boxes_by_item or {}).items()}
+                                  courier_id=None, command_id=None):
         result = await self.session.scalar(text("""
             SELECT public.medarchive_grouped_fulfill_command(
-                :actor,:action,:request,:ship,:courier,CAST(:items AS jsonb),:key,:key)
+                :actor,:action,:request,:ship,:courier,:key,:key)
         """), dict(actor=actor_id, action=action, request=request_id, ship=shipment_id,
-                   courier=courier_id, items=json.dumps(items), key=command_id or uuid4()))
+                   courier=courier_id, key=command_id or uuid4()))
         code = result["result_code"]
         if code != "success":
             raise GroupedRequestError({
                 "scope": "Недостаточно прав",
                 "author": "Черновик доступен только его автору",
-                "processing": "Укажите коробки для всех подготовленных позиций и завершите обработку",
-                "empty": "Выберите коробки для выдачи",
+                "processing": "Завершите обработку всех позиций",
+                "empty": "Нет карт для выдачи",
                 "courier": "Выберите активного курьера",
-                "box": "Нужны свободные пустые смешанные коробки архива",
                 "card": "Карта недоступна для операции",
             }.get(code, "Отправление недоступно"))
         return UUID(result["result_payload"]["shipment_id"])
 
     async def create_fulfillment_draft(self, *, request_id: UUID, actor_id: UUID, courier_id: UUID,
-                                       boxes_by_item: dict[UUID, UUID], command_id: UUID | None = None) -> UUID:
+                                       command_id: UUID | None = None) -> UUID:
         return await self._protected_fulfill(actor_id=actor_id, action="create", request_id=request_id,
-            courier_id=courier_id, boxes_by_item=boxes_by_item, command_id=command_id)
+            courier_id=courier_id, command_id=command_id)
 
     async def change_fulfillment_courier(self, *, shipment_id: UUID, actor_id: UUID, courier_id: UUID,
                                          command_id: UUID | None = None):

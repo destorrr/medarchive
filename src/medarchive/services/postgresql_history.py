@@ -239,6 +239,9 @@ LABELS = {
     "archive_request.processing_started": "Начата обработка заявки",
     "archive_request.completed": "Заявка исполнена",
     "archive_request.cancelled": "Заявка отменена",
+    "shipment.cards_counted": "Сверка отправления с реестром",
+    "shipment.receipt_corrected": "Приёмка отправления исправлена",
+    "card.receipt_corrected": "Исправлена приёмка отправления",
     "shipment.box_counted": "Сверка с реестром",
     "shipment.box_receipt_corrected": "Приёмка исправлена",
     "shipment.reopened": "Отправление открыто повторно",
@@ -328,13 +331,16 @@ def project(row, kind, role):
             "box.service_year_changed",
             "archive_request.cancelled",
             "shipment.cancelled",
+            "archive_request.receipt_corrected",
+            "shipment.receipt_corrected",
+            "card.receipt_corrected",
             "card_writeoff_request.cancelled",
         ):
             reason = plain(p.get("reason")) or reason
     if action in ("card.service_year_corrected", "box.service_year_changed"):
         if all(type(p.get(k)) is int for k in ("before", "after")):
             detail = f"Год оказания услуг: {p['before']} → {p['after']}"
-    elif action == "shipment.box_counted" and all(type(p.get(k)) is int for k in ("actual", "expected")):
+    elif action in ("shipment.box_counted", "shipment.cards_counted") and all(type(p.get(k)) is int for k in ("actual", "expected")):
         detail = f"По реестру {p['expected']}, фактически {p['actual']}"
         if p.get("accepted") is False:
             detail += " · приёмка заблокирована"

@@ -4,7 +4,7 @@
 <section class="co-v11-request">
 {% if not selected_shipment %}
 <h1>Получение карт</h1>
-<p class="co-muted">Подтверждайте получение каждой коробки после сверки с бумажным реестром.</p>
+<p class="co-muted">Сверьте карты с реестром. Отправление из архива принимается целиком, из филиала — по коробкам.</p>
 <form class="ma-filters" method="get" action="/central/receive/grouped">
 <label><span>Созданы с</span><input type="date" name="period_from" value="{{ period_from or '' }}" onchange="this.form.submit()"></label>
 <label><span>По</span><input type="date" name="period_to" value="{{ period_to or '' }}" onchange="this.form.submit()"></label>
