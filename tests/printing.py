@@ -25,7 +25,7 @@ def originals():
 
 
 @pytest.fixture
-async def boxes(postgres_browser_server, originals):
+async def boxes(postgres_browser_server, originals, request):
     url, suffix, active = postgres_browser_server
     assert active
     engine = create_async_engine(DATABASE_URL)
@@ -33,10 +33,11 @@ async def boxes(postgres_browser_server, originals):
     try:
         async with AsyncSession(engine) as db:
             flow = PostgreSQLShipmentWorkflow(db)
-            for role, size, year in (("branch", 0, 2022), ("branch", 1, 2022),
-                                     ("branch", 18, 2022), ("branch", 72, None),
-                                     ("archive", 2, None), ("central", 2, None),
-                                     ("archive", 0, None), ("archive", 1, None), ("archive", 200, None)):
+            cases = [("branch", 0, 2022), ("branch", 1, 2022), ("branch", 18, 2022),
+                     ("branch", 72, None), ("archive", 2, None), ("central", 2, None)]
+            if request.node.name == "test_mixed_register":
+                cases.extend(("archive", n, None) for n in (0, 1, 200))
+            for role, size, year in cases:
                 actor, location, branch = (await db.execute(text("""
                     SELECT u.id,l.id,u.branch_id FROM users u JOIN locations l
                     ON l.kind=u.role AND l.branch_id IS NOT DISTINCT FROM u.branch_id
@@ -58,8 +59,9 @@ async def boxes(postgres_browser_server, originals):
                                             card_ids=[c.id for c in cards], service_year=year)
                 samples[role, size] = f"{url}/boxes/{box.id}"
                 originals[samples[role, size]] = (
-                    box.box_number, year, bool(branch), [(c.card_number, c.full_name) if year else
-                                                        (c.card_number, c.full_name, str(c.service_year)) for c in cards]
+                    box.box_number, year, bool(branch),
+                    [(c.card_number, c.full_name) if year else
+                     (c.card_number, c.full_name, str(c.service_year)) for c in cards],
                 )
             await db.commit()
     finally:
@@ -516,4 +518,30 @@ def test_mixed_register(boxes, originals, postgres_browser_server, tmp_path):
                 pages = capture(page, out, key)
                 assert sum(p["rows"] for p in pages) == size
                 (out / f"{key}.json").write_text(json.dumps(pages, indent=2))
+            if zoom == 150:
+                # A real protected removal invalidates the previously reviewed mixed register.
+                path = boxes["archive", 1]
+                preview(page, path + "/register")
+                revision = page.locator("#source").get_attribute("data-revision")
+                bid = path.split("/")[-1]
+                detail = ctx.new_page()
+                detail.goto(url + "/storage?box_id=" + bid)
+                detail.locator('button[form^="extract-"]').click()
+                expect(detail.locator(".flash-success")).to_be_visible()
+                page.click("#print")
+                expect(page.get_by_role("alert")).to_contain_text("Данные изменились")
+                assert page.locator("#source").get_attribute("data-revision") != revision
+                expect(page.locator("main strong")).to_have_text("Всего карт — 0")
+                capture_viewport(page, out / "mixed-changed.png")
+                ctx.set_offline(True)
+                page.click("#print")
+                expect(page.get_by_role("alert")).to_contain_text("Проверьте соединение")
+                capture_viewport(page, out / "mixed-offline.png")
+                ctx.set_offline(False)
+                ctx.clear_cookies()
+                page.keyboard.press("Control+p")
+                expect(page.locator("#print")).to_be_disabled()
+                expect(page.locator("article, template")).to_have_count(0)
+                assert page.evaluate("window.calls") == 0
+                capture_viewport(page, out / "mixed-denied.png")
             ctx.close()
