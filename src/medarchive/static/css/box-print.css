@@ -41,6 +41,7 @@ th::after { border-top-width: 1px; }
 tr > :first-child::after { border-left-width: 1px; }
 th:first-child { width: 13mm; }
 th:nth-child(2) { width: 47mm; }
+th.service-year { width: 16mm; }
 tr { break-inside: avoid; }
 strong { position: relative; display: block; padding-top: 2mm; text-align: right; }
 

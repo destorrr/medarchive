@@ -42,8 +42,10 @@ async def box_label_page(
     ).correlate(Box)
     if register:
         members = members.join(Card, Card.id == BoxCardMembership.card_id)
+        fields = (BoxCardMembership.id, Card.card_number, Card.full_name)
         ordered = aggregate_order_by(
-            func.jsonb_build_array(BoxCardMembership.id, Card.card_number, Card.full_name),
+            case((Box.packing_mode == "mixed", func.jsonb_build_array(*fields, Card.service_year)),
+                 else_=func.jsonb_build_array(*fields)),
             Card.full_name, Card.card_number, Card.id,
         )
     else:
@@ -76,6 +78,7 @@ async def box_label_page(
         headers={"Cache-Control": "private, no-store"},
         context=dict(number=box.box_number, origin=origin, register=register, revision=revision, back=back,
                      cards=[row[1:] for row in cards or []] if register else [],
+                     mixed=register and box.packing_mode == "mixed",
                      year=box.service_year if box.packing_mode == "initial" else None),
     )
 
