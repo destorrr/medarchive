@@ -48,9 +48,10 @@
 {% set pending = entry['items']|selectattr('status','equalto','pending')|list|length %}
 {% set ready = entry['items']|selectattr('status','equalto','extracted')|list|length %}
 <h2>Карты в заявке</h2>
-{% if parent.status == 'processing' and pending %}
+{% if parent.status == 'processing' and pending and not parent.shipment_id %}
 <form id="found" method="post" action="/requests/archive/grouped/found" class="archive-v14-row" inert data-title="Подтвердить извлечение" data-confirm="Карты найдены и извлечены?">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}
+<label><input id="all-found" type="checkbox"> Выбрать все доступные</label>
 <span>Осталось обработать — {{ pending }}</span>
 <button type="submit" class="btn btn-primary" disabled>Подтвердить найденные (0)</button>
 <button type="button" class="btn btn-secondary" id="clear-found" disabled>Снять выбор</button>
@@ -62,7 +63,7 @@
 <tbody>
 {% for item in entry['items'] %}
 <tr>
-<td>{% if item.status == 'pending' and parent.status == 'processing' %}<label><input inert type="checkbox" name="item_ids" value="{{ item.id }}" form="found" aria-label="Найдена {{ item.card_number }}"> <b>{{ item.card_number }}</b></label>{% else %}<b>{{ item.card_number }}</b>{% endif %}</td>
+<td>{% if item.status == 'pending' and item.reservation_active and parent.status == 'processing' and not parent.shipment_id %}<label><input inert type="checkbox" name="item_ids" value="{{ item.id }}" form="found" aria-label="Найдена {{ item.card_number }}"> <b>{{ item.card_number }}</b></label>{% else %}<b>{{ item.card_number }}</b>{% endif %}</td>
 <td>{% if item.box_number %}{{ item.box_number }}{% if item.shelf_name %} · {{ item.section_name }} / {{ item.shelf_name }}{% endif %}{% else %}Без коробки{% endif %}</td>
 <td>{{ item.full_name }}</td><td>{{ item.date_of_birth|civil_date }}</td><td>{{ item.service_year }}</td><td>{{ item.origin }}</td>
 <td><span class="badge badge-{{ 'success' if item.status in ['extracted','issued_pending_receipt','completed'] else 'lost' if item.status=='not_found' and item.reservation_active else 'warning' }}">{{ states.get(item.status,'Нет данных') }}</span>{% if item.status=='not_found' and not item.reservation_active %} · Обнаружена{% endif %}</td>
@@ -115,6 +116,9 @@
 <label>Причина отмены<textarea name="reason" required aria-label="Причина отмены"></textarea></label><div class="v14-dialog-actions"><button type="button" class="btn btn-secondary" onclick="this.closest('dialog').close()">Отмена</button><button class="btn btn-primary">Подтвердить</button></div></form></dialog>
 {% endif %}
 </div>
+{% if ready and not pending and parent.status == 'processing' and not parent.shipment_id %}
+<p id="selected-courier" class="muted" aria-live="polite" hidden></p>
+{% endif %}
 {% for old in cancelled %}
 <p><a href="/shipments/{{ old.id }}">Черновик № {{ old.shipment_number }}</a> · отменён {{ old.cancelled_at|local_time }}</p>
 {% endfor %}
@@ -129,6 +133,7 @@
 <button class="btn btn-secondary"{% if not couriers %} disabled{% endif %}>Сохранить курьера</button>
 {% if not couriers %}<p class="muted">Нет активных курьеров.</p>{% endif %}
 </form>
+<p id="selected-courier" class="muted" aria-live="polite" hidden></p>
 {% endif %}
 <p class="muted">Маршрут: Архив → {{ parent.destination }}{% if parent.shipment_created_at %} · Создано: {{ parent.shipment_created_at|local_time }}{% endif %}</p>
 {% if parent.shipment_status == 'in_transit' %}<p class="muted">Все подготовленные карты переданы курьеру. Архив ожидает подтверждения получения в {{ parent.destination }}.</p>{% endif %}
@@ -147,19 +152,41 @@
 {% endblock %}
 
 {% block scripts %}<script>
+const courier = document.querySelector("#prepare-issue select, #change-courier select");
+if (courier) {
+    const name = document.getElementById("selected-courier");
+    function showCourier() {
+        name.hidden = !courier.value || courier.selectedOptions[0].defaultSelected;
+        name.textContent = courier.value ? courier.selectedOptions[0].textContent : "";
+    }
+    courier.addEventListener("change", showCourier);
+    window.addEventListener("pageshow", showCourier);
+}
 const found = document.getElementById("found");
 if (found) {
-    const choices = [...document.querySelectorAll('input[form="found"]')];
+    const all = document.getElementById("all-found");
+    const choices = [...document.querySelectorAll('input[form="found"][name="item_ids"]')];
+    const available = () => choices.filter(c => !c.matches(":disabled"));
     const clear = document.getElementById("clear-found");
     const submit = found.querySelector('button[type="submit"]');
     function refreshFound() {
-        const count = choices.filter(c => c.checked).length;
+        const items = available();
+        const count = items.filter(c => c.checked).length;
+        all.disabled = items.length === 0;
+        all.checked = count > 0 && count === items.length;
+        all.indeterminate = count > 0 && count < items.length;
         submit.disabled = clear.disabled = !count;
         submit.textContent = "Подтвердить найденные (" + count + ")";
         found.dataset.confirm = "Выбранные карты найдены и извлечены? Количество — " + count + ".";
     }
     for (const choice of choices) choice.addEventListener("change", refreshFound);
-    clear.onclick = () => { choices.forEach(c => c.checked = false); refreshFound(); };
+    function selectAvailable(checked) {
+        for (const choice of available()) choice.checked = checked;
+        refreshFound();
+    }
+    all.onchange = () => selectAvailable(all.checked);
+    clear.onclick = () => selectAvailable(false);
+    window.addEventListener("pageshow", refreshFound);
     refreshFound();
 }
 function archivePrintRequest(){const template=document.getElementById('archive-request-print-template');if(!template)return;document.getElementById('archive-request-print')?.remove();const sheet=template.content.firstElementChild.cloneNode(true);sheet.querySelector('.print-date').textContent=new Date().toLocaleDateString('ru-RU', {timeZone:'Asia/Krasnoyarsk'});document.body.appendChild(sheet);document.body.classList.add('archive-v14-print');window.print();}
