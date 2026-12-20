@@ -269,18 +269,14 @@ def _card_status(card: Card, location_kind: str | None) -> tuple[str, str]:
 
 def _highlight_patient_name(name: str, parts: list[str]) -> Markup:
     chunks = re.split(r"(\s+)", name)
-    index = 0
     output = []
     for chunk in chunks:
-        if not chunk or chunk.isspace():
-            output.append(escape(chunk))
-            continue
-        if index < len(parts):
-            length = len(parts[index])
+        normalized = chunk.lower().replace("ё", "е")
+        length = max((len(part) for part in parts if normalized.startswith(part)), default=0)
+        if length:
             output.append(Markup("<mark>") + escape(chunk[:length]) + Markup("</mark>") + escape(chunk[length:]))
         else:
             output.append(escape(chunk))
-        index += 1
     return Markup("").join(output)
 
 
@@ -321,9 +317,12 @@ async def _search_context(
     parts = query.lower().replace("ё", "е").split()
     normalized_name = func.replace(func.lower(Card.full_name), "ё", "е")
     normalized_name = func.trim(func.regexp_replace(normalized_name, "[[:space:]]+", " ", "g"))
+    # F48/Q75: each search term is a literal prefix of a name word,
+    # regardless of its position. Normalized whitespace defines word boundaries.
     name_filters = [
-        func.split_part(normalized_name, " ", index).startswith(part, autoescape=True)
-        for index, part in enumerate(parts, 1)
+        or_(normalized_name.startswith(part, autoescape=True),
+            normalized_name.contains(" " + part, autoescape=True))
+        for part in parts
     ]
     if object_search:
         card_statement = select(Card).where(or_(
