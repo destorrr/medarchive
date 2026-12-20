@@ -52,6 +52,7 @@
 <form id="found" method="post" action="/requests/archive/grouped/found" class="archive-v14-row" inert data-title="Подтвердить извлечение" data-confirm="Карты найдены и извлечены?">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}
 <span>Осталось обработать — {{ pending }}</span>
+<label><input type="checkbox" id="select-found" disabled> Выбрать все доступные</label>
 <button type="submit" class="btn btn-primary" disabled>Подтвердить найденные (0)</button>
 <button type="button" class="btn btn-secondary" id="clear-found" disabled>Снять выбор</button>
 </form>
@@ -93,7 +94,7 @@
 {% if ready and not pending %}
 <form class="archive-v14-row" id="prepare-issue" method="post" action="/requests/archive/grouped/draft">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}
-<label>Курьер {{ courier_select() }}</label>
+<label><span>Курьер</span> {{ courier_select() }}</label>
 <button class="btn btn-primary"{% if not couriers %} disabled{% endif %}>Подготовить единое отправление ({{ ready }})</button>
 {% if not couriers %}<p class="muted">Нет активных курьеров.</p>{% endif %}
 </form>
@@ -125,7 +126,7 @@
 {% if parent.status == 'processing' and parent.shipment_status == 'draft' and parent.issued_by == actor_id %}
 <form id="change-courier" class="archive-v14-row" method="post" action="/requests/archive/grouped/courier">
 <input type="hidden" name="command_id" value="{{ command_key() }}">{{ hidden(parent) }}
-<label>Изменить курьера {{ courier_select(parent.courier_id) }}</label>
+<label><span>Изменить курьера</span> {{ courier_select(parent.courier_id) }}</label>
 <button class="btn btn-secondary"{% if not couriers %} disabled{% endif %}>Сохранить курьера</button>
 {% if not couriers %}<p class="muted">Нет активных курьеров.</p>{% endif %}
 </form>
@@ -149,17 +150,28 @@
 {% block scripts %}<script>
 const found = document.getElementById("found");
 if (found) {
-    const choices = [...document.querySelectorAll('input[form="found"]')];
+    const choices = [...document.querySelectorAll('input[type="checkbox"][name="item_ids"][form="found"]')];
+    const master = document.getElementById("select-found");
+    const available = () => choices.filter(c => !c.disabled);
     const clear = document.getElementById("clear-found");
     const submit = found.querySelector('button[type="submit"]');
     function refreshFound() {
-        const count = choices.filter(c => c.checked).length;
+        const eligible = available();
+        const count = eligible.filter(c => c.checked).length;
+        master.disabled = !eligible.length;
+        master.checked = eligible.length > 0 && count === eligible.length;
+        master.indeterminate = count > 0 && count < eligible.length;
         submit.disabled = clear.disabled = !count;
         submit.textContent = "Подтвердить найденные (" + count + ")";
         found.dataset.confirm = "Выбранные карты найдены и извлечены? Количество — " + count + ".";
     }
     for (const choice of choices) choice.addEventListener("change", refreshFound);
-    clear.onclick = () => { choices.forEach(c => c.checked = false); refreshFound(); };
+    master.addEventListener("change", () => {
+        available().forEach(c => c.checked = master.checked);
+        refreshFound();
+    });
+    clear.onclick = () => { available().forEach(c => c.checked = false); refreshFound(); };
+    window.addEventListener("pageshow", refreshFound);
     refreshFound();
 }
 function archivePrintRequest(){const template=document.getElementById('archive-request-print-template');if(!template)return;document.getElementById('archive-request-print')?.remove();const sheet=template.content.firstElementChild.cloneNode(true);sheet.querySelector('.print-date').textContent=new Date().toLocaleDateString('ru-RU', {timeZone:'Asia/Krasnoyarsk'});document.body.appendChild(sheet);document.body.classList.add('archive-v14-print');window.print();}
