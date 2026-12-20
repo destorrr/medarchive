@@ -328,7 +328,6 @@ async def central_transfer_page(
 
 
 @router.post("/central/transfer/draft")
-@router.post("/central/transfer/confirm")
 async def central_transfer_confirm(
     request: Request,
     box_id: list[uuid.UUID] = Form(default=[]),
@@ -369,10 +368,6 @@ async def central_transfer_confirm(
             shipment_id=shipment.id, actor_id=user.id, box_ids=box_id,
             courier_id=courier_id, command_id=uuid.uuid5(root_key, 'manifest'),
         )
-        is_draft = request.url.path.endswith("/draft")
-        if not is_draft:
-            await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id,
-                                     command_id=uuid.uuid5(root_key, 'handover'))
         number = shipment.shipment_number
         shipment_id = shipment.id
         await session.commit()
@@ -388,9 +383,9 @@ async def central_transfer_confirm(
         reject_field(request, "box_id", message, box_ids=box_id,
                      to_location_id=to_location_id, courier_id=courier_id)
         return await page(request, user=user, session=session)
-    message = f"Черновик № {number} сохранён." if is_draft else f"Отправление № {number} передано курьеру."
+    message = f"Черновик № {number} сохранён."
     return RedirectResponse(
-        url=f"/shipments/{shipment_id}?message={quote(message, safe='')}" if is_draft else f"/central/transfer?message={quote(message, safe='')}", status_code=303
+        url=f"/shipments/{shipment_id}?message={quote(message, safe='')}", status_code=303
     )
 
 

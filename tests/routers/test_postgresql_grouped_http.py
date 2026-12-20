@@ -121,6 +121,9 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             assert 'class="table-wrap issue-table"' in processing.text and 'name="issue_' not in processing.text
             assert processing.text.count('aria-label="Изменить результат ') == len(ids)
             assert (await client.post("/requests/archive/grouped/new-box", data={"request_id": str(parent)})).status_code == 400
+            assert '/requests/archive/grouped/draft"' not in processing.text
+            pending = await session.scalars(text("SELECT id FROM archive_request_items WHERE request_id=:r AND status='pending'"), {"r":parent})
+            await post("/requests/archive/grouped/found", request_id=str(parent), item_ids=[str(i) for i in pending])
             malformed = await client.post("/requests/archive/grouped/draft", data={
                 "request_id": str(parent), "courier_id": str(cid), f"issue_{uuid4()}": [str(uuid4()), str(uuid4())]
             })
@@ -128,6 +131,10 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             await post("/requests/archive/grouped/draft", request_id=str(parent), courier_id=str(cid))
             shipment = await session.scalar(text("SELECT id FROM shipments WHERE request_id=:id"), {"id": parent})
             assert shipment is not None and await status("shipments", shipment) == "draft"
+            forged = await client.post("/requests/archive/grouped/handover", data={
+                "request_id": str(uuid4()), "shipment_id": str(shipment), "command_id": str(uuid4())
+            })
+            assert "error=" in forged.headers["location"] and await status("shipments", shipment) == "draft"
             print_url = f"/shipments/{shipment}/register"
             draft = await client.get("/requests/archive/grouped", params={"selected_request": str(parent)})
             assert draft.status_code == 200 and print_url in draft.text
@@ -183,7 +190,7 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             roster = await client.get(print_url)
             assert roster.status_code == 200 and roster.text.count(name) == 3
             assert display_number in roster.text and "Отправление №" in roster.text
-            assert "Отправитель — Archive" in roster.text and unit.name in roster.text
+            assert "Отправитель" not in roster.text and unit.name in roster.text
             assert "private, no-store" in roster.headers["cache-control"]
             assert "Маркировка" not in roster.text and not re.search(r"\b1980\b", roster.text)
             assert re.findall(r"<td>(.*?)</td>", roster.text) == [
@@ -272,6 +279,8 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
             await session.execute(text("SET CONSTRAINTS ALL DEFERRED"))
             await post("/receive/issue", **params, actual_count=3)
             assert await status("shipments", shipment) == "received"
+            second_receipt = await client.get(f"/shipments/{shipment}")
+            assert "Исправление уже использовано" in second_receipt.text and "correct-issue" not in second_receipt.text
             assert await status("archive_requests", parent) == "completed"
             assert await session.scalar(text("SELECT request_number FROM archive_requests WHERE id=:id"), {"id": parent}) == number
             assert not await session.scalar(text(
@@ -291,8 +300,11 @@ async def test_p09_grouped_http_lifecycle(pg_session, recipient):
                     assert added.status_code == 303
                 page = await client.get("/transfer")
                 assert 'data-kind="central_office"' in page.text and 'data-mode="mixed"' in page.text
-                await post("/transfer/drafts", box_id=[str(bid)], box_courier=[str(cid)],
-                           to_location_id=str(central.id))
+                assert 'name="to_location_id"' not in page.text
+                forged = await client.post("/transfer/drafts", data=dict(box_id=[str(bid)], box_courier=[str(cid)],
+                                          to_location_id=str(archive.id), command_id=str(uuid4())))
+                assert forged.status_code == 422
+                await post("/transfer/drafts", box_id=[str(bid)], box_courier=[str(cid)])
                 next_ship = await session.scalar(text(
                     "SELECT id FROM shipments WHERE from_location_id=:loc AND request_id IS NULL"
                 ), {"loc": location.id})

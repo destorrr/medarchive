@@ -185,7 +185,9 @@ async def storage_detail(session, box_id):
     cards = (await session.execute(text("""
         SELECT c.id,c.card_number,c.full_name,c.date_of_birth,c.service_year,
                (SELECT name FROM branches WHERE id=c.origin_branch_id) AS origin_branch_name,
-               EXISTS (SELECT 1 FROM archive_request_items i WHERE i.card_id=c.id AND i.reservation_active) AS reserved
+               EXISTS (SELECT 1 FROM archive_request_items i WHERE i.card_id=c.id AND i.reservation_active) AS reserved,
+               EXISTS (SELECT FROM archive_request_items i WHERE i.card_id=c.id
+                       AND i.reservation_active AND i.status='not_found') AS missing
         FROM box_card_memberships m
         JOIN cards c ON c.id=m.card_id
         WHERE m.box_id=:id AND m.removed_at IS NULL

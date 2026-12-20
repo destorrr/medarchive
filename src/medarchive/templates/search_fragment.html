@@ -27,6 +27,7 @@
     <div class="ci">
         <div class="ci-top"><span class="ci-fio">{{ c.full_name }}</span><span class="badge {{ c.status_badge }}">{{ c.status_label }}</span></div>
         {% if patient_only %}<div class="ci-detail">№ {{ c.card_number }} · {{ c.birth_date|civil_date }} · {{ c.service_year }} · {{ c.origin_branch }} · {{ c.phone or "—" }}</div>{% endif %}
+        {% if c.missing %}<strong>Последнее известное хранение{% if not c.box_number %} — {{ c.place }}{% endif %}</strong>{% endif %}
         {% if c.box_number %}
         <div class="ci-detail">{% if c.place %}<span class="ci-place">{{ c.place }}</span>{% endif %}<span class="ci-ctx">в коробке {{ c.box_number }}</span></div>
         {% else %}

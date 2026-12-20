@@ -19,7 +19,10 @@
             <span class="badge badge-{{ 'success' if box.received else 'warning' }}">{{ 'Принята' if box.received else 'Не поступила' if missing else 'Ожидается' }}</span>
             <p>Ответственность: {{ ('ЦО' if shipment.role == 'central_office' else shipment.destination) if box.received else 'Курьер — ' ~ shipment.courier }}</p>
             <details><summary>По реестру карт — {{ box.cards|length }}</summary>
-                {% for card in box.cards %}<p>{{ card.card_number }} · {{ card.full_name }} · {{ card.year }} · {{ card.origin }}</p>{% endfor %}
+                <div class="table-wrap compact-cards" role="region" tabindex="0" aria-label="Реестр {{ box.box_number }}">
+                <table><thead><tr><th>Карта</th><th>ФИО</th><th>Год</th><th>Филиал</th></tr></thead><tbody>
+                {% for card in box.cards %}<tr><td>{{ card.card_number }}</td><td>{{ card.full_name }}</td><td>{{ card.year }}</td><td>{{ card.origin }}</td></tr>{% endfor %}
+                </tbody></table></div>
             </details>
         </div>
         <div class="workspace-actions">

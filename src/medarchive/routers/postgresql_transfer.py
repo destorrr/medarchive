@@ -113,7 +113,7 @@ async def _transfer_context(
                 ShipmentBox.shipment_id == shipment.id
             ).order_by(Box.box_number))).all())
             destination = await session.get(Location, shipment.to_location_id)
-            drafts.append({"id": shipment.id, "destination": destination.name, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes, "created_at": shipment.created_at})
+            drafts.append({"id": shipment.id, "destination": destination.name, "destination_kind": destination.kind, "number": shipment.shipment_number, "courier": courier.full_name, "courier_id": courier.id, "boxes": boxes, "created_at": shipment.created_at})
 
     if source is not None:
         from medarchive.routers.postgresql_shipments import _courier_names_at_assignment, _department_name, STATUS_LABELS
@@ -202,12 +202,28 @@ async def transfer_page(
     )
 
 
+async def _recipient(session, source_id, box_ids, supplied):
+    """Derive the route from the immutable packing mode, scoped to this branch."""
+    if not box_ids or len(set(box_ids)) != len(box_ids):
+        raise ValueError("Выберите неповторяющиеся коробки.")
+    modes = list(await session.scalars(select(Box.packing_mode).where(
+        Box.id.in_(box_ids), Box.origin_location_id == source_id,
+    )))
+    if len(modes) != len(box_ids) or len(set(modes)) != 1:
+        raise ValueError("Выберите коробки филиала с одним направлением.")
+    kind = "archive" if modes[0] == "initial" else "central_office"
+    target = await session.scalar(select(Location.id).where(Location.kind == kind, Location.is_active.is_(True)))
+    if target is None or supplied is not None and supplied != target:
+        raise ValueError("Получатель не соответствует назначению коробок.")
+    return target
+
+
 @router.post("/transfer/drafts")
 async def create_draft_batch(
     request: Request,
     box_id: list[uuid.UUID] = Form(...),
     box_courier: list[str] = Form(...),
-    to_location_id: uuid.UUID = Form(...),
+    to_location_id: uuid.UUID | None = Form(None),
     command_id: uuid.UUID = Form(...),
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -225,9 +241,9 @@ async def create_draft_batch(
             Location.kind == "branch", Location.branch_id == user.branch_id,
             Location.is_active.is_(True),
         ))
-        target = await session.get(Location, to_location_id)
-        if source is None or target is None or target.kind not in ("archive", "central_office"):
-            raise ValueError("Проверьте активность филиала и получателя.")
+        if source is None:
+            raise ValueError("Проверьте активность филиала.")
+        to_location_id = await _recipient(session, source, [b for b, _ in assignments], to_location_id)
         drafts = await PostgreSQLShipmentWorkflow(session).create_box_drafts(
             from_location_id=source, to_location_id=to_location_id,
             actor_id=user.id, assignments=assignments, command_id=command_id,
@@ -252,11 +268,10 @@ async def create_draft_batch(
 
 
 @router.post("/transfer/draft")
-@router.post("/transfer/confirm")
 async def confirm_transfer(
     request: Request,
     box_id: list[uuid.UUID] = Form(...),
-    to_location_id: uuid.UUID = Form(...),
+    to_location_id: uuid.UUID | None = Form(None),
     courier_id: uuid.UUID = Form(...),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(branch_only),
@@ -274,9 +289,7 @@ async def confirm_transfer(
             raise ValueError("Для филиала не настроено активное место хранения")
         if not box_id:
             raise ValueError("Выберите хотя бы одну коробку")
-        target = await session.get(Location, to_location_id)
-        if target is None or target.kind not in ("archive", "central_office"):
-            raise ValueError("Из филиала коробки отправляются в архив или ЦО")
+        to_location_id = await _recipient(session, source.id, box_id, to_location_id)
         workflow = PostgreSQLShipmentWorkflow(session)
         root_key = command_id or uuid.uuid4()
         # Stable child keys keep the compound transaction replayable.
@@ -291,10 +304,6 @@ async def confirm_transfer(
             shipment_id=shipment.id, actor_id=user.id, box_ids=box_id,
             courier_id=courier_id, command_id=uuid.uuid5(root_key, 'manifest'),
         )
-        is_draft = request.url.path == "/transfer/draft"
-        if not is_draft:
-            await workflow.hand_over(shipment_id=shipment.id, actor_id=user.id,
-                                     command_id=uuid.uuid5(root_key, 'handover'))
         shipment_number = shipment.shipment_number
         await session.commit()
     except ValueError as exc:
@@ -316,8 +325,7 @@ async def confirm_transfer(
             request=request, name="postgresql_transfer.html",
             context=context, status_code=409,
         )
-    message = (f"Черновик № {shipment_number} сохранён." if is_draft else
-               f"Отправление № {shipment_number} передано курьеру.")
+    message = f"Черновик № {shipment_number} сохранён."
     return RedirectResponse(
         url=f"/transfer?message={quote(message, safe='')}", status_code=303
     )

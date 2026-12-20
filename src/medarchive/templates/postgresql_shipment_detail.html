@@ -11,7 +11,8 @@
 {% for card in box.cards %}<p>{{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</p>{% endfor %}
 </details></div>{% else %}<p class="co-muted">Нет коробок.</p>{% endfor %}
 {% if can_manage_draft %}<div class="co-actions">
-<form method="post" action="/central/transfer/draft/{{ shipment.id }}/handover" inert data-confirm="Передать коробки курьеру?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-primary">Передать курьеру</button></form>
+<a class="btn btn-secondary" href="/central/transfer#draft-{{ shipment.id }}">Изменить состав или курьера</a>
+<form method="post" action="/central/transfer/draft/{{ shipment.id }}/handover" inert data-confirm="Курьер — {{ shipment.courier }}. Получатель — {{ shipment.destination }}. Коробок — {{ shipment.box_count }}. Подтвердите фактическую передачу."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-primary">Передать курьеру</button></form>
 <form method="post" action="/central/transfer/draft/{{ shipment.id }}/cancel" inert data-confirm="Отменить черновик отправления?"><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="return_to_detail" value="true"><button class="btn btn-secondary">Отменить черновик</button></form>
 </div>{% endif %}
 {% if show_history %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/shipment/{{ shipment.id }}">История</a>{% endif %}
@@ -60,9 +61,11 @@
   {% if shipment.issue_recipient %}
   <article class="card">
     <h2>Проверка приёмки</h2>
-    {% if shipment.issue_receipt %}
+    {% if shipment.correction_used %}
+    <p>Повторная приёмка подтверждена. Исправление уже использовано.</p>
+    {% elif shipment.issue_receipt %}
     <details><summary>Исправить ошибочную приёмку</summary>
-      <form method="post" action="/shipments/{{ shipment.id }}/correct-issue" inert data-title="Исправить приёмку отправления № {{ shipment.number }}" data-confirm="Все карты отправления вернутся под ответственность курьера. Заявка снова будет в обработке.">
+      <form method="post" class="receipt-correction" action="/shipments/{{ shipment.id }}/correct-issue" inert data-title="Исправить приёмку отправления № {{ shipment.number }}" data-confirm="Все карты отправления вернутся под ответственность курьера. Заявка снова будет в обработке.">
         <input type="hidden" name="command_id" value="{{ command_key() }}">
         <input type="hidden" name="original_event_id" value="{{ shipment.issue_receipt }}">
         <label>Причина исправления<textarea name="reason" required></textarea></label>
@@ -83,7 +86,7 @@
         {% endif %}
         {% if event.can_correct %}
         <details><summary>Исправить ошибочную приёмку</summary>
-          <form method="post" action="/shipments/{{ shipment.id }}/correct-receipt">
+          <form method="post" class="receipt-correction" action="/shipments/{{ shipment.id }}/correct-receipt">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
             <input type="hidden" name="original_event_id" value="{{ event.id }}">
             <input type="hidden" name="box_id" value="{{ event.box_id }}">

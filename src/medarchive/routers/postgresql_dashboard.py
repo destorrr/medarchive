@@ -412,6 +412,12 @@ async def _search_context(
         SELECT EXISTS (SELECT 1 FROM user_permissions
             WHERE user_id=:actor AND permission_code='card_correct')
     """), {"actor": user.id}))
+    missing_ids = set()
+    if card_ids and await session.scalar(text("SELECT to_regclass('public.archive_request_items') IS NOT NULL")):
+        missing_ids = set(await session.scalars(text("""
+            SELECT card_id FROM archive_request_items WHERE card_id=ANY(CAST(:ids AS uuid[]))
+            AND status='not_found' AND reservation_active
+        """), {"ids": list(card_ids)}))
     responsibilities = await current_responsibilities(session, Card, card_ids)
     for card in matched_cards:
         responsibility = responsibilities[card.id]
@@ -419,10 +425,12 @@ async def _search_context(
         status_label, status_badge = _card_status(
             card, location.kind if location else None
         )
+        if card.id in missing_ids:
+            status_label, status_badge = "Не найдена", "badge-lost"
         membership = memberships_by_card.get(card.id, {})
         cards_out.append({
             "id": str(card.id),
-            "can_correct": can_correct,
+            "can_correct": can_correct, "missing": card.id in missing_ids,
             "full_name": _highlight_patient_name(card.full_name, [] if object_search and card.card_number.lower() == query.lower() else parts),
             "card_number": card.card_number,
             "service_year": card.service_year, "origin_branch": card.origin_branch_name,
@@ -468,9 +476,14 @@ async def _admin_objects(session, registry, query="", selected=None, page=1):
     grouped = bool(await session.scalar(text("SELECT to_regclass('public.archive_request_items') IS NOT NULL")))
     numbered = bool(await session.scalar(text("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='archive_requests' AND column_name='request_number')")))
     request_number = "('P09-' || r.request_number::text)" if numbered else "r.id::text"
+    missing_label = """CASE WHEN EXISTS (SELECT FROM public.archive_request_items i
+        WHERE i.card_id=c.id AND i.status='not_found' AND i.reservation_active)
+        THEN 'Не найдена. Последнее известное хранение — ' ||
+            coalesce((SELECT b.box_number || ' · ' FROM public.boxes b WHERE b.id=m.box_id),'')
+        ELSE '' END || """ if grouped else ""
     statements = {
-        "cards": """SELECT c.id,c.full_name,c.card_number,to_char(c.date_of_birth,'DD.MM.YYYY'),coalesce(c.phone,'—'),
-            CASE WHEN c.custody_status <> 'available' THEN coalesce(c.external_organization,'Внешняя организация')
+        "cards": f"""SELECT c.id,c.full_name,c.card_number,to_char(c.date_of_birth,'DD.MM.YYYY'),coalesce(c.phone,'—'),
+            {missing_label} CASE WHEN c.custody_status <> 'available' THEN coalesce(c.external_organization,'Внешняя организация')
             WHEN c.current_shipment_id IS NOT NULL THEN 'В пути'
             ELSE coalesce(bs.section_name || ' / ' || bs.shelf_name, ds.section_name || ' / ' || ds.shelf_name,l.name,'—') END, c.service_year,
             (SELECT name FROM public.branches WHERE id=c.origin_branch_id) FROM public.cards c LEFT JOIN public.locations l ON l.id=c.current_location_id
@@ -861,6 +874,12 @@ async def storage_page(
             values.pop("number", None)
         return request.url.path + "?" + urlencode(values)
     ctx = _dashboard_context(request,user,None)
+    missing_boxes = set()
+    if detail and user.role == "archive":
+        missing_boxes = set(await session.scalars(text("""
+            SELECT m.box_id FROM box_card_memberships m JOIN archive_request_items i ON i.card_id=m.card_id
+            WHERE m.removed_at IS NULL AND i.status='not_found' AND i.reservation_active
+        """)))
     available_cards = []
     reserved_box = bool(detail and any(card["reserved"] for card in detail["cards"]))
     can_correct_storage = False
@@ -902,7 +921,7 @@ async def storage_page(
                rows=rows[(page-1)*50:page*50], total=len(rows),
                total_cards=sum(r["card_count"] for r in rows),
                placed=sum(r["placement_id"] is not None for r in rows),
-               detail=detail, available_cards=available_cards, reserved_box=reserved_box,
+               detail=detail, missing_boxes=missing_boxes, available_cards=available_cards, reserved_box=reserved_box,
                can_correct_storage=can_correct_storage, page=page, has_next=page*50<len(rows), link=link)
     return request.app.state.templates.TemplateResponse(
         request=request,name="postgresql_storage.html",context=ctx)
