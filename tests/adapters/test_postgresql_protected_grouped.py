@@ -81,18 +81,28 @@ async def test_protected_grouped_processing(pg_session):
         items=list((await pg_session.scalars(text("SELECT id FROM public.archive_request_items WHERE request_id=:id ORDER BY card_id"),{"id":parent})).all())
         assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.box_cycles WHERE box_id=:box AND ended_at IS NULL)"),{"box":bid})
         args={"request_id":parent,"actor_id":uid}
+        assert await pg_session.scalar(text("SELECT count(*) FROM box_card_memberships WHERE box_id=:b AND removed_at IS NULL"), {"b":bid}) == 2
+        await service.confirm_found(**args, item_ids=[items[0]])
         await service.remove_item(**args,item_id=items[0],target_box_id=bid,comment="Test")
         await service.restore_item(**args,item_id=items[0],source_box_id=bid)
         await service.mark_not_found(**args,item_id=items[0])
-        await service.mark_not_found(**args,item_id=items[1])
-        assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="processing"
+        assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:r"), {"r":parent}) == "processing"
         with pytest.raises(GroupedRequestError):
             await service.complete_empty(request_id=parent,actor_id=rid)
-        complete_key=uuid4()
-        await service.complete_empty(**args,command_id=complete_key)
-        await service.complete_empty(**args,command_id=complete_key)
-        assert await pg_session.scalar(text("SELECT status FROM public.archive_requests WHERE id=:id"),{"id":parent})=="completed"
-        assert not await pg_session.scalar(text("SELECT EXISTS(SELECT 1 FROM public.archive_request_items WHERE request_id=:id AND reservation_active)"),{"id":parent})
+        with pytest.raises(GroupedRequestError):
+            await service.complete_empty(**args)
+        final_key = uuid4()
+        for _ in range(2):
+            await service.mark_not_found(**args,item_id=items[1],command_id=final_key)
+        assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:r"), {"r":parent}) == "completed"
+        assert await pg_session.scalar(text("SELECT count(*) FROM archive_request_items WHERE request_id=:r AND reservation_active"), {"r":parent}) == 2
+        assert await pg_session.scalar(text("SELECT count(*) FROM box_card_memberships WHERE box_id=:b AND removed_at IS NULL"), {"b":bid}) == 2
+        with pytest.raises(GroupedRequestError):
+            await service.create_draft(actor_id=rid,card_ids=ids)
+        for item in items:
+            await service.locate(**args,item_id=item,box_id=bid)
+        assert not await pg_session.scalar(text("SELECT EXISTS(SELECT FROM archive_request_items WHERE request_id=:r AND reservation_active)"), {"r":parent})
+        assert await pg_session.scalar(text("SELECT status FROM archive_requests WHERE id=:r"), {"r":parent}) == "completed"
         await pg_session.execute(text("RESET ROLE"))
     await pg_session.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
 
@@ -112,6 +122,9 @@ async def test_protected_grouped_fulfillment(pg_session):
     parent=await service.create_draft(actor_id=rid,card_ids=ids)
     await service.submit(request_id=parent,actor_id=rid)
     await service.start_processing(request_id=parent,actor_id=uid)
+    pending = list(await pg_session.scalars(text("SELECT id FROM archive_request_items WHERE request_id=:r AND status='pending'"),
+                                       {"r": parent}))
+    await service.confirm_found(request_id=parent, actor_id=uid, item_ids=pending)
     tables="public.archive_requests,public.archive_request_items,public.shipments,public.shipment_cards,public.cards,public.grouped_fulfillment_courier_snapshot,public.domain_events"
     await pg_session.execute(text("GRANT USAGE ON SCHEMA public TO medarchive_runtime"))
     await pg_session.execute(text("GRANT SELECT ON "+tables+" TO medarchive_runtime"))
@@ -172,6 +185,9 @@ async def test_protected_grouped_cancel(pg_session):
         parent=await service.create_draft(actor_id=rid,card_ids=[cid])
         await service.submit(request_id=parent,actor_id=rid)
         await service.start_processing(request_id=parent,actor_id=uid)
+        pending = list(await pg_session.scalars(text("SELECT id FROM archive_request_items WHERE request_id=:r AND status='pending'"),
+                                           {"r": parent}))
+        await service.confirm_found(request_id=parent, actor_id=uid, item_ids=pending)
         sid=await service.create_fulfillment_draft(request_id=parent,actor_id=uid,courier_id=cr)
         with pytest.raises(GroupedRequestError):
             await service.cancel(request_id=parent,actor_id=uid)

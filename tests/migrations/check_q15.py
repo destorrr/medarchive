@@ -13,11 +13,12 @@ from tests.migrations.check_p00 import command, connect, runtime_boundary
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 GUARDS = "0070_year_guards"
-HEAD = "0073_archive_issue"
+HEAD = "0074_request_results"
 COMMANDS = BOX_COMMANDS - {
     "medarchive_grouped_fulfill_command(uuid,text,uuid,uuid,uuid,jsonb,uuid,uuid)"
 } | {
     "medarchive_grouped_fulfill_command(uuid,text,uuid,uuid,uuid,uuid,uuid)",
+    "medarchive_grouped_found_command(uuid,uuid,uuid[],uuid,uuid)",
     "medarchive_issue_receipt_command(uuid,uuid,integer,boolean,bigint,text,uuid,uuid)",
 }
 MARKERS = dict(PREVIOUS)
@@ -30,6 +31,7 @@ for name in ("pack(uuid,uuid,uuid,uuid[],text,boolean,integer,uuid)",
 YEAR_MARKERS = dict(MARKERS)
 del MARKERS["grouped_fulfill(uuid,text,uuid,uuid,uuid,jsonb)"]
 MARKERS.update({
+    "grouped_found_command(uuid,uuid,uuid[],uuid,uuid)": ["pg_advisory_xact_lock", "grouped_process.found", "reservation_active"],
     "grouped_fulfill(uuid,text,uuid,uuid,uuid)": ["medarchive_validate_issue", "requester_location_id", "standalone_cards"],
     "issue_receipt_command(uuid,uuid,integer,boolean,bigint,text,uuid,uuid)": [
         "shipment.cards_counted", "expected=p_actual AND NOT p_mismatch", "correction_of_event_id", "subsequent"],

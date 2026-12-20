@@ -73,19 +73,43 @@ class PostgreSQLGroupedRequests:
             }.get(code, "Операция недоступна"))
 
     async def start_processing(self, *, request_id: UUID, actor_id: UUID, command_id: UUID | None = None):
-        """Extract all submitted positions in one transaction; no dispatch yet."""
+        """Begin picking without changing storage or the physical results."""
         await self._protected_process(actor_id=actor_id, action="start", request_id=request_id, command_id=command_id)
+
+    async def confirm_found(self, *, request_id: UUID, item_ids: list[UUID], actor_id: UUID,
+                            command_id: UUID | None = None):
+        try:
+            async with self.session.begin_nested():
+                result = await self.session.scalar(text("""
+                    SELECT public.medarchive_grouped_found_command(:actor,:request,CAST(:items AS uuid[]),:key,:key)
+                """), dict(actor=actor_id, request=request_id, items=item_ids, key=command_id or uuid4()))
+        except DBAPIError as exc:
+            if getattr(exc.orig, "sqlstate", None) == "P0001":
+                raise GroupedRequestError("Извлечение не выполнено. Проверьте хранение выбранных карт.") from exc
+            raise
+        if result["result_code"] != "success":
+            raise GroupedRequestError("Выберите необработанные карты одной доступной заявки.")
+
+    async def locate(self, *, request_id: UUID, item_id: UUID, actor_id: UUID, box_id: UUID,
+                     command_id: UUID | None = None):
+        await self._protected_process(actor_id=actor_id, action="locate", request_id=request_id,
+                                      item_id=item_id, box_id=box_id, command_id=command_id)
+
+    async def reopen(self, *, request_id: UUID, shipment_id: UUID, actor_id: UUID,
+                     command_id: UUID | None = None):
+        await self._protected_fulfill(actor_id=actor_id, action="reopen", request_id=request_id,
+                                      shipment_id=shipment_id, command_id=command_id)
 
     async def complete_empty(self, *, request_id: UUID, actor_id: UUID, command_id: UUID | None = None):
         await self._protected_process(actor_id=actor_id, action="complete_empty", request_id=request_id,
                                       command_id=command_id)
 
     async def remove_item(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
-                          target_box_id: UUID, comment: str = "", command_id: UUID | None = None):
+                          target_box_id: UUID | None = None, comment: str = "", command_id: UUID | None = None):
         await self._protected_process(actor_id=actor_id, action="remove", request_id=request_id, item_id=item_id, box_id=target_box_id, comment=comment, command_id=command_id)
 
     async def restore_item(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
-                           source_box_id: UUID, command_id: UUID | None = None):
+                           source_box_id: UUID | None = None, command_id: UUID | None = None):
         await self._protected_process(actor_id=actor_id, action="restore", request_id=request_id, item_id=item_id, box_id=source_box_id, command_id=command_id)
 
     async def _protected_fulfill(self, *, actor_id, action, request_id=None, shipment_id=None,
@@ -113,12 +137,15 @@ class PostgreSQLGroupedRequests:
             courier_id=courier_id, command_id=command_id)
 
     async def change_fulfillment_courier(self, *, shipment_id: UUID, actor_id: UUID, courier_id: UUID,
+                                          request_id: UUID | None = None,
                                          command_id: UUID | None = None):
-        await self._protected_fulfill(actor_id=actor_id, action="courier", shipment_id=shipment_id,
+        await self._protected_fulfill(actor_id=actor_id, action="courier", shipment_id=shipment_id, request_id=request_id,
                                       courier_id=courier_id, command_id=command_id)
 
-    async def handover(self, *, shipment_id: UUID, actor_id: UUID, command_id: UUID | None = None):
-        await self._protected_fulfill(actor_id=actor_id, action="handover", shipment_id=shipment_id, command_id=command_id)
+    async def handover(self, *, shipment_id: UUID, actor_id: UUID, request_id: UUID | None = None,
+                       command_id: UUID | None = None):
+        await self._protected_fulfill(actor_id=actor_id, action="handover", shipment_id=shipment_id,
+                                      request_id=request_id, command_id=command_id)
 
     async def mark_not_found(self, *, request_id: UUID, item_id: UUID, actor_id: UUID,
                              comment: str = "", command_id: UUID | None = None):
