@@ -119,6 +119,8 @@ def prepare(page, key):
         page.locator("[data-admin-user] a.btn").first.click()
         page.locator(".admin-v6-tabs").wait_for()
     if key == "archive-placement":
+        expect(page.locator('.placement-tabs [aria-current]')).to_contain_text("К размещению")
+        page.locator('.placement-tabs a[href$="move"]').click()
         # The Q39 fixture has an empty, unreserved box. Correction must not be offered.
         expect(page.locator('form[action="/placement/correct-box"]')).to_have_count(0)
         expect(page.locator('form[action="/placement/move-box"]')).to_have_count(1)
@@ -155,13 +157,18 @@ def check_components(page, key):
                 return range.getClientRects().length === 1;
             }""")
     if key == "archive-placement":
-        links = page.locator('tr:has(form[action="/placement/move-box"]) .ma-print-actions a')
+        trigger = page.locator('tr [popovertarget]')
+        trigger.click()
+        links = page.locator('tr .placement-menu:popover-open .ma-print-actions a')
+        expect(links.first).to_be_visible()
         assert links.count() == 2 and all(link.is_visible() for link in links.all())
         links.first.focus()
         page.keyboard.press("Tab")
         assert links.last.evaluate("e => e === document.activeElement && e.matches(':focus-visible')")
         page.keyboard.press("Shift+Tab")
         assert links.first.evaluate("e => e === document.activeElement && e.matches(':focus-visible')")
+        page.keyboard.press("Escape")
+        expect(page.locator('.placement-menu:popover-open')).to_have_count(0)
         page.evaluate("document.activeElement.blur(); window.scrollTo(0,0)")
     if key in ("branch-transfer", "branch-assigned", "branch-edit"):
         assert page.locator("#batch-courier").is_visible()
@@ -369,8 +376,8 @@ def compare_visuals(out):
     for key in ("branch-boxes", "branch-requests", "central-requests", "archive-placement", "admin-home"):
         filename = f"{key}-100.png"
         # F16: an empty, unreserved box has no exceptional correction form.
-        baseline = "workspaces/baseline" if key == "archive-placement" else "design-system/after"
-        with Image.open(AUDIT / baseline / filename) as ref, Image.open(out / filename) as current:
+        baseline = AUDIT.parent / "p08-fix-03" if key == "archive-placement" else AUDIT / "design-system/after"
+        with Image.open(baseline / filename) as ref, Image.open(out / filename) as current:
             assert current.width == ref.width == 1366
             assert abs(current.height - ref.height) <= 48, key
             diff = ImageChops.difference(
