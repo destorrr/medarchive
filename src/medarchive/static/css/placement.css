@@ -1,0 +1,81 @@
+.placement-view .placement-tools,
+.placement-view .placement-tabs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0 0 14px;
+}
+.placement-view header { justify-content: space-between; }
+.placement-view h1, .placement-view form, .placement-view td .placement-tools { margin: 0; }
+.placement-view .placement-tabs { gap: 4px; border-bottom: 1px solid var(--ma-border); }
+.placement-tabs a {
+    padding: 9px 12px;
+    color: var(--ma-muted);
+    font-weight: 600;
+    text-decoration: none;
+    border-bottom: 3px solid transparent;
+}
+.placement-tabs a:is([aria-current], :hover) {
+    color: var(--ma-primary);
+    background: var(--ma-neutral-bg);
+    border-color: var(--ma-primary);
+}
+.placement-tabs span { display: inline-block; padding: 1px 7px; background: var(--ma-page); border-radius: 20px; }
+.placement-view .placement-tools :is(input[type=search], select) {
+    flex: 1 1 230px;
+    min-width: 0;
+    width: 0;
+    max-width: 100%;
+    height: var(--ma-control-height);
+    margin: 0;
+}
+.placement-view .placement-batch {
+    padding: 10px 12px;
+    background: var(--ma-page);
+    border-radius: var(--ma-radius-control);
+    margin-bottom: 10px;
+}
+.placement-batch [data-box-count] { font-weight: 600; font-variant-numeric: tabular-nums; }
+.placement-batch .btn-primary { margin-left: auto; }
+.placement-view .table-wrap table { min-width: 0; width: 100%; border-collapse: collapse; }
+.placement-view .table-wrap table :is(td, th) {
+    padding: 6px 10px;
+    font-size: 14px;
+    line-height: 1.4;
+    text-align: left;
+    vertical-align: middle;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--ma-border);
+}
+.placement-view .table-wrap th { background: var(--ma-neutral-bg); }
+.placement-view tr:has(:checked) td { background: #e6f5f5; }
+.placement-view th:first-child { width: 44px; }
+.placement-view:not([data-tab=pack]) th:last-child { width: 138px; }
+.placement-view[data-tab=pack] th:nth-child(4) { width: 65px; }
+.placement-view [type=checkbox] { width: 18px; height: 18px; vertical-align: middle; margin: 4px; cursor: pointer; }
+.placement-view td a[data-search] { font-weight: 600; color: var(--ma-primary); }
+.placement-view .placement-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    max-height: calc(100dvh - 16px);
+    max-width: calc(100vw - 16px);
+    border: 1px solid var(--ma-border);
+    border-radius: var(--ma-radius-panel);
+    box-shadow: 0 5px 24px #153d5233;
+    padding: 8px;
+}
+.placement-view .placement-menu:popover-open,
+.placement-view .placement-menu .ma-print-actions { display: grid; gap: 6px; }
+.placement-view .placement-menu .btn { width: 100%; justify-content: start; }
+.placement-view dialog { width: min(94vw, 600px); border: 0; border-radius: var(--ma-radius-panel); }
+.placement-view dialog::backdrop { background: #153d5266; }
+.placement-view .correction summary { cursor: pointer; font-weight: 600; color: var(--ma-primary); margin: 14px 0; }
+.placement-view .placement-empty { text-align: center; padding: 24px; color: var(--ma-muted); }
+@media (max-width: 900px) {
+    .placement-view .placement-tabs a { padding-inline: 8px; font-size: 14px; }
+    .placement-view .placement-tools { gap: 8px; }
+    .placement-view .placement-batch select { flex-basis: 100%; }
+}

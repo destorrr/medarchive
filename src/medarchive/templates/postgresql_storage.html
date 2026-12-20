@@ -123,6 +123,17 @@ function archiveReportToggle(button,kind) {
 <section class="archive-v14-sub" id="repack-dialog">
 <h3>Состав коробки · {{ detail.cards|length|quantity('карта') }}</h3>
 {% set editable = workspace == 'archive' and detail.cards|rejectattr('reserved')|list %}
+{% set extract = editable and not detail.box.placement_id %}
+{% if extract %}
+{% for card in detail.cards if not card.reserved %}
+<form id="extract-{{ card.id }}" method="post" action="/placement/remove-card-from-box">
+  <input type="hidden" name="command_id" value="{{ command_key() }}">
+  <input type="hidden" name="return_storage" value="true">
+  <input type="hidden" name="box_id" value="{{ detail.box.id }}">
+  <input type="hidden" name="card_id" value="{{ card.id }}">
+</form>
+{% endfor %}
+{% endif %}
 {% if editable %}
 <form method="post" action="/placement/repack" data-selection="card_ids">
 <input type="hidden" name="command_id" value="{{ command_key() }}">
@@ -131,11 +142,12 @@ function archiveReportToggle(button,kind) {
 {% endif %}
 {% if detail.cards %}
 <div class="table-wrap compact-cards" role="region" tabindex="0" aria-label="Состав коробки">
-<table><thead><tr><th>Карта</th><th>ФИО</th><th>Год</th><th>Филиал</th><th>Дата рождения</th><th>Состояние</th>{% if request.state.history_view %}<th>История</th>{% endif %}</tr></thead><tbody>
+<table><thead><tr><th>Карта</th><th>ФИО</th><th>Год</th><th>Филиал</th><th>Дата рождения</th><th>Состояние</th>{% if extract %}<th>Действие</th>{% endif %}{% if request.state.history_view %}<th>История</th>{% endif %}</tr></thead><tbody>
 {% for c in detail.cards %}
 <tr><td>{% if editable and not c.reserved %}<label class="repack-card"><input type="checkbox" name="card_ids" value="{{ c.id }}" aria-label="Выбрать {{ c.card_number }}"><span>{{ c.card_number }}</span></label>{% else %}<strong>{{ c.card_number }}</strong>{% endif %}</td>
 <td>{{ c.full_name }}</td><td>{{ c.service_year }}</td><td>{{ c.origin_branch_name }}</td><td>{{ c.date_of_birth|civil_date }}</td>
 <td>{% if c.missing %}<span class="badge badge-lost">Не найдена</span>{% elif c.reserved %}В резерве{% else %}На хранении{% endif %}</td>
+{% if extract %}<td>{% if not c.reserved %}<button class="btn btn-secondary btn-sm" form="extract-{{ c.id }}" aria-label="Извлечь {{ c.card_number }} · {{ c.service_year }}">Извлечь</button>{% endif %}</td>{% endif %}
 {% if request.state.history_view %}<td><a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card/{{ c.id }}">История</a></td>{% endif %}
 </tr>{% endfor %}</tbody></table></div>
 {% else %}<p>Коробка пуста</p>{% endif %}

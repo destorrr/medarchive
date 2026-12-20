@@ -14,7 +14,7 @@
         '/requests/archive/grouped': ['register'],
         '/search': ['registry', 'page'],
         '/admin/sections': ['tab'], '/admin/users': [], '/admin/branches': [], '/admin/couriers': [],
-        '/packing': [], '/central/packing': [], '/placement': [],
+        '/packing': [], '/central/packing': [], '/placement': ['tab'],
         '/receive': ['mode', 'created_from', 'created_to'],
         '/central/custody': ['mode'],
         '/central/receive': ['mode', 'period_from', 'period_to'],
@@ -39,7 +39,7 @@
         } catch { return null; }
     }
     document.querySelector('form[action="/logout"]')?.addEventListener('submit', () => {
-        for (const name of ['list', 'restore']) sessionStorage.removeItem(key + name);
+        for (const name of ['list', 'restore', 'storage-input']) sessionStorage.removeItem(key + name);
     });
     const main = document.querySelector('main');
     if (!main) return;
@@ -114,10 +114,34 @@
             if (list.path === '/shipments' && path === '/requests/archive/grouped') {
                 back.textContent = '← К отправлениям';
             }
-            if (list.path === '/placement') back.textContent = '← К размещению';
+            if (list.path === '/placement') {
+                const writeOff = main.querySelector('form[action="/placement/write-off-box"]');
+                if (writeOff) writeOff.action += list.filters.tab === 'move' ? '?tab=move' : '?tab=place';
+                back.textContent = list.filters.tab === 'move' ? '← К перемещению' : '← К размещению';
+            }
             if (list.path === '/storage/occupancy') back.textContent = '← К загрузке архива';
             back.href = dest;
             back.addEventListener('click', () => save('restore', list));
+        }
+    }
+    if (path === '/storage' && params.has('box_id')) {
+        // A rejected command returns a freshly authorized detail. Restore only choices still present.
+        const saved = read('storage-input');
+        save('storage-input', {});
+        for (const form of main.querySelectorAll('form[action^="/placement/"]')) {
+            if (params.has('error') && saved?.detail === detail && saved.action === form.action) {
+                for (const option of form.querySelectorAll('option')) {
+                    if (saved.values.includes(option.value)) option.selected = true;
+                }
+                for (const box of form.querySelectorAll('[type=checkbox]')) {
+                    box.checked = saved.values.includes(box.value);
+                }
+            }
+            form.addEventListener('submit', event => {
+                if (event.defaultPrevented) return;
+                const controls = form.querySelectorAll('select, input[type=checkbox]:checked');
+                save('storage-input', {detail, action: form.action, values: [...controls].map(el => el.value)});
+            });
         }
     }
     main.addEventListener('click', e => {
@@ -140,8 +164,12 @@
             }
         }
         if (report) filters.page = field('archive-report-results').dataset.page;
+        if (path === '/placement') {
+            filters.tab = main.querySelector('.placement-view')?.dataset.tab || 'place';
+            filters.source = field('placement-source')?.value;
+        }
         const state = {path, filters, detail: target, index: matches(target).indexOf(a),
-            query: (objectQuery || dirQuery || report || field('search-q') || field('co-registry-query'))?.value,
+            query: (field('placement-query') || objectQuery || dirQuery || report || field('search-q') || field('co-registry-query'))?.value,
             status: dirStatus?.value};
         save('list', state);
         history.replaceState({...history.state, maList: target}, '');
@@ -164,7 +192,12 @@
             const link = links[restore.index] || links[0];
             (link || main.querySelector('input:not([type=hidden]),select,a'))?.focus();
         };
-        if (objectQuery) {
+        if (field('placement-query')) {
+            if (field('placement-source')) field('placement-source').value = restore.filters.source || '';
+            field('placement-query').value = restore.query || '';
+            field('placement-query').dispatchEvent(new Event('input'));
+            focus();
+        } else if (objectQuery) {
             objectQuery.value = restore.query || '';
             lookup(Number(restore.filters.page), focus);
         } else if (field('co-registry-query') && restore.query) {
