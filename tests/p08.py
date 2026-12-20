@@ -185,6 +185,11 @@ async def picking(workspaces):
                           date_of_birth=date(1983, 5, 23), origin_branch_id=origin,
                           current_location_id=loc, status="active") for n, loc in
                      enumerate([archive, archive, archive, archive, branch, central, archive])]
+            # F48: the same unique word occurs at three different FIO positions.
+            token = "Тёст" + suffix
+            cards[0].full_name = f"{token} Иван Иванович"
+            cards[1].full_name = f"Пациент {token} Иванович"
+            cards[2].full_name = f"Пациент Иван {token}"
             cards[-1].full_name = "fixture" + suffix
             peer = User(username=f"peer-{suffix}", password_hash="x", full_name="Второй архивариус",
                         role="archive", is_active=True)
@@ -344,6 +349,24 @@ def test_picking_and_dispatch_ui(picking, tmp_path, zoom):
         expect(registry.locator("tbody tr")).to_have_count(1)
         registry.focus()
         shot("archive-incoming")
+        # F48: enter the normal card search from Storage, not a bypass URL.
+        page.goto(url + "/storage")
+        page.get_by_role("link", name="Поиск карт", exact=True).click()
+        q = page.locator("#search-q")
+        q.fill("ТЕСТ" + suffix)
+        rows = page.locator("#search-results .ci")
+        expect(rows).to_have_count(3)
+        for row in rows.all():
+            expect(row).to_contain_text(picking["number"])
+            expect(row).to_contain_text("Q39-" + suffix + " / 02")
+            expect(row.locator("mark")).to_have_text("Тёст" + suffix)
+        # Sorted by the existing normalized FIO order.
+        names = rows.locator(".ci-fio").all_text_contents()
+        assert names == sorted(names, key=lambda value: value.lower().replace("ё", "е"))
+        q.fill("ИВАН ТЕСТ" + suffix)
+        expect(rows).to_have_count(3)
+        q.fill("ЕСТ" + suffix)
+        expect(page.locator("#state-noresults")).to_be_visible()
         page.goto(url + f"/requests/archive/grouped?selected_request={picking['rid']}")
         checks = page.locator("input[form=found]")
         expect(checks).to_have_count(3)
