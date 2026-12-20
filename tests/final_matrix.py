@@ -38,6 +38,17 @@ def measure(page, out, log, zoom, key, failures):
         assert abs(metrics["vw"] - width * 100 / zoom) <= 1
         assert abs(metrics["vh"] - height * 100 / zoom) <= 1
         issues = page.evaluate(TARGETS)
+        if key == "archive-courier-200":
+            layout = page.locator(".request-controls").evaluate("""row => {
+                const controls = [...row.querySelectorAll('#prepare-issue select, #prepare-issue button, :scope > button')];
+                const bounds = controls.map(el => el.getBoundingClientRect());
+                const centers = bounds.map(r => r.y + r.height / 2);
+                return {width:row.clientWidth, centers, widths:bounds.map(r => r.width)};
+            }""")
+            metrics["courier_layout"] = layout
+            assert len(layout["centers"]) == 3
+            if layout["width"] >= 820 and max(layout["centers"]) - min(layout["centers"]) > 1:
+                issues.append(["courier controls wrapped", layout])
         if key.startswith("branch-password-"):
             layout = page.evaluate(PASSWORD_LAYOUT)
             issues.extend(layout.pop("issues"))

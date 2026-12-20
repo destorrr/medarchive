@@ -23,7 +23,7 @@ async def connect(phase, runtime=False, *, revision=HEAD):
     url = urlsplit(os.environ["ADMIN_URL"])
     require(os.getenv("GITHUB_ACTIONS") == "true" and phase in ("seed", "verify", "q15")
             and os.environ["EXPECTED_ALEMBIC_HEAD"] == revision
-            and revision in (HEAD, "0068_cards_boxes", "0069_box_logistics", "0070_year_guards", "0071_service_year", "0072_history_view", "0073_archive_issue", "0074_request_results")
+            and revision in (HEAD, "0068_cards_boxes", "0069_box_logistics", "0070_year_guards", "0071_service_year", "0072_history_view", "0073_archive_issue", "0074_request_results", "0075_central_receipt")
             and url.scheme == "postgresql" and url.hostname == "localhost" and url.port == 5432
             and url.username == "postgres" and url.path == "/" + SOURCE
             and not url.query and not url.fragment, "expected disposable I01 service and revision")

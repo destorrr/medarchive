@@ -312,6 +312,26 @@ async def received(boxes, originals, postgres_browser_server):
                 await db.refresh(card)
                 assert card.service_year == year and card.origin_branch_id == branch
                 assert card.current_location_id == locations[destination]
+                if destination == "central":
+                    await db.refresh(box)
+                    assert box.status == "written_off"
+                    initial["retired"] = f"{url}/boxes/{box.id}"
+                    # Print the still-active mixed box received on 0074 and carried
+                    # through the upgrade. A newly retired box has no current forms.
+                    legacy = (await db.execute(text("""
+                        SELECT b.id,b.box_number,c.card_number,c.full_name,c.service_year
+                        FROM boxes b JOIN box_card_memberships m ON m.box_id=b.id
+                        JOIN cards c ON c.id=m.card_id JOIN shipment_boxes sb ON sb.box_id=b.id
+                        WHERE c.card_number='P08-LEGACY' AND m.removed_at IS NULL
+                          AND b.status='active' AND b.packing_mode='mixed' AND b.service_year IS NULL
+                          AND b.origin_branch_id=c.origin_branch_id AND b.current_location_id=:loc
+                          AND sb.received_at IS NOT NULL
+                    """), {"loc":locations["central"]})).one()
+                    assert legacy.service_year == year
+                    path = f"{url}/boxes/{legacy.id}"
+                    initial[destination] = (path, None)
+                    originals[path] = (legacy.box_number, None, True, [("P08-LEGACY", "Одинаковое Имя")])
+                    continue
                 initial[destination] = (f"{url}/boxes/{box.id}", box_year)
                 originals[initial[destination][0]] = (
                     box.box_number, box_year, True, [(card.card_number, card.full_name)]
@@ -387,6 +407,8 @@ def test_scope_and_freshness(boxes, originals, received, postgres_browser_server
                 assert page.request.get(branch + "/label").status == 403
             for form in (("label",) if role == "admin" else ("label", "register")):
                 if role in received:
+                    if role == "central":
+                        assert page.request.get(received["retired"] + "/" + form).status == 404
                     initial, year = received[role]
                     preview(page, initial + "/" + form)
                     expect(page.locator(".heading")).to_contain_text("Browser Test Branch")

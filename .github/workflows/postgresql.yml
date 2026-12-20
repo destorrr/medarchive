@@ -143,7 +143,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
           MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
-          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0074_request_results
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0075_central_receipt
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
       - name: P08-FIX-01 upgrade 0073 with prepared, in-transit and missing cards
         env:
@@ -228,14 +228,14 @@ jobs:
           path: ${{ runner.temp }}/medarchive-workspaces/
           if-no-files-found: error
           retention-days: 14
-      - name: P07-06D A4, page geometry, freshness and scope
+      - name: P08-FIX-02 populated upgrade 0074 and P07-06D A4, page geometry, freshness and scope
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_print
           MEDARCHIVE_PRINT_ARTIFACTS: ${{ runner.temp }}/medarchive-print
         run: |
           python -m pip install PyMuPDF==1.26.6
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_print
-          alembic upgrade head
+          python -m tests.migrations.check_central_receipt
           python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-print.xml" tests/printing.py
       - name: Publish A4 originals, pages and preview matrix
         if: always()
@@ -299,7 +299,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_p08
           alembic upgrade head
-          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-p08.xml" tests/p08.py
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-p08.xml" tests/p08.py tests/p08_fix02.py
       - name: Publish P08 PDF, pages and geometry
         if: always()
         uses: actions/upload-artifact@v4
@@ -308,7 +308,7 @@ jobs:
           path: ${{ runner.temp }}/medarchive-p08/
           if-no-files-found: error
           retention-days: 14
-      - name: P07-08 live dialogs, exceptions and empty states on 0074
+      - name: P07-08 live dialogs, exceptions and empty states on 0075
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_final
           MEDARCHIVE_FINAL_ARTIFACTS: ${{ runner.temp }}/medarchive-final
@@ -324,7 +324,7 @@ jobs:
           name: medarchive-final-diagnostics
           path: ${{ runner.temp }}/medarchive-final/
           retention-days: 14
-      - name: P06 disposable PG16 UAT, real runtime login and recovery on 0074
+      - name: P06 disposable PG16 UAT, real runtime login and recovery on 0075
         run: python scripts/local_uat.py --check
       - name: Verify encrypted PostgreSQL backup and restore
         env:
