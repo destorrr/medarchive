@@ -138,7 +138,13 @@ async def test_postgresql_branch_search_and_history_are_limited_to_own_location(
             search_page = await client.get("/search")
             client.cookies.set("session", token)
             search_results = await client.get("/search/results", params={"query": "  СЕМЕНОВ   Ив "})
-            for invalid in ("менов", "Иван", own_card.card_number, "+70000000001"):
+            # Q75 supersedes the former first-word-only expectation for "Иван".
+            for valid in ("Иван", "ив", "ИВ СЕМЕНОВ", "семёнов"):
+                response = await client.get("/search/results", params={"query": valid})
+                assert response.status_code == 200
+                assert own_card.card_number in response.text
+                assert other_card.card_number not in response.text
+            for invalid in ("менов", "ван", own_card.card_number, "+70000000001"):
                 response = await client.get("/search/results", params={"query": invalid})
                 assert own_card.card_number not in response.text or invalid == own_card.card_number
                 assert 'id="card-sec"' not in response.text
