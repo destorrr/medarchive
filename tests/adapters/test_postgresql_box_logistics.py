@@ -1,4 +1,4 @@
-"""0073: exercise final ACL and deferred invariants at each physical boundary."""
+"""0074: exercise final ACL and deferred invariants at each physical boundary."""
 from datetime import date
 from uuid import uuid4
 
@@ -60,6 +60,11 @@ async def test_branch_request_correction_and_independent_transfer(pg_session):
     with pytest.raises(GroupedRequestError):
         await requests.create_fulfillment_draft(**args, courier_id=courier.id)
     await requests.start_processing(**args)
+    await boundary(db)
+    pending = list(await db.scalars(text("SELECT id FROM archive_request_items WHERE request_id=:p AND status='pending'"),
+                                    {"p": parent}))
+    assert len(pending) == 2
+    await requests.confirm_found(**args, item_ids=pending)
     key = uuid4()
     for _ in range(2):
         sid = await requests.create_fulfillment_draft(**args, courier_id=courier.id, command_id=key)
@@ -159,6 +164,11 @@ async def test_branch_request_correction_and_independent_transfer(pg_session):
     """), {"s": sid}) == 5
     with pytest.raises(ShipmentWorkflowError):
         await flow.correct_issue_receipt(**receipt, original_event_id=original, reason="Устаревшая приёмка")
+    latest = await db.scalar(text("SELECT max(id) FROM domain_events WHERE aggregate_id=:s AND event_type='shipment.received'"), {"s": sid})
+    assert latest != original
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.correct_issue_receipt(**receipt, original_event_id=latest, reason="Повторная коррекция")
+    await parent_status("completed", 0)
     bid = (await flow.create_box(location_id=branch.id, actor_id=author.id, card_ids=ids[:2])).id
     for source, target, actor, receiver in [(branch, central, author, office), (central, archive, office, worker)]:
         route = "branch_co" if source == branch else "co_to_archive"
@@ -211,6 +221,7 @@ async def test_issue_all_ready_only_and_preserve_other_results(pg_session):
     items = dict((await db.execute(text("""
         SELECT card_id,id FROM archive_request_items WHERE request_id=:p
     """), dict(p=parent))).all())
+    await service.confirm_found(**args, item_ids=[items[c] for c in ids[:2]])
     await service.mark_not_found(**args, item_id=items[ids[2]])
     await service.remove_item(**args, item_id=items[ids[3]], target_box_id=box.id, comment="Возврат")
     sid = await service.create_fulfillment_draft(**args, courier_id=courier.id)
@@ -227,7 +238,7 @@ async def test_issue_all_ready_only_and_preserve_other_results(pg_session):
         assert (await flow.receive_issue(**receipt, actual_count=2))["accepted"]
         await boundary(db)
         outcomes = dict((await db.execute(text("""
-            SELECT card_id,status FROM archive_request_items WHERE request_id=:p AND NOT reservation_active
+            SELECT card_id,status FROM archive_request_items WHERE request_id=:p AND reservation_active=(status='not_found')
         """), dict(p=parent))).all())
         assert outcomes == dict(zip(ids, ["completed", "completed", "not_found", "removed_by_archive"]))
         owners = await current_responsibilities(db, Card, ids)
@@ -241,3 +252,175 @@ async def test_issue_all_ready_only_and_preserve_other_results(pg_session):
             assert await db.scalar(text("""
                 SELECT count(*) FROM archive_request_items WHERE request_id=:p AND reservation_active
             """), dict(p=parent)) == 4
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel", [True, False])
+async def test_missing_card_hold_and_cancelled_snapshots(pg_session, cancel):
+    from medarchive.adapters.postgresql.models import ArchiveShelf
+    from medarchive.services.postgresql_archive_workflow import ArchiveWorkflowError, PostgreSQLArchiveWorkflow
+
+    db = pg_session
+    origin, _, archive, _, author, worker, office, courier = await seed_locations(db)
+    cards = [Card(service_year=2024, card_number=uuid4().hex, full_name="Synthetic picking",
+                  date_of_birth=date(1985, 1, 1), origin_branch_id=origin.id,
+                  current_location_id=archive.id, status="active") for _ in range(4)]
+    shelf = ArchiveShelf(section_name="Synthetic", shelf_name=uuid4().hex[:6], is_active=True)
+    db.add_all([shelf, *cards])
+    await db.flush()
+    await db.execute(text("SET LOCAL ROLE medarchive_runtime"))
+    req = PostgreSQLGroupedRequests(db)
+    flow = PostgreSQLShipmentWorkflow(db)
+    storage = PostgreSQLArchiveWorkflow(db)
+    stock = dict(location_id=archive.id, actor_id=worker.id)
+    box = await flow.create_box(**stock, card_ids=[c.id for c in cards[:3]])
+    other = await flow.create_box(**stock)
+    await storage.place_box(box_id=box.id, shelf_id=shelf.id, actor_id=worker.id)
+    rid = await req.create_draft(actor_id=office.id, card_ids=[c.id for c in cards[:3]])
+    await req.submit(request_id=rid, actor_id=office.id)
+    args = dict(actor_id=worker.id, request_id=rid)
+    await req.start_processing(**args)
+    await boundary(db)
+    items = dict((await db.execute(text("SELECT card_id,id FROM archive_request_items WHERE request_id=:r"),
+                                   {"r": rid})).all())
+    a, b, missing = [items[c.id] for c in cards[:3]]
+
+    async def members():
+        return set(await db.scalars(text("SELECT card_id FROM box_card_memberships WHERE box_id=:b AND removed_at IS NULL"),
+                                    {"b":box.id}))
+
+    assert not await db.scalar(text("""
+        SELECT has_function_privilege('medarchive_grouped_process(uuid,text,uuid,uuid,uuid,text)','EXECUTE')
+           OR has_table_privilege('archive_request_items','UPDATE') OR has_table_privilege('shipments','UPDATE')
+    """))
+    for selection in ([], [a, a], [a, uuid4()]):
+        with pytest.raises(GroupedRequestError):
+            await req.confirm_found(**args, item_ids=selection)
+    with pytest.raises(GroupedRequestError):
+        await req.confirm_found(actor_id=author.id, request_id=rid, item_ids=[a])
+    assert await members() == {c.id for c in cards[:3]}
+    await req.mark_not_found(**args, item_id=missing)
+    await req.mark_not_found(**args, item_id=a)
+    await req.restore_item(**args, item_id=a)
+    assert await members() == {cards[1].id, cards[2].id}
+    draft = dict(**args, courier_id=courier.id)
+    with pytest.raises(GroupedRequestError, match="обработку"):
+        await req.create_fulfillment_draft(**draft)
+    key = uuid4()
+    for _ in range(2):
+        await req.confirm_found(**args, item_ids=[b], command_id=key)
+    with pytest.raises(GroupedRequestError):
+        await req.confirm_found(**args, item_ids=[missing], command_id=key)
+    assert await members() == {cards[2].id}
+    await boundary(db)
+
+    first = await req.create_fulfillment_draft(**draft)
+    await boundary(db)
+    with pytest.raises(GroupedRequestError):
+        await req.restore_item(**args, item_id=missing)
+    with pytest.raises(GroupedRequestError):
+        await req.reopen(request_id=rid, actor_id=office.id, shipment_id=first)
+    key = uuid4()
+    for _ in range(2):
+        await req.reopen(**args, shipment_id=first, command_id=key)
+    await boundary(db)
+    with pytest.raises(GroupedRequestError):
+        await req.handover(actor_id=worker.id, shipment_id=first)
+    await req.remove_item(**args, item_id=b, target_box_id=other.id, comment="Повторная проверка")
+    second = await req.create_fulfillment_draft(**draft)
+    await boundary(db)
+    assert second != first
+    rows = (await db.execute(text("""
+        SELECT s.id,s.shipment_number,s.status,count(*) FROM shipments s JOIN shipment_cards sc ON sc.shipment_id=s.id
+        WHERE s.request_id=:r GROUP BY s.id ORDER BY s.shipment_number
+    """), {"r":rid})).all()
+    assert len(rows) == 2 and rows[0][1] < rows[1][1]
+    assert [(r[0],r[2],r[3]) for r in rows] == [(first,"cancelled",2),(second,"draft",1)]
+    with pytest.raises(GroupedRequestError):
+        await req.locate(**args, item_id=missing, box_id=box.id)
+    if cancel:
+        await req.cancel(**args, reason="Отмена после повторной подготовки")
+        assert await members() == {cards[0].id, cards[2].id}
+    else:
+        await req.handover(actor_id=worker.id, shipment_id=second)
+        with pytest.raises(GroupedRequestError):
+            await req.reopen(**args, shipment_id=second)
+        with pytest.raises(GroupedRequestError):
+            await req.create_fulfillment_draft(**draft)
+        await flow.receive_issue(actor_id=office.id, shipment_id=second, actual_count=1)
+    await boundary(db)
+    assert await db.scalar(text("SELECT count(*) FROM shipments WHERE request_id=:r AND handed_over_at IS NOT NULL"),
+                           {"r":rid}) == int(not cancel)
+    assert await db.scalar(text("SELECT count(*) FROM box_placements WHERE box_id=:b AND removed_at IS NULL"),
+                           {"b":box.id}) == 1
+    with pytest.raises(ArchiveWorkflowError):
+        await storage.remove_box_from_shelf(box_id=box.id, actor_id=worker.id)
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.write_off_box(box_id=box.id, actor_id=worker.id)
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.add_card_to_box(actor_id=worker.id, box_id=box.id, card_id=cards[3].id)
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.remove_card_from_box(actor_id=worker.id, box_id=box.id, card_id=cards[2].id,
+                                       preserve_archive_placement=True)
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.repack_archive_cards(actor_id=worker.id, source_box_id=box.id,
+                                        target_box_id=other.id, card_ids=[cards[2].id])
+    with pytest.raises(GroupedRequestError):
+        await req.create_draft(actor_id=author.id, card_ids=[cards[2].id])
+    with pytest.raises(GroupedRequestError):
+        await req.locate(**args, item_id=missing, box_id=uuid4())
+    assert cards[2].id in await members()
+    key = uuid4()
+    for _ in range(2):
+        await req.locate(**args, item_id=missing, box_id=other.id, command_id=key)
+    assert cards[2].id not in await members()
+    assert await db.scalar(text("SELECT box_id FROM box_card_memberships WHERE card_id=:c AND removed_at IS NULL"),
+                           {"c":cards[2].id}) == other.id
+    assert await db.scalar(text("SELECT status FROM archive_requests WHERE id=:r"), {"r":rid}) == (
+        "cancelled" if cancel else "completed")
+    assert await db.scalar(text("""
+        SELECT count(*) FROM domain_events WHERE aggregate_id=:r AND event_type='archive_request.card_located'
+    """), {"r":rid}) == 1
+    if not cancel:
+        event = await db.scalar(text("""
+            SELECT id FROM domain_events WHERE aggregate_id=:s AND event_type='shipment.received'
+        """), {"s": second})
+        with pytest.raises(ShipmentWorkflowError):
+            await flow.correct_issue_receipt(shipment_id=second, actor_id=office.id,
+                                             original_event_id=event, reason="После обнаружения")
+    await flow.add_card_to_box(actor_id=worker.id, box_id=box.id, card_id=cards[3].id)
+    assert await req.create_draft(actor_id=author.id, card_ids=[cards[2].id]) != rid
+    await boundary(db)
+
+
+@pytest.mark.asyncio
+async def test_box_route_is_not_a_client_choice(pg_session):
+    db = pg_session
+    origin, source, archive, office, actor, _, _, courier = await seed_locations(db)
+    cards = [Card(service_year=2024, card_number=uuid4().hex, full_name="Synthetic route",
+                  date_of_birth=date(1985, 1, 1), origin_branch_id=origin.id,
+                  current_location_id=source.id, status="active") for _ in range(2)]
+    db.add_all(cards)
+    await db.flush()
+    await db.execute(text("SET LOCAL ROLE medarchive_runtime"))
+    flow = PostgreSQLShipmentWorkflow(db)
+    args = dict(location_id=source.id, actor_id=actor.id)
+    initial = await flow.create_box(**args, service_year=2024, card_ids=[cards[0].id])
+    mixed = await flow.create_box(**args, card_ids=[cards[1].id])
+    valid = []
+    for destination, good, wrong in [(archive, initial, mixed), (office, mixed, initial)]:
+        draft = await flow.create_draft(from_location_id=source.id, to_location_id=destination.id,
+                                        issued_by=actor.id, courier_id=courier.id)
+        with pytest.raises(ShipmentWorkflowError):
+            await flow.add_box(shipment_id=draft.id, actor_id=actor.id, box_id=wrong.id)
+        with pytest.raises(ShipmentWorkflowError):
+            await flow.edit_box_draft(shipment_id=draft.id, actor_id=actor.id, courier_id=courier.id,
+                                      box_ids=[good.id, wrong.id])
+        assert not await db.scalar(text("SELECT count(*) FROM shipment_boxes WHERE shipment_id=:s"), {"s":draft.id})
+        valid.append((draft, good))
+    for draft, good in valid:
+        await flow.add_box(shipment_id=draft.id, actor_id=actor.id, box_id=good.id)
+        await flow.hand_over(shipment_id=draft.id, actor_id=actor.id)
+        with pytest.raises(ShipmentWorkflowError):
+            await flow.edit_box_draft(shipment_id=draft.id, actor_id=actor.id, courier_id=courier.id, box_ids=[good.id])
+    await boundary(db)

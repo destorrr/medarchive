@@ -43,7 +43,7 @@ jobs:
         run: |
           expected_head="$(python -c 'from alembic.config import Config; from alembic.script import ScriptDirectory; h=ScriptDirectory.from_config(Config("alembic.ini")).get_current_head(); assert h; print(h)')"
           test -n "$expected_head"
-          test "$expected_head" = 0073_archive_issue
+          test "$expected_head" = 0074_request_results
           echo "CURRENT_HEAD=$expected_head" >> "$GITHUB_ENV"
           echo "EXPECTED_ALEMBIC_HEAD=0067_system_units" >> "$GITHUB_ENV"
       - name: Bootstrap isolated database principals
@@ -316,6 +316,7 @@ jobs:
           EXPECTED_ALEMBIC_HEAD=0071_service_year python -m tests.migrations.check_q15 populated
           alembic upgrade 0072_history_view
           EXPECTED_ALEMBIC_HEAD=0072_history_view python -m tests.migrations.check_q15 history
+          alembic upgrade 0073_archive_issue
           alembic upgrade head
           export EXPECTED_ALEMBIC_HEAD="$CURRENT_HEAD"
           python -m tests.migrations.check_q15 after
@@ -394,7 +395,7 @@ jobs:
           psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $cutover$
           BEGIN
-            IF (SELECT version_num FROM public.alembic_version) <> '0073_archive_issue'
+            IF (SELECT version_num FROM public.alembic_version) <> '0074_request_results'
               OR to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
               OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard' AND tgenabled='O')
               OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace

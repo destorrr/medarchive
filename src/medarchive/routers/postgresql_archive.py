@@ -476,8 +476,13 @@ async def placement_page(
         boxes = [box for box in boxes if box.id == selected_box]
         box_items = [item for item in box_items if item["box"].id == selected_box]
         placed_boxes = [row for row in placed_boxes if row[0].id == selected_box]
+    missing_boxes = set()
     reserved_card_ids = set()
     if target_storage and storage_boxes:
+        missing_boxes = set(await session.scalars(text("""
+            SELECT m.box_id FROM box_card_memberships m JOIN archive_request_items i ON i.card_id=m.card_id
+            WHERE m.removed_at IS NULL AND i.status='not_found' AND i.reservation_active
+        """)))
         reserved_card_ids = set((await session.scalars(text("""
             SELECT DISTINCT m.card_id FROM box_card_memberships m
             JOIN archive_request_items i ON i.card_id=m.card_id AND i.reservation_active
@@ -495,7 +500,7 @@ async def placement_page(
         request, user, session, "postgresql_placement.html",
         storage_boxes=storage_boxes, storage_items=storage_items, target_storage=target_storage, command_key=uuid.uuid4,
         can_correct_placement=can_correct_placement, focused_box=focused_box,
-        reserved_card_ids=reserved_card_ids,
+        reserved_card_ids=reserved_card_ids, missing_boxes=missing_boxes,
         reserved_box_ids={item["box"].id for item in storage_items
                           if any(card.id in reserved_card_ids for card in item["cards"])},
         empty_box_ids={item["box"].id for item in storage_items if not item["cards"]},
@@ -936,7 +941,7 @@ async def grouped_requests_page(
         SELECT r.id,r.request_number,r.status,r.created_at,r.requested_by,u.full_name AS requester,
                s.id AS shipment_id,s.shipment_number,s.status AS shipment_status,s.created_at AS shipment_created_at
         FROM archive_requests r JOIN users u ON u.id=r.requested_by
-        LEFT JOIN shipments s ON s.request_id=r.id
+        LEFT JOIN shipments s ON s.request_id=r.id AND s.status<>'cancelled'
         WHERE (r.requested_by=:actor OR r.status IN (\'submitted\',\'processing\',\'completed\',\'cancelled\'))
           AND (r.requester_location_id=:unit OR (r.requester_location_id IS NULL AND :role='central_office'))
           AND (CAST(:selected_id AS uuid) IS NULL OR r.id=:selected_id)
@@ -1072,15 +1077,35 @@ async def grouped_archive_page(
 ):
     if not await _grouped_enabled(session):
         raise HTTPException(404)
-    if register not in ("active", "new", "completed", "all"):
+    if register not in ("active", "new", "completed", "all", "missing"):
         raise HTTPException(422)
-    parents = (await session.execute(text("""
+    missing = (await session.execute(text("""
+        SELECT i.id,i.request_id,r.request_number,r.status,c.card_number,c.full_name,c.service_year,
+               b.id AS box_id,b.box_number,sh.section_name,sh.shelf_name,i.resolved_at,
+               s.id AS shipment_id
+        FROM archive_request_items i
+        JOIN archive_requests r ON r.id=i.request_id JOIN cards c ON c.id=i.card_id
+        LEFT JOIN shipments s ON s.request_id=r.id AND s.status<>'cancelled'
+        LEFT JOIN box_card_memberships m ON m.card_id=c.id AND m.removed_at IS NULL
+        LEFT JOIN boxes b ON b.id=m.box_id
+        LEFT JOIN box_placements p ON p.box_id=b.id AND p.removed_at IS NULL
+        LEFT JOIN archive_shelves sh ON sh.id=p.shelf_id
+        WHERE i.status='not_found' AND i.reservation_active
+        ORDER BY i.resolved_at,c.card_number,i.id
+    """))).mappings().all()
+    cancelled = []
+    if selected_request:
+        cancelled = (await session.execute(text("""
+            SELECT id,shipment_number,cancelled_at FROM shipments
+            WHERE request_id=:rid AND status='cancelled' ORDER BY cancelled_at DESC
+        """), {"rid":selected_request})).mappings().all()
+    parents = [] if register == "missing" and not selected_request else (await session.execute(text("""
         SELECT r.id,r.request_number,r.status,r.created_at,u.full_name AS requester,
                coalesce((SELECT name FROM locations WHERE id=r.requester_location_id),'Центральный офис') AS destination,
                s.id AS shipment_id,s.status AS shipment_status,s.issued_by,
                s.shipment_number,s.created_at AS shipment_created_at,s.courier_id,cs.courier_name
         FROM archive_requests r JOIN users u ON u.id=r.requested_by
-        LEFT JOIN shipments s ON s.request_id=r.id
+        LEFT JOIN shipments s ON s.request_id=r.id AND s.status<>'cancelled'
         LEFT JOIN grouped_fulfillment_courier_snapshot cs ON cs.shipment_id=s.id
         WHERE r.status IN ('submitted','processing','completed','cancelled')
           AND (CAST(:selected_id AS uuid) IS NULL OR r.id=:selected_id)
@@ -1091,7 +1116,7 @@ async def grouped_archive_page(
     entries = []
     for parent in parents:
         items = (await session.execute(text("""
-            SELECT i.id,i.status,c.card_number,c.full_name,c.service_year,c.date_of_birth,
+            SELECT i.id,i.status,i.reservation_active,c.card_number,c.full_name,c.service_year,c.date_of_birth,
                    (SELECT name FROM branches WHERE id=c.origin_branch_id) AS origin,
                    b.box_number,b.id AS box_id,return_box.box_number AS return_number,
                    sh.section_name,sh.shelf_name
@@ -1104,12 +1129,13 @@ async def grouped_archive_page(
                 AND extracted.payload->>'item_id'=i.id::text
             LEFT JOIN box_card_memberships original
                 ON original.id=CAST(extracted.payload->>'source_membership_id' AS uuid)
-            LEFT JOIN boxes b ON b.id=CASE WHEN i.extracted_at IS NULL THEN m.box_id ELSE original.box_id END
+            LEFT JOIN box_card_memberships recorded ON recorded.id=i.returned_membership_id
+            LEFT JOIN boxes b ON b.id=CASE WHEN i.extracted_at IS NOT NULL THEN original.box_id
+                WHEN i.status IN ('not_found','removed_by_archive') THEN recorded.box_id ELSE m.box_id END
             LEFT JOIN LATERAL (
                 SELECT p.shelf_id FROM box_placements p WHERE p.box_id=b.id
-                AND ((original.id IS NULL AND p.removed_at IS NULL)
-                    OR (original.id IS NOT NULL AND p.placed_at<=original.removed_at
-                        AND (p.removed_at IS NULL OR p.removed_at>=original.removed_at)))
+                AND p.placed_at<=coalesce(original.removed_at,i.resolved_at,clock_timestamp())
+                AND (p.removed_at IS NULL OR p.removed_at>=coalesce(original.removed_at,i.resolved_at,clock_timestamp()))
                 ORDER BY p.placed_at DESC LIMIT 1
             ) bp ON true
             LEFT JOIN archive_shelves sh ON sh.id=bp.shelf_id
@@ -1130,6 +1156,7 @@ async def grouped_archive_page(
         ORDER BY b.box_number
     """))).mappings().all()
     return await _render_page(request, user, session, "postgresql_grouped_archive.html",
+        missing=missing, cancelled=cancelled, missing_boxes={m["box_id"] for m in missing},
         command_key=uuid.uuid4, entries=entries, couriers=couriers, boxes=boxes, actor_id=user.id,
         error=error, success=message, selected_request=selected_request, register=register)
 
@@ -1150,27 +1177,33 @@ async def grouped_archive_action(
         raise HTTPException(404)
     workflow = PostgreSQLGroupedRequests(session)
     args = {"request_id": request_id, "actor_id": user.id}
-    list_suffix = "&register=" + list_register if list_register in ("new", "completed", "all") else ""
+    list_suffix = "&register=" + list_register if list_register in ("new", "completed", "all", "missing") else ""
     try:
         if action == "start":
             await workflow.start_processing(**args, command_id=command_id)
+        elif action == "found":
+            form = await request.form()
+            selected = [uuid.UUID(str(value)) for value in form.getlist("item_ids")]
+            await workflow.confirm_found(**args, item_ids=selected, command_id=command_id)
+        elif action == "locate" and item_id and box_id:
+            await workflow.locate(**args, item_id=item_id, box_id=box_id, command_id=command_id)
+        elif action == "reopen" and shipment_id:
+            await workflow.reopen(**args, shipment_id=shipment_id, command_id=command_id)
         elif action == "not-found" and item_id:
             await workflow.mark_not_found(**args, item_id=item_id, comment=comment, command_id=command_id)
-        elif action == "remove" and item_id and box_id:
+        elif action == "remove" and item_id:
             await workflow.remove_item(**args, item_id=item_id, target_box_id=box_id, comment=comment, command_id=command_id)
-        elif action == "restore" and item_id and box_id:
+        elif action == "restore" and item_id:
             await workflow.restore_item(**args, item_id=item_id, source_box_id=box_id, command_id=command_id)
-        elif action == "complete-empty":
-            await workflow.complete_empty(**args, command_id=command_id)
         elif action == "draft" and courier_id:
-            if box_id or item_id or any(k.startswith("issue_") for k in await request.form()):
+            if box_id or item_id or "item_ids" in await request.form() or any(k.startswith("issue_") for k in await request.form()):
                 raise ValueError("Состав отправления определяется готовыми картами заявки")
             await workflow.create_fulfillment_draft(**args, courier_id=courier_id, command_id=command_id)
         elif action == "courier" and shipment_id and courier_id:
-            await workflow.change_fulfillment_courier(shipment_id=shipment_id, actor_id=user.id,
+            await workflow.change_fulfillment_courier(**args, shipment_id=shipment_id,
                                                       courier_id=courier_id, command_id=command_id)
         elif action == "handover" and shipment_id:
-            await workflow.handover(shipment_id=shipment_id, actor_id=user.id, command_id=command_id)
+            await workflow.handover(**args, shipment_id=shipment_id, command_id=command_id)
         elif action == "cancel":
             form = await request.form()
             return_boxes = {
@@ -1185,6 +1218,9 @@ async def grouped_archive_action(
         await session.rollback()
         return RedirectResponse(f"/requests/archive/grouped?selected_request={request_id}&error=" + quote(
             str(exc) if isinstance(exc, ValueError) else "Операция не выполнена.", safe="") + list_suffix, status_code=303)
+    if action == "locate" and list_register == "missing":
+        return RedirectResponse("/requests/archive/grouped?register=missing&message=" +
+                                quote("Хранение подтверждено.", safe=""), status_code=303)
     return RedirectResponse(f"/requests/archive/grouped?selected_request={request_id}&message=" + quote("Изменения сохранены.", safe="") + list_suffix, status_code=303)
 
 

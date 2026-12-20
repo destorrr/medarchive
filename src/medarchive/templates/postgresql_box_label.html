@@ -31,7 +31,7 @@
       {% if register %}<p>Реестр медицинских карт</p>{% endif %}
       {% if issue %}
       <h1>Отправление № {{ number }}</h1><p>Заявка P09-{{ issue.request_number }}</p>
-      <p>Отправитель — {{ issue.sender }}</p><p>Получатель — {{ issue.recipient }}</p>
+      <p>Получатель — {{ issue.recipient }}</p>
       {% else %}<h1>{{ number }}</h1>{% endif %}
       {% if year %}<p>{{ year }}</p>{% endif %}
       {% if origin %}<p>{{ origin }}</p>{% endif %}

@@ -44,15 +44,17 @@ async def _courier_names_at_assignment(session: AsyncSession, shipment_ids):
         select(DomainEvent.aggregate_id, DomainEvent.payload)
         .where(
             DomainEvent.aggregate_type == "shipment",
-            DomainEvent.event_type.in_(("shipment.created", "shipment.handed_over")),
+            DomainEvent.event_type.in_(("shipment.created", "shipment.draft_created",
+                                        "shipment.courier_changed", "shipment.handed_over")),
             DomainEvent.aggregate_id.in_(shipment_ids),
         )
         .order_by(DomainEvent.id)
     )
     names = {}
     for shipment_id, payload in rows:
-        if payload.get("courier_full_name"):
-            names[shipment_id] = payload["courier_full_name"]
+        name = payload.get("courier_full_name") or payload.get("courier_name")
+        if name:
+            names[shipment_id] = name
     return names
 
 
@@ -300,20 +302,26 @@ async def shipment_detail(
             JOIN locations l ON l.id=r.requester_location_id
             WHERE r.id=:request_id AND r.status='processing' AND l.is_active
         """), {"request_id": shipment.request_id})
+    issue_corrected = False
     issue_receipt = None
     issue_recipient = not shipment.boxed and target.id == location.id
     if issue_recipient:
+        issue_corrected = await session.scalar(text("""
+            SELECT EXISTS (SELECT FROM domain_events WHERE aggregate_id=:ship
+                AND aggregate_type='shipment' AND event_type='shipment.receipt_corrected')
+        """), {"ship": shipment.id})
         issue_receipt = await session.scalar(text("""
             SELECT max(id) FROM domain_events WHERE aggregate_id=:ship
             AND aggregate_type='shipment' AND event_type='shipment.received'
         """), {"ship": shipment.id})
     detail = {
         "boxed": shipment.boxed, "issue_recipient": issue_recipient,
-        "issue_receipt": issue_receipt if shipment.status == "received" else None,
+        "issue_receipt": issue_receipt if shipment.status == "received" and not issue_corrected else None,
+        "correction_used": issue_corrected and shipment.status == "received",
         "issue_reopened": issue_receipt is not None and shipment.status == "in_transit",
         "id": shipment.id, "number": shipment.shipment_number,
         "source": await _department_name(session, origin), "destination": await _department_name(session, target),
-        "courier": courier_names.get(shipment.id, courier.full_name),
+        "courier": courier.full_name if shipment.status == "draft" else courier_names.get(shipment.id, courier.full_name),
         "status": shipment.status, "status_label": STATUS_LABELS[shipment.status],
         "created_at": shipment.created_at, "handed_over_at": shipment.handed_over_at,
         "received_at": shipment.received_at, "exception_at": shipment.exception_at,

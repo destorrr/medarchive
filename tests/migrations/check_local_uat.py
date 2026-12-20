@@ -151,6 +151,9 @@ async def journey(runtime, archive_password):
                     rid = await requests.create_draft(actor_id=receiver, card_ids=cards)
                     await requests.submit(actor_id=receiver, request_id=rid)
                     await requests.start_processing(actor_id=sender, request_id=rid)
+                    pending = list(await s.scalars(text("SELECT id FROM archive_request_items WHERE request_id=:r AND status='pending'"),
+                                                       {"r": rid}))
+                    await requests.confirm_found(request_id=rid, actor_id=sender, item_ids=pending)
                     sid = await requests.create_fulfillment_draft(
                         actor_id=sender, request_id=rid, courier_id=courier)
                     require(not await s.scalar(text("SELECT count(*) FROM shipment_boxes WHERE shipment_id=:id"),
@@ -292,8 +295,8 @@ async def verify(passwords, docker, admin):
                    input=dump, check=True)
     copy = admin.rsplit("/", 1)[0] + "/uat_restore"
     restored = await snapshot(copy)
-    require(source[0] == restored[0], "0073 catalog/ACL mismatch")
-    require(source[1] == restored[1], "0073 data mismatch")
+    require(source[0] == restored[0], "0074 catalog/ACL mismatch")
+    require(source[1] == restored[1], "0074 data mismatch")
     conn = await asyncpg.connect(runtime.rsplit("/", 1)[0] + "/uat_restore")
     try:
         await runtime_boundary(conn)
@@ -309,4 +312,4 @@ async def verify(passwords, docker, admin):
                       history_grants=1, grant_audit=1, restored_replay=True, catalog_acl_equal=True)
         (Path(directory) / "p07-runtime.json").write_text(json.dumps(report, indent=2))
     print("P07-08: concurrent history_view grant, single ledger/audit and restored replay passed")
-    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0073 restore passed")
+    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0074 restore passed")

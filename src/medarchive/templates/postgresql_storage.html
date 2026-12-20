@@ -112,7 +112,7 @@ function archiveReportToggle(button,kind) {
 {% if not reserved_box %}<button type="button" class="btn btn-primary" onclick="document.getElementById('place-dialog').showModal()">{{ 'Переместить' if detail.box.shelf_name else 'Разместить' }}</button>{% elif can_correct_storage %}<a class="btn btn-secondary" href="/placement?selected_box={{ detail.box.id }}">Исправить фактическое размещение</a>{% endif %}
 {% if detail.box.placement_id and not detail.cards %}<form method="post" action="/placement/remove-box" data-title="Снять с полки {{ detail.box.box_number }}" inert data-confirm="Снять коробку с полки? История размещения сохраняется."><input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true"><button class="btn btn-secondary">Снять с полки</button></form>{% endif %}
 </div>
-{% if reserved_box %}<p class="muted">Обычное размещение или перемещение недоступно: в коробке есть карты с незавершённой заявкой.</p>{% else %}
+{% if reserved_box %}<p class="muted">{% if detail.box.id in missing_boxes %}В коробке есть ненайденные карты. До их обнаружения перемещение и повторное использование коробки недоступны.{% else %}Обычное размещение или перемещение недоступно, пока карты в коробке зарезервированы.{% endif %}</p>{% else %}
 <dialog id="place-dialog"><h2>{{ 'Перемещение' if detail.box.shelf_name else 'Размещение' }} {{ detail.box.box_number }}</h2>
 <form method="post" action="{{ '/placement/move-box' if detail.box.shelf_name else '/placement/box' }}">
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
@@ -129,20 +129,22 @@ function archiveReportToggle(button,kind) {
 <input type="hidden" name="source_box_id" value="{{ detail.box.id }}">
 <input type="hidden" name="return_storage" value="true">
 {% endif %}
+{% if detail.cards %}
+<div class="table-wrap compact-cards" role="region" tabindex="0" aria-label="Состав коробки">
+<table><thead><tr><th>Карта</th><th>ФИО</th><th>Год</th><th>Филиал</th><th>Дата рождения</th><th>Состояние</th>{% if request.state.history_view %}<th>История</th>{% endif %}</tr></thead><tbody>
 {% for c in detail.cards %}
-<div class="archive-v14-item">
-{% if editable and not c.reserved %}<label class="repack-card"><input type="checkbox" name="card_ids" value="{{ c.id }}">{% endif %}
-<span><strong>{{ c.card_number }}</strong> · {{ c.full_name }} · {{ c.service_year }} · {{ c.origin_branch_name }} · {{ c.date_of_birth|civil_date }}{% if c.reserved %} · В резерве{% endif %}</span>
-{% if editable and not c.reserved %}</label>{% endif %}
-{% if request.state.history_view %}<a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card/{{ c.id }}">История</a>{% endif %}
-</div>
-{% else %}<p>Коробка пуста</p>{% endfor %}
+<tr><td>{% if editable and not c.reserved %}<label class="repack-card"><input type="checkbox" name="card_ids" value="{{ c.id }}" aria-label="Выбрать {{ c.card_number }}"><span>{{ c.card_number }}</span></label>{% else %}<strong>{{ c.card_number }}</strong>{% endif %}</td>
+<td>{{ c.full_name }}</td><td>{{ c.service_year }}</td><td>{{ c.origin_branch_name }}</td><td>{{ c.date_of_birth|civil_date }}</td>
+<td>{% if c.missing %}<span class="badge badge-lost">Не найдена</span>{% elif c.reserved %}В резерве{% else %}На хранении{% endif %}</td>
+{% if request.state.history_view %}<td><a class="btn btn-secondary btn-sm" referrerpolicy="origin" href="/history/card/{{ c.id }}">История</a></td>{% endif %}
+</tr>{% endfor %}</tbody></table></div>
+{% else %}<p>Коробка пуста</p>{% endif %}
 {% if editable %}
 <p class="muted">Выберите карты для перегруппировки. Полки не изменятся. Новую коробку нужно разместить отдельно.</p>
 <div class="archive-v14-row">
 <label>Коробка назначения <select name="target_box_id">
 <option value="">Новая коробка</option>
-{% for r in repack_targets if r.id != detail.box.id %}<option value="{{ r.id }}">{{ r.box_number }} — {{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'без размещения' }}</option>{% endfor %}
+{% for r in repack_targets if r.id != detail.box.id and r.id not in missing_boxes %}<option value="{{ r.id }}">{{ r.box_number }} — {{ r.section_name ~ ' / ' ~ r.shelf_name if r.placement_id else 'без размещения' }}</option>{% endfor %}
 </select></label>
 <button type="reset" class="btn btn-secondary">Отмена</button>
 <button type="submit" class="btn btn-primary">Подтвердить перенос</button>
@@ -150,7 +152,7 @@ function archiveReportToggle(button,kind) {
 {% endif %}
 </section>
 {% if workspace == 'archive' %}
-{% if available_cards %}
+{% if available_cards and detail.box.id not in missing_boxes %}
 <form method="post" action="/placement/add-card" class="archive-v14-sub">
 <h3>Добавить карту в коробку</h3>
 <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ detail.box.id }}"><input type="hidden" name="return_storage" value="true">
