@@ -185,6 +185,12 @@ async def test_branch_request_correction_and_independent_transfer(pg_session):
         await responsible(target, boxed=True)
         assert [x-y for x, y in zip(await totals(route), before)] == [1, 2, 2, 0, 0]
         await parent_status("completed", 0)
+        if target == central:
+            # F49: the transport box is retired. A fresh box is needed for the
+            # independent central-to-archive movement.
+            assert await db.scalar(text("SELECT status FROM boxes WHERE id=:b"), {"b": bid}) == "written_off"
+            assert not await db.scalar(text("SELECT EXISTS(SELECT FROM box_card_memberships WHERE box_id=:b AND removed_at IS NULL)"), {"b": bid})
+            bid = (await flow.create_box(location_id=central.id, actor_id=office.id, card_ids=ids[:2])).id
     await check_receipt(1, 3, 1)
     latest = await db.scalar(text("""
         SELECT max(id) FROM domain_events WHERE aggregate_id=:s AND event_type='shipment.received'
@@ -424,3 +430,101 @@ async def test_box_route_is_not_a_client_choice(pg_session):
         with pytest.raises(ShipmentWorkflowError):
             await flow.edit_box_draft(shipment_id=draft.id, actor_id=actor.id, courier_id=courier.id, box_ids=[good.id])
     await boundary(db)
+
+
+@pytest.mark.asyncio
+async def test_f49_central_receipt_unpack_retire_and_compensate(pg_session):
+    from medarchive.services.postgresql_card_custody import PostgreSQLCardCustodyWorkflow
+
+    db = pg_session
+    origin, branch, archive, central, author, worker, office, courier = await seed_locations(db)
+    cards = [Card(service_year=2024, card_number=uuid4().hex, full_name="Synthetic F49",
+                  date_of_birth=date(1985, 1, 1), origin_branch_id=origin.id,
+                  current_location_id=branch.id, status="active") for _ in range(3)]
+    db.add_all(cards)
+    await db.flush()
+    ids = [c.id for c in cards]
+    await db.execute(text("SET LOCAL ROLE medarchive_runtime"))
+    flow = PostgreSQLShipmentWorkflow(db)
+    custody = PostgreSQLCardCustodyWorkflow(db)
+    first = await flow.create_box(location_id=branch.id, actor_id=author.id, card_ids=ids[:2])
+    second = await flow.create_box(location_id=branch.id, actor_id=author.id, card_ids=ids[2:])
+    sid = (await flow.create_draft(from_location_id=branch.id, to_location_id=central.id,
+                                   courier_id=courier.id, issued_by=author.id)).id
+    for box in (first, second):
+        await flow.add_box(shipment_id=sid, box_id=box.id, actor_id=author.id)
+    await flow.hand_over(shipment_id=sid, actor_id=author.id)
+    await boundary(db)
+    manifest = (await db.execute(text("SELECT card_id,box_id FROM shipment_cards WHERE shipment_id=:s ORDER BY card_id"),
+                                 {"s": sid})).all()
+
+    async def members(box):
+        return set(await db.scalars(text("SELECT card_id FROM box_card_memberships WHERE box_id=:b AND removed_at IS NULL"),
+                                    {"b": box.id}))
+
+    async def status(box):
+        return await db.scalar(text("SELECT status FROM boxes WHERE id=:b"), {"b": box.id})
+
+    async def original(box):
+        return await db.scalar(text("""
+            SELECT max(id) FROM domain_events WHERE aggregate_type='shipment' AND aggregate_id=:s
+            AND event_type='shipment.box_received' AND payload->>'box_id'=:b
+        """), {"s": sid, "b": str(box.id)})
+
+    receive = dict(shipment_id=sid, box_id=first.id, actor_id=office.id)
+    assert not (await flow.receive_box(**receive, actual_count=1))["accepted"]
+    assert not (await flow.receive_box(**receive, actual_count=2, composition_mismatch=True))["accepted"]
+    assert await members(first) == set(ids[:2])
+    assert await status(first) == "active"
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.receive_box(shipment_id=sid, box_id=first.id, actor_id=worker.id, actual_count=2)
+    key = uuid4()
+    for _ in range(2):
+        assert (await flow.receive_box(**receive, actual_count=2, command_id=key))["accepted"]
+    await boundary(db)
+    assert await status(first) == "written_off"
+    assert not await members(first)
+    assert await members(second) == {ids[2]}
+    assert await status(second) == "active"
+    owners = await current_responsibilities(db, Card, ids)
+    assert [owners[i].subject_id for i in ids] == [central.id, central.id, courier.id]
+    first_receipt = await original(first)
+    correction = dict(**receive, original_event_id=first_receipt, reason_code="erroneous_confirmation")
+    key = uuid4()
+    for _ in range(2):
+        await flow.correct_box_receipt(**correction, command_id=key)
+    await boundary(db)
+    assert await status(first) == "active"
+    assert await members(first) == set(ids[:2])
+    assert all(r.subject_id == courier.id for r in (await current_responsibilities(db, Card, ids)).values())
+    assert await db.scalar(text("SELECT count(*) FROM box_card_memberships WHERE box_id=:b AND removed_at IS NOT NULL"), {"b": first.id}) == 2
+    assert (await flow.receive_box(**receive, actual_count=2))["accepted"]
+    assert (await flow.receive_box(shipment_id=sid, box_id=second.id, actor_id=office.id, actual_count=1))["accepted"]
+    await boundary(db)
+    assert not await members(first) and not await members(second)
+    assert await status(first) == await status(second) == "written_off"
+    assert (await db.execute(text("SELECT card_id,box_id FROM shipment_cards WHERE shipment_id=:s ORDER BY card_id"), {"s": sid})).all() == manifest
+    assert await db.scalar(text("SELECT count(*) FROM domain_events WHERE aggregate_type='box' AND aggregate_id=:b AND event_type='box.written_off'"), {"b": first.id}) == 2
+    assert await db.scalar(text("SELECT count(*) FROM domain_events WHERE aggregate_type='box' AND aggregate_id=:b AND event_type='box.writeoff_reversed'"), {"b": first.id}) == 1
+
+    # No manual extraction; even a completed round trip invalidates correction.
+    await custody.mark_external(card_id=ids[0], actor_id=office.id,
+                                custody_status="at_external_organization", organization="Synthetic partner")
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.correct_box_receipt(**{**correction, "original_event_id": await original(first)})
+    await custody.return_to_central_office(card_id=ids[0], actor_id=office.id)
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.correct_box_receipt(**{**correction, "original_event_id": await original(first)})
+    fresh = await flow.create_box(location_id=central.id, actor_id=office.id, card_ids=ids[2:])
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.correct_box_receipt(shipment_id=sid, box_id=second.id, actor_id=office.id,
+            original_event_id=await original(second), reason_code="erroneous_confirmation")
+    await flow.remove_card_from_box(box_id=fresh.id, card_id=ids[2], actor_id=office.id)
+    with pytest.raises(ShipmentWorkflowError):
+        await flow.correct_box_receipt(shipment_id=sid, box_id=second.id, actor_id=office.id,
+            original_event_id=await original(second), reason_code="erroneous_confirmation")
+    await boundary(db)
+    async with db.begin_nested() as sp:
+        with pytest.raises(DBAPIError):
+            await db.execute(text("UPDATE boxes SET status='active' WHERE id=:b"), {"b": first.id})
+        await sp.rollback()
