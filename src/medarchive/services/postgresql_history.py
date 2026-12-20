@@ -258,6 +258,8 @@ LABELS = {
     "box.cycle_closed": "Завершено использование коробки",
     "box.placed_in_archive": "Коробка размещена в архиве",
     "box.removed_from_archive_shelf": "Коробка снята с архивной полки",
+    "box.auto_written_off": "Коробка автоматически списана при приёмке в ЦО",
+    "box.auto_writeoff_reversed": "Автоматическое списание отменено, состав восстановлен",
     "box.written_off": "Коробка списана",
     "card.added_to_box": "Карта добавлена в коробку",
     "card.removed_from_box": "Карта извлечена из коробки",

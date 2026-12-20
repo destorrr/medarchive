@@ -157,13 +157,18 @@ async def storage_rows(session, *, section="", shelf="", number="", placement="a
             OR (:search_cards AND (strpos(lower(coalesce(sh.section_name,'') || ' / ' || coalesce(sh.shelf_name,'')),lower(:number))>0 OR EXISTS (
                 SELECT 1 FROM box_card_memberships cm
                 JOIN cards c ON c.id=cm.card_id WHERE cm.box_id=b.id AND cm.removed_at IS NULL
-                AND (strpos(lower(c.card_number),lower(:number))>0 OR strpos(lower(c.full_name),lower(:number))>0)
+                AND (strpos(lower(c.card_number),lower(:number))>0 OR NOT EXISTS (
+                    SELECT FROM unnest(CAST(:parts AS text[])) part
+                    WHERE strpos(' ' || regexp_replace(replace(lower(c.full_name),'ё','е'),
+                        '[[:space:]]+', ' ', 'g'), ' ' || part)=0
+                ))
             ))))
           AND (:placement='all' OR (:placement='placed' AND p.id IS NOT NULL)
                                 OR (:placement='unplaced' AND p.id IS NULL))
         ORDER BY CASE WHEN :sort='count' THEN COALESCE(m.card_count,0) END DESC,
                  b.box_number,b.id
     """), {"section":section,"shelf":shelf,"number":number.strip(),
+            "parts":number.lower().replace("ё","е").split(),
             "placement":placement,"sort":sort,"search_cards":search_cards})).mappings().all()
     return [dict(row) for row in rows]
 

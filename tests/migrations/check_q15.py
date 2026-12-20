@@ -13,7 +13,7 @@ from tests.migrations.check_p00 import command, connect, runtime_boundary
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 GUARDS = "0070_year_guards"
-HEAD = "0074_request_results"
+HEAD = "0075_central_receipt"
 COMMANDS = BOX_COMMANDS - {
     "medarchive_grouped_fulfill_command(uuid,text,uuid,uuid,uuid,jsonb,uuid,uuid)"
 } | {
@@ -30,6 +30,14 @@ for name in ("pack(uuid,uuid,uuid,uuid[],text,boolean,integer,uuid)",
 
 YEAR_MARKERS = dict(MARKERS)
 del MARKERS["grouped_fulfill(uuid,text,uuid,uuid,uuid,jsonb)"]
+MARKERS["receive_box_command(uuid,uuid,uuid,integer,boolean,uuid,uuid)"] = [
+    *PREVIOUS["receive_box_command(uuid,uuid,uuid,integer,boolean,uuid,uuid)"],
+    "card.removed_from_box", "box.auto_written_off", "Incomplete extraction",
+]
+MARKERS["shipment_discrepancy(uuid,text,uuid,uuid,uuid,text,bigint)"] = [
+    *PREVIOUS["shipment_discrepancy(uuid,text,uuid,uuid,uuid,text,bigint)"],
+    "box.auto_writeoff_reversed", "ev.id>retirement", "card.added_to_box",
+]
 MARKERS.update({
     "grouped_found_command(uuid,uuid,uuid[],uuid,uuid)": ["pg_advisory_xact_lock", "grouped_process.found", "reservation_active"],
     "grouped_fulfill(uuid,text,uuid,uuid,uuid)": ["medarchive_validate_issue", "requester_location_id", "standalone_cards"],

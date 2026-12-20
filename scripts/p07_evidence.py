@@ -20,7 +20,7 @@ MATRICES = {
     "workspaces": ("populated.jsonl", 15),
     "history": ("q39.json", 22),
     "final": ("states-*.jsonl", 64),
-    "p08": ("matrix*.jsonl", 19),
+    "p08": ("matrix*.jsonl", 21),
     "print": ("notices-*.json", 6),
 }
 SUITES = ("year", "commands", "history", "audit", "workspaces", "print",
@@ -117,7 +117,7 @@ def check_print(directory):
 
 def check_runtime(report):
     routes = report["routes"]
-    require(report["revision"] == "0074_request_results" and report["restored_relations"] > 0
+    require(report["revision"] == "0075_central_receipt" and report["restored_relations"] > 0
             and report["catalog_acl_equal"] and report["restored_replay"], "restore")
     require(report["history_grants"] == report["grant_audit"] == 1, "permission race")
     require(set(routes) == {"branch_archive", "archive_branch", "branch_co", "co_to_archive", "archive_co"},

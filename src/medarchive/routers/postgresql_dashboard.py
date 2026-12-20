@@ -269,18 +269,17 @@ def _card_status(card: Card, location_kind: str | None) -> tuple[str, str]:
 
 def _highlight_patient_name(name: str, parts: list[str]) -> Markup:
     chunks = re.split(r"(\s+)", name)
-    index = 0
     output = []
     for chunk in chunks:
         if not chunk or chunk.isspace():
             output.append(escape(chunk))
             continue
-        if index < len(parts):
-            length = len(parts[index])
+        word = chunk.lower().replace("ё", "е")
+        length = max((len(part) for part in parts if word.startswith(part)), default=0)
+        if length:
             output.append(Markup("<mark>") + escape(chunk[:length]) + Markup("</mark>") + escape(chunk[length:]))
         else:
             output.append(escape(chunk))
-        index += 1
     return Markup("").join(output)
 
 
@@ -322,8 +321,9 @@ async def _search_context(
     normalized_name = func.replace(func.lower(Card.full_name), "ё", "е")
     normalized_name = func.trim(func.regexp_replace(normalized_name, "[[:space:]]+", " ", "g"))
     name_filters = [
-        func.split_part(normalized_name, " ", index).startswith(part, autoescape=True)
-        for index, part in enumerate(parts, 1)
+        # A leading space makes the first and all subsequent word boundaries identical.
+        func.strpos(func.concat(" ", normalized_name), " " + part) > 0
+        for part in parts
     ]
     if object_search:
         card_statement = select(Card).where(or_(

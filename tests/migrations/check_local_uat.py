@@ -159,7 +159,7 @@ async def journey(runtime, archive_password):
                     require(not await s.scalar(text("SELECT count(*) FROM shipment_boxes WHERE shipment_id=:id"),
                                                {"id": sid}), "unexpected issue box")
                 else:
-                    if route == "branch_co":
+                    if route in ("branch_co", "co_to_archive"):
                         box = (await flow.create_box(location_id=locations[source], actor_id=sender, card_ids=cards)).id
                     sid = (await flow.create_draft(from_location_id=locations[source],
                                                    to_location_id=locations[target], courier_id=courier,
@@ -189,6 +189,12 @@ async def journey(runtime, archive_password):
             async with db.transaction() as s:
                 result = await accept(s, 2)
                 require(result["accepted"], "receipt")
+                if route == "branch_co":
+                    require(result["auto_unpacked"] and await s.scalar(text("""
+                        SELECT status='written_off' AND NOT EXISTS (
+                            SELECT FROM box_card_memberships WHERE box_id=:b AND removed_at IS NULL)
+                        FROM boxes WHERE id=:b
+                    """), {"b":box}), "central receipt")
             if route == "archive_branch":
                 async with db.transaction() as s:
                     original = await s.scalar(text("""
@@ -295,8 +301,8 @@ async def verify(passwords, docker, admin):
                    input=dump, check=True)
     copy = admin.rsplit("/", 1)[0] + "/uat_restore"
     restored = await snapshot(copy)
-    require(source[0] == restored[0], "0074 catalog/ACL mismatch")
-    require(source[1] == restored[1], "0074 data mismatch")
+    require(source[0] == restored[0], "0075 catalog/ACL mismatch")
+    require(source[1] == restored[1], "0075 data mismatch")
     conn = await asyncpg.connect(runtime.rsplit("/", 1)[0] + "/uat_restore")
     try:
         await runtime_boundary(conn)
@@ -312,4 +318,4 @@ async def verify(passwords, docker, admin):
                       history_grants=1, grant_audit=1, restored_replay=True, catalog_acl_equal=True)
         (Path(directory) / "p07-runtime.json").write_text(json.dumps(report, indent=2))
     print("P07-08: concurrent history_view grant, single ledger/audit and restored replay passed")
-    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0074 restore passed")
+    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0075 restore passed")

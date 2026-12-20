@@ -14,7 +14,6 @@
 [data-workspace="archive"] .archive-v14 .workspace-actions form { margin:0; }
 [data-workspace="archive"] .archive-v14 .archive-v14-sub { background:#f7fafc; border:1px solid #dfe9ed; border-radius:10px; padding:15px; margin-top:13px; }
 [data-workspace="archive"] .archive-v14 .archive-v14-row > label { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:0; font:inherit; }
-[data-workspace="archive"] #change-courier > label { min-width:0; max-width:100%; }
 [data-workspace="archive"] .archive-v14 .archive-v14-timeline { border-left:2px solid #c7e1e6; margin:12px 0 0 8px; padding-left:16px; }
 [data-workspace="archive"] .archive-v14 .archive-v14-event { position:relative; padding:8px 0; border-bottom:1px solid #eaf0f2; overflow-wrap:anywhere; }
 [data-workspace="archive"] .archive-v14 .archive-v14-event::before { content:''; position:absolute; left:-22px; top:15px; background:#116d7b; border:3px solid #fff; border-radius:50%; width:10px; height:10px; }
@@ -99,5 +98,28 @@
 [data-workspace="archive"] .issue-table dialog { white-space: normal; }
 [data-workspace="archive"] .issue-table td > label { display: inline-flex; gap: 8px; align-items: center; margin: 0; }
 [data-workspace="archive"] .archive-v14 #repack-dialog label.repack-card { padding: 4px 0; grid-template-columns: 18px auto; }
-[data-workspace="archive"] #prepare-issue > label { min-width: 0; max-width: 100%; }
-[data-workspace="archive"] #prepare-issue select { width: min(320px,100%); }
+[data-workspace="archive"] :is(#prepare-issue, #change-courier) {
+    min-width: 0;
+    max-width: 100%;
+}
+[data-workspace="archive"] :is(#prepare-issue, #change-courier) > label {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: nowrap;
+}
+[data-workspace="archive"] :is(#prepare-issue, #change-courier) select {
+    min-width: 0;
+    width: 16rem;
+    text-overflow: ellipsis;
+}
+[data-workspace="archive"] :is(#selected-courier, .archive-v14-sub p) { overflow-wrap: anywhere; }
+[data-workspace="archive"] #found input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+
+/* Align the footer with the data columns, clear of the sticky row actions. */
+[data-workspace="archive"] .issue-table + .request-controls:has(#prepare-issue) {
+    container-type: inline-size;
+    padding-inline-end: min(120px, 20%);
+}
+[data-workspace="archive"] #prepare-issue select {
+    width: clamp(11rem, 100cqi - 33rem, 16rem);
+}

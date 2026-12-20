@@ -341,7 +341,8 @@ async def receive_box(
                 reason += " Фактический состав расходится с реестром."
             reason += " Коробка не принята. Устраните расхождение и повторите проверку."
             return RedirectResponse(f"/receive?selected_shipment={shipment_id}&error={quote(reason)}", 303)
-        message = "Коробка принята."
+        message = ("Коробка принята. Карты извлечены и переданы ЦО, коробка списана."
+                   if result.get("auto_unpacked") else "Коробка принята.")
     except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)

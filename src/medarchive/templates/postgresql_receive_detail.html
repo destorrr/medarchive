@@ -27,12 +27,13 @@
         </div>
         <div class="workspace-actions">
         {% if box.received %}
+            {% if shipment.role == 'central_office' %}<a class="btn btn-secondary" href="/central/custody">Внешнее хранение</a>{% endif %}
             {% if shipment.role == 'archive' %}<a class="btn btn-secondary" href="/storage?box_id={{ box.id }}">К размещению</a>{% endif %}
         {% elif missing %}
             <form method="post" action="/receive/discrepancy/resolve" inert data-confirm="Коробка фактически поступила? Снимите отметку, затем отдельно подтвердите приёмку." data-title="Снять отметку с {{ box.box_number }}">
             <input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="shipment_id" value="{{ shipment.id }}"><input type="hidden" name="discrepancy_id" value="{{ missing[0].id }}"><button class="btn btn-secondary" type="submit">Снять отметку</button></form>
         {% else %}
-            <form method="post" action="/receive/box" inert data-confirm="Сохранить результат сверки с бумажным реестром? При расхождении коробка останется у курьера." data-title="Подтвердить приёмку {{ box.box_number }}">
+            <form method="post" action="/receive/box" inert data-confirm="Сохранить результат сверки с бумажным реестром?{% if shipment.role == 'central_office' %} При совпадении карты будут извлечены, а коробка списана.{% endif %} При расхождении коробка останется у курьера." data-title="Подтвердить приёмку {{ box.box_number }}">
                 <input type="hidden" name="command_id" value="{{ command_key() }}">
                 <input type="hidden" name="shipment_id" value="{{ shipment.id }}">
                 <input type="hidden" name="box_id" value="{{ box.id }}">
