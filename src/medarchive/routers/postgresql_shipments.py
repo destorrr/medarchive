@@ -279,10 +279,23 @@ async def shipment_detail(
     if shipment.boxed and target.id == location.id:
         receipt_actions = (await session.execute(text("""
             SELECT DISTINCT ON (b.id) b.id AS box_id,b.box_number,e.id,
-                   e.event_type='shipment.box_received' AS can_correct
+                   e.event_type='shipment.box_received' AS can_correct,
+                   retired.id IS NOT NULL AS auto_unpacked,
+                   retired.id IS NOT NULL AND (
+                       EXISTS (SELECT FROM box_receipt_invalidations i
+                               WHERE i.shipment_id=sb.shipment_id AND i.box_id=b.id)
+                       OR EXISTS (
+                           SELECT FROM shipment_cards sc JOIN domain_events later
+                             ON later.id>retired.id AND (
+                                 (later.aggregate_type='card' AND later.aggregate_id=sc.card_id)
+                                 OR later.payload->>'card_id'=sc.card_id::text)
+                           WHERE sc.shipment_id=sb.shipment_id AND sc.box_id=b.id)
+                   ) AS blocked
             FROM shipment_boxes sb JOIN boxes b ON b.id=sb.box_id
             JOIN domain_events e ON e.aggregate_type='shipment' AND e.aggregate_id=sb.shipment_id
                 AND e.payload->>'box_id'=b.id::text
+            LEFT JOIN domain_events retired ON retired.aggregate_type='box' AND retired.aggregate_id=b.id
+                AND retired.event_type='box.auto_written_off' AND retired.payload->>'receipt_event_id'=e.id::text
             WHERE sb.shipment_id=:id
               AND e.event_type IN ('shipment.box_received','shipment.box_receipt_corrected')
               AND NOT EXISTS (SELECT FROM domain_events correction

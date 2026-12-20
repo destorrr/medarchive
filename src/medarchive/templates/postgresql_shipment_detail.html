@@ -84,9 +84,11 @@
         {% if not event.can_correct %}
         <a class="btn btn-primary" href="/receive?selected_shipment={{ shipment.id }}">Повторная сверка коробки</a>
         {% endif %}
-        {% if event.can_correct %}
+        {% if event.blocked %}
+        <p>Исправление недоступно. Приёмку уже исправляли или с картами выполнены последующие операции.</p>
+        {% elif event.can_correct %}
         <details><summary>Исправить ошибочную приёмку</summary>
-          <form method="post" class="receipt-correction" action="/shipments/{{ shipment.id }}/correct-receipt">
+          <form method="post" class="receipt-correction" action="/shipments/{{ shipment.id }}/correct-receipt"{% if event.auto_unpacked %} inert data-confirm="Отменить автоматическое списание, восстановить состав и вернуть коробку с картами под ответственность курьера?"{% endif %}>
 <input type="hidden" name="command_id" value="{{ command_key() }}">
             <input type="hidden" name="original_event_id" value="{{ event.id }}">
             <input type="hidden" name="box_id" value="{{ event.box_id }}">
