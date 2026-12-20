@@ -347,13 +347,28 @@ def test_picking_and_dispatch_ui(picking, tmp_path, zoom):
         page.goto(url + f"/requests/archive/grouped?selected_request={picking['rid']}")
         checks = page.locator("input[form=found]")
         expect(checks).to_have_count(3)
+        master = page.locator("#select-found")
+        expect(master).not_to_be_checked()
+        master.check()
+        expect(page.locator("input[form=found]:checked")).to_have_count(3)
+        expect(page.locator("#found button[type=submit]")).to_have_text("Подтвердить найденные (3)")
+        master.uncheck()
+        expect(page.locator("input[form=found]:checked")).to_have_count(0)
+        expect(page.locator("#found button[type=submit]")).to_be_disabled()
         checks.nth(0).check()
+        assert master.evaluate("(el) => el.indeterminate")
         checks.nth(1).check()
+        assert master.evaluate("(el) => el.indeterminate")
         shot("archive-pending")
         page.click("#found button[type=submit]")
         expect(modal).to_contain_text("Количество — 2")
         confirm()
         expect(checks).to_have_count(1)
+        expect(master).not_to_be_checked()
+        master.check()
+        expect(page.locator("input[form=found]:checked")).to_have_count(1)
+        page.locator("#clear-found").click()
+        expect(master).not_to_be_checked()
         expect(page.locator("#prepare-issue")).to_have_count(0)
         result = page.locator(".issue-table tbody tr").last.locator("td > select")
         result.select_option(label="Не найдена")
@@ -412,3 +427,88 @@ def test_picking_and_dispatch_ui(picking, tmp_path, zoom):
         shot("branch-incoming")
     assert not errors, errors
     assert not failures, failures[:2]
+
+
+@pytest.fixture
+async def pending_large_request(workspaces):
+    """F46: a real processing request with 200 selectable positions."""
+    url, suffix, _, _ = workspaces
+    engine = create_async_engine(DATABASE_URL)
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as db, db.begin():
+            ids = {role: await db.scalar(text("SELECT id FROM users WHERE username=:u"),
+                                         {"u": f"browser-{role}-{suffix}"})
+                   for role in ("branch", "archive")}
+            origin = await db.scalar(text("SELECT branch_id FROM users WHERE id=:id"), {"id": ids["branch"]})
+            archive = await db.scalar(text("SELECT id FROM locations WHERE kind='archive' AND is_active"))
+            cards = [Card(service_year=2024, card_number=f"F46-{suffix}-{n:03}",
+                          full_name=f"Синтетический Пациент {n:03}",
+                          date_of_birth=date(1983, 5, 23), origin_branch_id=origin,
+                          current_location_id=archive, status="active") for n in range(200)]
+            db.add_all(cards)
+            await db.flush()
+            service = PostgreSQLGroupedRequests(db)
+            rid = await service.create_draft(actor_id=ids["branch"], card_ids=[c.id for c in cards])
+            await service.submit(request_id=rid, actor_id=ids["branch"])
+            await service.start_processing(request_id=rid, actor_id=ids["archive"])
+            return url, suffix, rid
+    finally:
+        await engine.dispose()
+
+
+def test_f46_large_selection_and_f47_courier_layout(pending_large_request, tmp_path):
+    url, suffix, rid = pending_large_request
+    with sync_playwright() as pw, browser_context(pw, tmp_path / "profile", 100) as context:
+        page = context.pages[0]
+        page.set_viewport_size(dict(width=1536, height=864))
+        _login(page, url, "browser-archive-" + suffix)
+        page.goto(url + f"/requests/archive/grouped?selected_request={rid}")
+        master = page.locator("#select-found")
+        checks = page.locator("input[form=found]")
+        selected = page.locator("input[form=found]:checked")
+        submit = page.locator("#found button[type=submit]")
+        expect(checks).to_have_count(200)
+        expect(master).to_be_enabled()
+        master.focus()
+        page.keyboard.press("Space")
+        expect(master).to_be_checked()
+        expect(selected).to_have_count(200)
+        expect(submit).to_have_text("Подтвердить найденные (200)")
+        checks.first.uncheck()
+        assert master.evaluate("(el) => el.indeterminate")
+        expect(selected).to_have_count(199)
+        checks.first.check()
+        expect(master).to_be_checked()
+        assert not master.evaluate("(el) => el.indeterminate")
+        page.locator("#clear-found").click()
+        expect(selected).to_have_count(0)
+        expect(master).not_to_be_checked()
+        expect(submit).to_be_disabled()
+        master.check()
+        submit.click()
+        modal = page.locator("dialog[open]")
+        expect(modal).to_contain_text("Количество — 200")
+        modal.get_by_role("button", name="Подтвердить", exact=True).click()
+        expect(checks).to_have_count(0)
+        expect(master).to_have_count(0)
+        form = page.locator("#prepare-issue")
+        select = form.locator("select")
+        button = form.locator("button")
+        select.select_option(label=COURIER)
+        expect(select.locator("option:checked")).to_have_text(COURIER)
+        select.focus()
+        page.keyboard.press("Tab")
+        expect(button).to_be_focused()
+        # At ordinary desktop width the courier and the prepare action align.
+        a, b = select.bounding_box(), button.bounding_box()
+        assert abs(a["y"] + a["height"]/2 - b["y"] - b["height"]/2) <= 2
+        assert a["x"] + a["width"] <= b["x"]
+        # At narrow width the controls may wrap, but neither can overlap or
+        # extend outside its action form.
+        page.set_viewport_size(dict(width=560, height=800))
+        a, b, parent = select.bounding_box(), button.bounding_box(), form.bounding_box()
+        assert all(rect["x"] >= parent["x"]-1 and
+                   rect["x"] + rect["width"] <= parent["x"] + parent["width"]+1
+                   for rect in (a, b))
+        assert (a["x"] + a["width"] <= b["x"] or b["x"] + b["width"] <= a["x"]
+                or a["y"] + a["height"] <= b["y"] or b["y"] + b["height"] <= a["y"])
