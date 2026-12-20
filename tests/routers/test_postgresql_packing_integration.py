@@ -3,6 +3,7 @@
 import json
 from datetime import date
 import os
+import re
 import uuid
 from urllib.parse import parse_qs, urlparse
 
@@ -346,15 +347,38 @@ async def test_ambiguous_qr_requires_scoped_uuid_choice(pg_session, role, action
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
             client.cookies.set("session", get_auth().create_session_token(user))
             choices = await client.post("/packing/resolve-qr", data={"box_id": str(box.id), "qr_payload": payload})
+            selected = {"box_id": str(box.id), "card_id": str(cards[1].id)}
             if role == "archive":
                 assert choices.status_code == 403
-                for path in (f"/placement?selected_box={box.id}", f"/storage?box_id={box.id}"):
-                    manual = await client.get(path)
-                    assert manual.status_code == 200
-                    assert 'name="qr_payload"' not in manual.text
-                    assert f'action="{action}"' in manual.text
-                    assert all(str(card.id) in manual.text for card in cards[:2])
-                    assert str(cards[2].id) not in manual.text
+                detail = f"/storage?box_id={box.id}"
+                for path in ("/placement", f"/placement?selected_box={box.id}"):
+                    placement = await client.get(path)
+                    assert placement.status_code == 200
+                    assert f'href="{detail}"' in placement.text
+                    assert 'name="qr_payload"' not in placement.text
+                    assert f'action="{action}"' not in placement.text
+                    assert str(cards[2].id) not in placement.text
+
+                manual = await client.get(detail)
+                assert manual.status_code == 200
+                assert 'name="qr_payload"' not in manual.text
+                assert str(cards[2].id) not in manual.text
+                # Check the choices in the add form itself, not UUIDs in other controls.
+                forms = re.findall(rf'<form [^>]*action="{action}"[^>]*>(.*?)</form>', manual.text, re.S)
+                assert len(forms) == 1
+                form = forms[0]
+                assert f'name="box_id" value="{box.id}"' in form
+                assert 'name="return_storage" value="true"' in form
+                options = re.search(r'<select name="card_id"[^>]*>(.*?)</select>', form, re.S)
+                assert options
+                values = re.findall(r'<option value="([^"]+)">([^<]+)</option>', options[1])
+                assert sorted(values) == sorted(
+                    (str(card.id), f"P01 · Synthetic QR · {card.service_year} · {branch.name}")
+                    for card in cards[:2]
+                )
+                command = re.search(r'name="command_id" value="([^"]+)"', form)
+                assert command
+                selected.update(command_id=str(uuid.UUID(command[1])), return_storage="true")
             else:
                 assert choices.status_code == 200 and choices.text.count(f'action="{action}"') == 2
                 assert all(str(field) in choices.text for field in
@@ -362,6 +386,17 @@ async def test_ambiguous_qr_requires_scoped_uuid_choice(pg_session, role, action
                 assert str(cards[2].id) not in choices.text
             members = select(BoxCardMembership.card_id).where(BoxCardMembership.box_id == box.id)
             assert not await session.scalar(members)
-            result = await client.post(action, data={"box_id": str(box.id), "card_id": str(cards[1].id)})
+            result = await client.post(action, data=selected)
             assert result.status_code == 303
             assert list(await session.scalars(members)) == [cards[1].id]
+            if role == "archive":
+                assert result.headers["location"].startswith(detail + "&message=")
+                # The server must reject a forged foreign UUID even with a valid archive session.
+                forged = dict(selected, card_id=str(cards[2].id), command_id=str(uuid.uuid4()))
+                denied = await client.post(action, data=forged)
+                assert denied.status_code == 303
+                assert denied.headers["location"].startswith(detail + "&error=")
+                client.cookies.set("session", get_auth().create_session_token(clerk))
+                unauthorized = dict(selected, card_id=str(cards[0].id), command_id=str(uuid.uuid4()))
+                assert (await client.post(action, data=unauthorized)).status_code == 403
+                assert list(await session.scalars(members)) == [cards[1].id]

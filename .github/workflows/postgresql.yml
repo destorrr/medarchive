@@ -245,6 +245,8 @@ jobs:
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_placement
           alembic upgrade head
           python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/medarchive-placement.xml" tests/p08_fix03.py
+          test -s "$RUNNER_TEMP/medarchive-print/mixed/matrix.json"
+          test -s "$MEDARCHIVE_PLACEMENT_ARTIFACTS/matrix.json"
       - name: Publish F50 and F51 controls
         if: always()
         uses: actions/upload-artifact@v4
@@ -252,6 +254,7 @@ jobs:
           name: medarchive-p08-fix-03-${{ github.event.pull_request.head.sha || github.sha }}
           path: |
             ${{ runner.temp }}/medarchive-print/mixed/
+            ${{ runner.temp }}/p07-print.xml
             ${{ runner.temp }}/medarchive-placement/
             ${{ runner.temp }}/medarchive-placement.xml
           if-no-files-found: error

@@ -497,6 +497,7 @@ def test_mixed_register(boxes, originals, postgres_browser_server, tmp_path):
     out = output(tmp_path) / "mixed"
     out.mkdir(exist_ok=True)
     pagination = {}
+    matrix = []
     with sync_playwright() as pw:
         for zoom in (100, 125, 150):
             ctx = browser_context(pw, tmp_path / str(zoom), zoom)
@@ -518,6 +519,10 @@ def test_mixed_register(boxes, originals, postgres_browser_server, tmp_path):
                 pages = capture(page, out, key)
                 assert sum(p["rows"] for p in pages) == size
                 (out / f"{key}.json").write_text(json.dumps(pages, indent=2))
+                matrix.append(dict(cards=size, zoom=zoom, pages=len(pages), pdf=f"{key}.pdf",
+                                   geometry=f"{key}.json",
+                                   previews=[f"{key}-preview-{i}.png" for i in range(1, len(pages) + 1)],
+                                   renders=[f"{key}-p{i}.png" for i in range(1, len(pages) + 1)]))
             if zoom == 150:
                 # A real protected removal invalidates the previously reviewed mixed register.
                 path = boxes["archive", 1]
@@ -545,3 +550,8 @@ def test_mixed_register(boxes, originals, postgres_browser_server, tmp_path):
                 assert page.evaluate("window.calls") == 0
                 capture_viewport(page, out / "mixed-denied.png")
             ctx.close()
+    assert len(matrix) == 9
+    for row in matrix:
+        for name in (row["pdf"], row["geometry"], *row["previews"], *row["renders"]):
+            assert (out / name).stat().st_size > 0
+    (out / "matrix.json").write_text(json.dumps(matrix, indent=2))

@@ -28,6 +28,16 @@ def out(tmp_path):
     return path
 
 
+def check_empty_box_action(page, tab):
+    button = page.get_by_role("button", name="Создать пустую коробку", exact=True)
+    if tab == "pack":
+        expect(button).to_be_visible()
+        expect(button).to_be_enabled()
+    else:
+        expect(button).to_have_count(0)
+        expect(page.locator('header form[action^="/placement/new-internal-box"]')).to_have_count(0)
+
+
 def test_empty(postgres_browser_server, out, tmp_path):
     url, suffix, _ = postgres_browser_server
     with sync_playwright() as pw:
@@ -36,6 +46,7 @@ def test_empty(postgres_browser_server, out, tmp_path):
         _login(page, url, "browser-archive-" + suffix)
         for tab in ("place", "pack", "move"):
             page.goto(url + "/placement?tab=" + tab)
+            check_empty_box_action(page, tab)
             expect(page.locator(".placement-empty")).to_be_visible()
             if tab != "pack":
                 expect(page.locator("main")).to_contain_text("Полки не настроены")
@@ -115,6 +126,7 @@ def test_placement(stock, tmp_path, out):
                 if tab != "place":
                     page.click(f'.placement-tabs a[href$="{tab}"]')
                 expect(page.locator(".placement-view")).to_have_attribute("data-tab", tab)
+                check_empty_box_action(page, tab)
                 expect(page.locator(".placement-tabs span")).to_have_text(["5", "202"])
                 expect(page.locator("tr[data-item]")).to_have_count({"place": 5, "pack": 202, "move": 3}[tab])
                 expect(page.locator("[data-box-count]")).to_have_text("Выбрано: 0")

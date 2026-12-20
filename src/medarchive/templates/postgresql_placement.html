@@ -47,8 +47,8 @@
     <h1>{{ "Операции с коробкой " ~ focused_box.box_number if focused_box else "Размещение на полках" }}</h1>
     {% if focused_box %}
     <a class="btn btn-secondary" href="/storage?box_id={{ focused_box.id }}">К карточке коробки</a>
-    {% else %}
-    <form method="post" action="/placement/new-internal-box?tab={{ tab }}">
+    {% elif packing %}
+    <form method="post" action="/placement/new-internal-box?tab=pack">
       {{ key() }}<button class="btn btn-secondary">Создать пустую коробку</button>
     </form>
     {% endif %}
