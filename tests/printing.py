@@ -272,7 +272,7 @@ def test_printing(boxes, originals, postgres_browser_server, tmp_path):
 
 @pytest.fixture
 async def received(boxes, originals, postgres_browser_server):
-    """Initial boxes retain their branch and year after physical transfer."""
+    """Both permitted branch box routes preserve card provenance after receipt."""
     url, suffix, _ = postgres_browser_server
     engine = create_async_engine(DATABASE_URL)
     initial = {}
@@ -296,20 +296,25 @@ async def received(boxes, originals, postgres_browser_server):
                             current_location_id=locations["branch"], status="active")
                 db.add(card)
                 await db.flush()
+                # Q58: initial boxes go to archive; mixed boxes go to central.
+                box_year = year if destination == "archive" else None
                 box = await flow.create_box(location_id=locations["branch"], actor_id=ids["branch"],
-                                            card_ids=[card.id], service_year=year)
-                for src, dst in [("branch", "central"), ("central", "archive")]:
-                    draft = await flow.create_draft(from_location_id=locations[src], to_location_id=locations[dst],
-                                                    issued_by=ids[src], courier_id=courier.id)
-                    await flow.add_box(shipment_id=draft.id, box_id=box.id, actor_id=ids[src])
-                    await flow.hand_over(shipment_id=draft.id, actor_id=ids[src])
-                    assert (await flow.receive_box(shipment_id=draft.id, box_id=box.id,
-                                                   actor_id=ids[dst], actual_count=1))["accepted"]
-                    if dst == destination:
-                        break
-                initial[destination] = (f"{url}/boxes/{box.id}", year)
+                                            card_ids=[card.id], service_year=box_year)
+                assert box.packing_mode == ("initial" if box_year else "mixed")
+                assert box.origin_branch_id == branch
+                draft = await flow.create_draft(from_location_id=locations["branch"],
+                                                to_location_id=locations[destination],
+                                                issued_by=ids["branch"], courier_id=courier.id)
+                await flow.add_box(shipment_id=draft.id, box_id=box.id, actor_id=ids["branch"])
+                await flow.hand_over(shipment_id=draft.id, actor_id=ids["branch"])
+                assert (await flow.receive_box(shipment_id=draft.id, box_id=box.id,
+                                               actor_id=ids[destination], actual_count=1))["accepted"]
+                await db.refresh(card)
+                assert card.service_year == year and card.origin_branch_id == branch
+                assert card.current_location_id == locations[destination]
+                initial[destination] = (f"{url}/boxes/{box.id}", box_year)
                 originals[initial[destination][0]] = (
-                    box.box_number, year, True, [(card.card_number, card.full_name)]
+                    box.box_number, box_year, True, [(card.card_number, card.full_name)]
                 )
             await db.commit()
     finally:
@@ -388,7 +393,12 @@ def test_scope_and_freshness(boxes, originals, received, postgres_browser_server
                     link = page.locator("nav a").get_attribute("href")
                     assert initial.split("/")[-1] in link
                     assert page.request.get(url + link, max_redirects=0).status == 200
-                    expect(page.locator(".heading")).to_contain_text(str(year))
+                    if year is not None:
+                        expect(page.locator(".heading")).to_contain_text(str(year))
+                    else:
+                        # Mixed boxes have no box-level service year.
+                        assert page.locator("main .heading p").all_text_contents() == (
+                            ["Реестр медицинских карт"] if form == "register" else []) + ["Browser Test Branch"]
                     record(page, f"{role}-received-{form}")
                 preview(page, box + "/" + form)
                 back = page.locator("nav a").get_attribute("href")
