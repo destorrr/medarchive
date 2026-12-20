@@ -99,5 +99,30 @@
 [data-workspace="archive"] .issue-table dialog { white-space: normal; }
 [data-workspace="archive"] .issue-table td > label { display: inline-flex; gap: 8px; align-items: center; margin: 0; }
 [data-workspace="archive"] .archive-v14 #repack-dialog label.repack-card { padding: 4px 0; grid-template-columns: 18px auto; }
-[data-workspace="archive"] #prepare-issue > label { min-width: 0; max-width: 100%; }
-[data-workspace="archive"] #prepare-issue select { width: min(320px,100%); }
+/* F47: the label and native select share a bounded flex item. Wrap the
+   action row, not the label, when the available width is insufficient. */
+[data-workspace="archive"] .archive-v14 :is(#prepare-issue,#change-courier) {
+    max-width: 100%;
+    align-items: center;
+}
+[data-workspace="archive"] .archive-v14 :is(#prepare-issue,#change-courier) > label {
+    flex: 0 1 auto;
+    width: min(380px,100%);
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: nowrap;
+}
+[data-workspace="archive"] .archive-v14 :is(#prepare-issue,#change-courier) label > span {
+    flex: 0 0 auto;
+}
+[data-workspace="archive"] .archive-v14 :is(#prepare-issue,#change-courier) select {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+}
+[data-workspace="archive"] .archive-v14 :is(#prepare-issue,#change-courier) > .btn {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+[data-workspace="archive"] .archive-v14 #found > label { flex-wrap: nowrap; }
