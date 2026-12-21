@@ -375,10 +375,15 @@ def test_scan_and_dispatch(examples, ui):
     expect(batch.locator("[data-box-count]")).to_have_text("Выбрано: 0")
     expect(batch.locator("button[type=submit]")).to_be_disabled()
     cancel(archive_page, archive_page.locator('form[action="/placement/write-off-box"] button'))
-    archive_page.goto(url + "/storage?box_id=" + box)
-    expect(archive_page.locator('[name="qr_payload"]')).to_have_count(0)
+    archive_page.get_by_role("link", name="К карточке коробки", exact=True).click()
+    expect(archive_page).to_have_url(url + "/storage?box_id=" + box)
+    expect(archive_page.locator('[name="qr_payload"], [data-lookup="scan"], [action$="/resolve-qr"]')).to_have_count(0)
     manual = archive_page.locator('form[action="/placement/add-card"]')
-    manual.locator("select").select_option(str(cards["archive", 2022]))
+    select = manual.locator('select[name="card_id"]')
+    for year in (2021, 2022):
+        expect(select.locator(f'option[value="{cards["archive", year]}"]')).to_contain_text(str(year))
+    select.select_option(str(cards["archive", 2022]))
+    archive_page.screenshot(path=out / "archive-manual-choice.png", full_page=True)
     manual.get_by_role("button", name="Добавить карту").click()
     expect(archive_page.locator(".flash-success")).to_be_visible()
     assert read("select count(*), min(card_id::text) from box_card_memberships where box_id=$1",

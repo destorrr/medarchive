@@ -1420,10 +1420,15 @@ def test_p05_print(postgres_browser_server, print_examples, postgres_chromium, t
                 else:
                     assert main.locator("table").count() > 0
                     for table in main.locator("table").all():
-                        assert table.locator("th").all_inner_texts() == ["№", "Номер карты", "ФИО"]
+                        headers = ["№", "Номер карты", "ФИО"] + ([] if year else ["Год"])
+                        assert table.locator("th").all_inner_texts() == headers
+                    assert sorted(main.locator("tbody td:nth-child(4)").all_inner_texts()) == (
+                        [] if year else sorted(str(2021 + i % 2) for i in range(size)))
                     assert main.locator("tbody tr").count() == size
                     assert main.locator("strong").inner_text() == f"Всего карт — {size}"
                     assert main.locator("td").last.evaluate("el => el.scrollWidth <= el.clientWidth")
+                    assert main.locator("tbody td:nth-child(3)").evaluate_all(
+                        "cells => cells.every(el => el.scrollWidth <= el.clientWidth)")
                 page.screenshot(path=directory / f"{name}.png", full_page=True)
                 pdf = page.pdf(prefer_css_page_size=True, path=directory / f"{name}.pdf")
                 page.emulate_media(media="screen")

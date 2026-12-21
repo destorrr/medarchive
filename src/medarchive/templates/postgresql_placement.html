@@ -1,149 +1,177 @@
 {% extends "base.html" %}
 {% from "components/box_print.html" import print_actions %}
 {% from "components/feedback.html" import entered, invalid, error_at with context %}
+{% block head %}
+<link rel="stylesheet" href="/static/css/placement.css">
+<script defer src="/static/placement.js"></script>
+{% endblock %}
 {% block content %}
-{% if entered.box_id and (entered.box_id not in reserved_box_ids or not can_correct_placement) and request.state.feedback|default({}) %}
-<p class="flash flash-error" role="alert">{{ request.state.feedback.message }}</p>
-{% endif %}
-<header class="page-header operation-page-header archive-page-header">
-    <div>
-        <p class="eyebrow">Логистика архива</p>
-        <h1>{{ "Операции с коробкой " ~ focused_box.box_number if focused_box else "Размещение на полках" }}</h1>
-        <p class="page-description">Для перегруппировки карт откройте коробку по её номеру. Размещение и перемещение доступны для нескольких коробок сразу.</p>
-    </div>
+{% set packing = tab == 'pack' %}
+{% set moving = tab == 'move' %}
+{% set command = 'move-box' if moving else 'box' %}
+{% set action = 'Переместить' if moving else 'Разместить' %}
+{% set batch = 'internal-box-form' if packing else 'batch-' ~ tab %}
+{% set items = cards if packing else rows %}
+{% macro key(box=none) %}
+<input type="hidden" name="command_id" value="{{ command_key() }}">
+{% if box %}<input type="hidden" name="box_id" value="{{ box.id }}">{% endif %}
+{% endmacro %}
+{% macro options(exclude=none, current='') %}
+<option value="">Выберите полку</option>
+{% for shelf in shelves if shelf.id != exclude %}
+<option value="{{ shelf.id }}" {% if current|string == shelf.id|string %}selected{% endif %}>{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>
+{% endfor %}
+{% endmacro %}
+{% macro correction(box, shelf) %}
+{% set failed = entered.box_id == box.id %}
+<details class="correction" {% if failed %}open{% endif %}>
+  <summary>Исправить фактическое размещение</summary>
+  <form method="post" action="/placement/correct-box" class="placement-tools">
+    {{ key(box) }}<input type="hidden" name="focused" value="true">
+    <select name="shelf_id" required aria-label="Фактическая полка" {% if failed %}{{ invalid('shelf_id') }}{% endif %}>
+      {{ options(shelf.id, entered.shelf_id) }}
+    </select>
+    {% if failed %}{{ error_at('shelf_id') }}{% endif %}
+    <select name="reason_code" required aria-label="Причина исправления">
+      <option value="">Выберите причину</option>
+      {% for code, label in [('wrong_shelf','Ошибочно указана полка'),('unrecorded_move','Фактическое перемещение не отражено')] %}
+      <option value="{{ code }}" {% if entered.reason_code == code %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-primary">Исправить</button>
+  </form>
+</details>
+{% endmacro %}
+<div class="placement-view" data-tab="{{ tab }}">
+  <header class="placement-tools">
+    <h1>{{ "Операции с коробкой " ~ focused_box.box_number if focused_box else "Размещение на полках" }}</h1>
     {% if focused_box %}
     <a class="btn btn-secondary" href="/storage?box_id={{ focused_box.id }}">К карточке коробки</a>
-    {% else %}
-    <form method="post" action="/placement/new-internal-box">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-        <button class="btn btn-primary" type="submit">Создать пустую коробку</button>
+    {% elif packing %}
+    <form method="post" action="/placement/new-internal-box?tab=pack">
+      {{ key() }}<button class="btn btn-secondary">Создать пустую коробку</button>
     </form>
     {% endif %}
-</header>
+  </header>
+  <nav class="placement-tabs" aria-label="Режим работы">
+    {% for mode, label, count in [('place','К размещению',pending_count), ('pack','Комплектование',card_count), ('move','Перемещение',none)] %}
+    <a href="/placement?tab={{ mode }}" {% if tab == mode %}aria-current="page"{% endif %}>{{ label }}{% if count is not none %} <span>{{ count }}</span>{% endif %}</a>
+    {% endfor %}
+  </nav>
 
-{% if not focused_box and (boxes or cards) %}
-<section class="operation-summary">
-    <div class="operation-summary-main">
-        <p class="eyebrow">Текущая работа</p>
-        <h2>Неразмещённые объекты</h2>
-        <p class="page-description">Отдельные карты и внутренние коробки, ожидающие назначения места хранения.</p>
-    </div>
-    <div class="operation-metric"><span class="operation-metric-value">{{ boxes|length }}</span><span class="operation-metric-label">Коробок без места</span></div>
-    <div class="operation-metric"><span class="operation-metric-value">{{ cards|length }}</span><span class="operation-metric-label">Карт без места</span></div>
-</section>
-{% endif %}
-
-{% if target_storage and not focused_box and not boxes and not cards %}
-<p class="muted">Нет коробок и отдельных карт, ожидающих размещения.</p>
-{% else %}
-{% if not focused_box or boxes %}
-<section class="card operation-panel placement-panel">
-    <div class="panel-heading">
-        <div><p class="eyebrow">Внутреннее хранение</p><h2>Коробки без размещения</h2><p class="page-description">Архивные внутренние коробки предназначены для хранения и не используются для отправки в центральный офис.</p></div>
-        <span class="badge badge-neutral">{{ boxes|length|quantity('коробка') }}</span>
-    </div>
-    {% if boxes %}
-    {% if boxes|rejectattr('id','in',reserved_box_ids)|list %}
-    <form id="batch-place" data-box-selection method="post" action="/placement/batch-boxes" class="placement-inline-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="operation" value="place"><select name="shelf_id" aria-label="Целевая полка" required><option value="">— Выберите полку —</option>{% for shelf in shelves %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit" disabled>Разместить выбранные</button><span role="status" data-box-count>Выбрано: 0</span><button type="button" class="btn btn-secondary btn-sm" data-clear-boxes disabled>Снять выбор</button></form>
+  {% if not packing and not shelves %}<p role="status">Полки не настроены. Добавьте активную полку в разделе «Структура архива».</p>{% endif %}
+  {% if moving and shelves|length == 1 and rows %}<p role="status">Для перемещения нужна другая активная полка.</p>{% endif %}
+  {% if not items %}
+  <p class="placement-empty">{{ 'Нет отдельных карт без размещения' if packing else 'Размещённых коробок пока нет' if moving else 'Нет коробок, ожидающих размещения' }}</p>
+  {% else %}
+  {% if not focused_box %}
+  <div class="placement-tools">
+    <input id="placement-query" type="search" aria-label="{{ 'Поиск отдельных карт' if packing else 'Поиск коробок' }}"
+      placeholder="{{ 'Номер карты, ФИО, год или филиал' if packing else 'Номер коробки' }}" autocomplete="off" value="{{ submitted.get('filter_text', '') }}">
+    {% if moving %}
+    <select id="placement-source" aria-label="Текущая полка">
+      <option value="">Все полки</option>
+      {% for shelf in shelves %}<option value="{{ shelf.id }}" {% if submitted.get('source') == shelf.id|string %}selected{% endif %}>{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}
+    </select>
     {% endif %}
-    <div class="placement-box-list">
-    {% for item in box_items %}
-        <article class="placement-box-item">{% if item.box.id not in reserved_box_ids %}<label><input type="checkbox" form="batch-place" name="box_ids" value="{{ item.box.id }}"> Выбрать коробку</label>{% endif %}
-            <div class="placement-box-heading">
-                <div><span class="eyebrow">Коробка хранения</span><strong><a href="/storage?box_id={{ item.box.id }}">{{ item.box.box_number }}</a></strong><span class="receipt-secondary">{{ item.cards|length|quantity('карта') }} в составе</span></div>
-                {{ print_actions(item.box.id) }}
-            </div>
-            {% if item.cards %}
-            <div class="placement-members">
-                {% for card in item.cards %}
-                <div class="placement-member"><div><strong>{{ card.card_number }}</strong><span>{{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</span></div>
-                    {% if card.id not in reserved_card_ids %}<form method="post" action="/placement/remove-card-from-box">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-ghost" type="submit">Извлечь</button></form>{% endif %}
-                </div>
-                {% endfor %}
-            </div>
-            {% else %}
-            <div class="placement-empty-box"><span>Коробка пуста</span><form method="post" action="/placement/write-off-box" inert data-confirm="Списать пустую коробку? Повторное использование будет запрещено.">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><button class="btn btn-danger-ghost" type="submit">Списать пустую коробку</button></form></div>
+    <span role="status" id="placement-found"></span>
+  </div>
+  {% endif %}
+  {% if packing or can_assign %}
+  <form method="post" id="{{ batch }}" class="placement-tools placement-batch"
+        action="/placement/{{ 'new-internal-box' if packing else 'batch-boxes' }}?tab={{ tab }}">
+    {{ key() }}
+    <input type="hidden" name="filter_text"><input type="hidden" name="source">
+    <span role="status" data-box-count>Выбрано: 0</span>
+    <button class="btn btn-secondary" type="button" data-clear-boxes disabled>Снять выбор</button>
+    {% if not packing %}
+    <input type="hidden" name="operation" value="{{ tab }}">
+    <select name="shelf_id" aria-label="Целевая полка" required {% if not shelves %}disabled{% endif %}>
+      {{ options(current=submitted.get('shelf_id')) }}
+    </select>
+    {% endif %}
+    <button class="btn btn-primary" type="submit" disabled>{{ 'Создать коробку из выбранных карт' if packing else action ~ ' выбранные' }}</button>
+  </form>
+  {% endif %}
+  <div class="table-wrap" tabindex="0" role="region" aria-label="{{ 'Отдельные карты' if packing else 'Коробки на полках' if moving else 'Коробки без размещения' }}">
+    <table>
+      <thead><tr>
+        <th>{% if packing or can_assign %}<input type="checkbox" id="placement-all" aria-label="Выбрать все доступные строки">{% endif %}</th>
+        {% if packing %}<th>Номер карты</th><th>ФИО</th><th>Год</th><th>Филиал</th>
+        {% else %}<th>Коробка</th><th>Карт</th>{% if moving %}<th>Место хранения</th>{% endif %}<th>Состояние</th><th>Действия</th>{% endif %}
+      </tr></thead>
+      <tbody>
+      {% for card in cards if packing %}
+        <tr data-item>
+          <td>{% if card.eligible %}
+            <input type="checkbox" form="{{ batch }}" name="card_ids" value="{{ card.id }}" aria-label="Выбрать карту {{ card.card_number }} · {{ card.service_year }}" {% if card.id|string in selected %}checked{% endif %}>
+          {% else %}<span class="badge badge-neutral">Недоступна</span>{% endif %}</td>
+          <td data-search>{{ card.card_number }}</td><td data-search>{{ card.full_name }}</td>
+          <td data-search>{{ card.service_year }}</td><td data-search>{{ card.origin_branch_name }}</td>
+        </tr>
+      {% endfor %}
+      {% for box, shelf in rows %}
+        {% set state = summary.get(box.id, {}) %}
+        {% set eligible = not state.reserved and can_assign %}
+        <tr data-item data-shelf="{{ shelf.id if moving else '' }}">
+          <td>{% if eligible %}
+            <input type="checkbox" form="{{ batch }}" name="box_ids" value="{{ box.id }}" aria-label="Выбрать коробку {{ box.box_number }}" {% if box.id|string in selected %}checked{% endif %}>
+          {% endif %}</td>
+          <td><a data-search href="/storage?box_id={{ box.id }}">{{ box.box_number }}</a></td>
+          <td>{{ state.amount or 0 }}</td>
+          {% if moving %}<td>{{ shelf.section_name }} / {{ shelf.shelf_name }}</td>{% endif %}
+          <td>{% if state.missing %}<span class="badge badge-lost">Есть ненайденные карты</span>
+              {% elif state.reserved %}<span class="badge badge-neutral">В резерве</span>
+              {% elif not state.amount %}Пустая{% else %}{{ 'На полке' if moving else 'Без размещения' }}{% endif %}</td>
+          <td>
+            {% if not focused_box %}
+            <button type="button" class="btn btn-secondary" popovertarget="menu-{{ box.id }}" aria-label="Действия с коробкой {{ box.box_number }}">Действия ▾</button>
             {% endif %}
-            {% if cards and item.box.id not in missing_boxes %}
-    <form method="post" action="/placement/add-card" class="placement-inline-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><label class="sr-only" for="add-card-{{ item.box.id }}">Добавить карту в коробку</label><select id="add-card-{{ item.box.id }}" name="card_id" required><option value="">— Добавить отдельную карту —</option>{% for card in cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</option>{% endfor %}</select><button class="btn btn-secondary" type="submit">Добавить</button></form>
-            {% endif %}
-            {% if item.box.id not in reserved_box_ids %}<form method="post" action="/placement/box" class="placement-inline-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ item.box.id }}"><label class="sr-only" for="box-shelf-{{ item.box.id }}">Полка для коробки</label><select id="box-shelf-{{ item.box.id }}" name="shelf_id" required><option value="">— Выберите полку —</option>{% for shelf in shelves %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit">Разместить коробку</button></form>{% else %}<p class="form-help">Размещение недоступно: в коробке есть зарезервированные карты.</p>{% endif %}
-            {% if not shelves %}<p class="form-help">Полки не настроены. Сначала добавьте секцию и полку в административном разделе.</p>{% endif %}
-        </article>
-    {% endfor %}
-    </div>
-    {% else %}<div class="empty-state compact-empty"><strong>Нет коробок, ожидающих размещения</strong><span>Новые внутренние коробки появятся здесь после создания.</span></div>{% endif %}
-</section>
-{% endif %}
-
-{% if not focused_box %}
-<section class="card operation-panel placement-panel">
-    <div class="panel-heading"><div><p class="eyebrow">{% if target_storage %}Комплектование{% else %}Поштучное хранение{% endif %}</p><h2>Отдельные карты без размещения</h2><p class="page-description">{% if target_storage %}Объедините карты во внутреннюю коробку хранения.{% else %}Выберите полку для каждой карты или объедините несколько карт во внутреннюю коробку.{% endif %}</p></div><span class="badge badge-neutral">{{ cards|length|quantity('карта') }}</span></div>
-    {% if cards %}
-    <div class="placement-selection-form">
-        <div class="table-wrap" role="region" tabindex="0" aria-label="Карты без размещения"><table class="data operation-data-table placement-table"><thead><tr><th>В коробку</th><th>Номер карты</th><th>Пациент</th>{% if not target_storage %}<th>Размещение</th>{% endif %}</tr></thead><tbody>
-        {% for card in cards %}<tr><td><input type="checkbox" name="card_ids" value="{{ card.id }}" aria-label="Выбрать карту {{ card.card_number }} для внутренней коробки"></td><td class="operation-card-number">{{ card.card_number }}</td><td>{{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</td>{% if not target_storage %}<td>{% if shelves %}<form method="post" action="/placement/card" class="placement-inline-form"><input type="hidden" name="card_id" value="{{ card.id }}"><label class="sr-only" for="card-shelf-{{ card.id }}">Полка для карты {{ card.card_number }}</label><select id="card-shelf-{{ card.id }}" name="shelf_id" required><option value="">— Полка —</option>{% for shelf in shelves %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit">На полку</button></form>{% else %}<span class="text-muted">Полки не настроены</span>{% endif %}</td>{% endif %}</tr>{% endfor %}
-        </tbody></table></div>
-        <div class="operation-form-footer"><p class="form-help">Отмеченные карты будут объединены в одну внутреннюю коробку хранения. Пустой выбор создаёт пустую коробку.</p><form id="internal-box-form" method="post" action="/placement/new-internal-box">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><button class="btn btn-primary" type="submit">Создать коробку из выбранных карт</button></form></div>
-    </div>
-    {% else %}<div class="empty-state compact-empty"><strong>Нет отдельных карт без размещения</strong><span>Поступившие и извлечённые карты будут доступны здесь.</span></div>{% endif %}
-</section>
-
-{% endif %}
-{% endif %}
-{% if not focused_box or placed_boxes %}
-<section class="card operation-panel placement-panel">
-    <div class="panel-heading"><div><p class="eyebrow">Физический архив</p><h2>Коробки на полках</h2></div><span class="badge badge-neutral">{{ placed_boxes|length }} размещено</span></div>
-    {% if placed_boxes %}{% if placed_boxes|map(attribute=0)|rejectattr('id','in',reserved_box_ids)|list %}<form id="batch-move" data-box-selection method="post" action="/placement/batch-boxes" class="placement-inline-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="operation" value="move"><select name="shelf_id" aria-label="Целевая полка" required><option value="">— Выберите полку —</option>{% for shelf in shelves %}<option value="{{ shelf.id }}">{{ shelf.section_name }} / {{ shelf.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit" disabled>Переместить выбранные</button><span role="status" data-box-count>Выбрано: 0</span><button type="button" class="btn btn-secondary btn-sm" data-clear-boxes disabled>Снять выбор</button></form>{% endif %}<div class="table-wrap" role="region" tabindex="0" aria-label="Коробки на полках"><table class="data operation-data-table"><thead><tr><th>Коробка</th><th>Место хранения</th><th>Действие</th></tr></thead><tbody>{% for box, placement, shelf in placed_boxes %}<tr><td>{% if box.id not in reserved_box_ids %}<input type="checkbox" form="batch-move" name="box_ids" value="{{ box.id }}" aria-label="Выбрать коробку {{ box.box_number }}"> {% endif %}<a class="operation-card-number" href="/storage?box_id={{ box.id }}">{{ box.box_number }}</a>{{ print_actions(box.id) }}</td><td>{{ shelf.section_name }} / {{ shelf.shelf_name }}</td><td>{% if box.id not in reserved_box_ids %}<form method="post" action="/placement/move-box" class="placement-inline-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><select name="shelf_id" aria-label="Новая полка" required><option value="">— Новая полка —</option>{% for target in shelves if target.id != shelf.id %}<option value="{{ target.id }}">{{ target.section_name }} / {{ target.shelf_name }}</option>{% endfor %}</select><button class="btn btn-primary" type="submit">Переместить</button></form>{% else %}<p class="form-help">Обычное перемещение недоступно: в коробке есть зарезервированные карты.</p>{% endif %}{% if can_correct_placement and box.id in reserved_box_ids %}{% set failed = entered.box_id == box.id %}
-<details {% if failed %}open{% endif %}><summary>Исправить фактическое размещение</summary><form method="post" action="/placement/correct-box" class="placement-inline-form">
-{% if focused_box %}<input type="hidden" name="focused" value="true">{% endif %}<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><select name="shelf_id" {% if failed %}{{ invalid('shelf_id') }}{% endif %} required aria-label="Фактическая полка"><option value="">— Фактическая полка —</option>{% for target in shelves if target.id != shelf.id %}<option value="{{ target.id }}" {% if failed and entered.shelf_id == target.id %}selected{% endif %}>{{ target.section_name }} / {{ target.shelf_name }}</option>{% endfor %}</select>{% if failed %}{{ error_at('shelf_id') }}{% endif %}<select name="reason_code" required aria-label="Причина исправления"><option value="">— Причина —</option><option value="wrong_shelf" {% if failed and entered.reason_code == "wrong_shelf" %}selected{% endif %}>Ошибочно указана полка</option><option value="unrecorded_move" {% if failed and entered.reason_code == "unrecorded_move" %}selected{% endif %}>Фактическое перемещение не отражено</option></select><button class="btn btn-secondary" type="submit">Исправить</button></form></details>{% endif %}{% if box.id in empty_box_ids %}<form method="post" action="/placement/remove-box">
-<input type="hidden" name="command_id" value="{{ command_key() }}"><input type="hidden" name="box_id" value="{{ box.id }}"><button class="btn btn-secondary" type="submit">Снять с полки</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state compact-empty"><strong>Размещённых коробок пока нет</strong></div>{% endif %}
-</section>
-{% endif %}
-
-{% if not focused_box and not target_storage %}
-<section class="card operation-panel placement-panel">
-    <div class="panel-heading"><div><p class="eyebrow">Поштучное хранение</p><h2>Отдельные карты на полках</h2></div><span class="badge badge-neutral">{{ placed_cards|length }} размещено</span></div>
-    {% if placed_cards %}<div class="table-wrap" role="region" tabindex="0" aria-label="Карты на полках"><table class="data operation-data-table"><thead><tr><th>Номер карты</th><th>Пациент</th><th>Место хранения</th><th>Действие</th></tr></thead><tbody>{% for card, placement, shelf in placed_cards %}<tr><td class="operation-card-number">{{ card.card_number }}</td><td>{{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</td><td>{{ shelf.section_name }} / {{ shelf.shelf_name }}</td><td><form method="post" action="/placement/remove-card"><input type="hidden" name="card_id" value="{{ card.id }}"><button class="btn btn-secondary" type="submit">Снять с полки</button></form></td></tr>{% endfor %}</tbody></table></div>{% else %}<div class="empty-state compact-empty"><strong>Отдельных карт на полках пока нет</strong></div>{% endif %}
-</section>
-{% endif %}
-{% if not target_storage %}
-<section class="card operation-panel placement-panel">
-    <h2>Перегруппировка карт</h2>
-    {% for item in storage_items if not item.cards and cards %}
-    <form method="post" action="/placement/add-card" class="placement-inline-form">
-<input type="hidden" name="command_id" value="{{ command_key() }}">
-        <strong>{{ item.box.box_number }}</strong>
-        <input type="hidden" name="box_id" value="{{ item.box.id }}">
-        <select name="card_id" aria-label="Карта для наполнения" required>
-            <option value="">— Выберите карту —</option>
-            {% for card in cards %}<option value="{{ card.id }}">{{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</option>{% endfor %}
-        </select>
-        <button class="btn btn-secondary" type="submit">Наполнить пустую коробку</button>
+            <div class="{{ 'placement-tools' if focused_box else 'placement-menu' }}" id="menu-{{ box.id }}" {% if not focused_box %}popover{% endif %}>
+              {% if eligible %}
+                {% if focused_box %}
+                <form method="post" action="/placement/{{ command }}" class="placement-tools">
+                  {{ key(box) }}<select name="shelf_id" required aria-label="Новая полка">{{ options(shelf.id if moving else none) }}</select>
+                  <button class="btn btn-primary">{{ action }}</button>
+                </form>
+                {% else %}
+                <button class="btn btn-primary" data-assign="{{ box.id }}">{{ action }}</button>
+                {% endif %}
+              {% elif state.reserved and moving and can_correct and not focused_box %}
+                <a class="btn btn-secondary" href="/placement?tab=move&amp;selected_box={{ box.id }}">Исправить фактическое размещение</a>
+              {% endif %}
+              {{ print_actions(box.id) }}
+              {% if request.state.history_view %}<a class="btn btn-secondary" referrerpolicy="origin" href="/history/box/{{ box.id }}">История</a>{% endif %}
+              {% if not state.amount %}
+              <form method="post" action="/placement/{{ 'remove-box' if moving else 'write-off-box' }}" inert
+                    data-title="{{ 'Снять с полки' if moving else 'Списать' }} {{ box.box_number }}"
+                    data-confirm="{{ 'Снять коробку с полки? История размещения сохраняется.' if moving else 'Списать пустую коробку? Повторное использование будет запрещено.' }}">
+                {{ key(box) }}<button class="btn {{ 'btn-secondary' if moving else 'btn-danger-ghost' }}">{{ 'Снять с полки' if moving else 'Списать пустую коробку' }}</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="placement-empty" id="placement-empty" hidden>По заданным условиям ничего не найдено.</p>
+  {% if focused_box and moving and can_correct and summary.get(focused_box.id, {}).reserved %}
+    {{ correction(focused_box, rows[0][1]) }}
+  {% endif %}
+  {% if not focused_box and can_assign %}
+  <dialog id="placement-single" data-retry="{{ retry.get('box_id', '') }}" data-shelf="{{ retry.get('shelf_id', '') }}" aria-labelledby="placement-title">
+    {% if retry_error %}<p class="flash flash-error" role="alert">{{ retry_error }}</p>{% endif %}
+    <h2 id="placement-title">{{ action }} <span></span></h2>
+    <form method="post" action="/placement/{{ command }}" class="placement-tools">
+      {{ key() }}<input type="hidden" name="box_id">
+      <select name="shelf_id" required aria-label="Новая полка">{{ options() }}</select>
+      <button type="button" class="btn btn-secondary">Отмена</button>
+      <button class="btn btn-primary">{{ action }}</button>
     </form>
-    {% endfor %}
-    {% for item in storage_items if item.cards|rejectattr('id','in',reserved_card_ids)|list %}
-    <form method="post" action="/placement/repack" class="placement-box-item"><input type="hidden" name="command_id" value="{{ command_key() }}">
-        <strong>{{ item.box.box_number }}</strong>
-        <input type="hidden" name="source_box_id" value="{{ item.box.id }}">
-        {% for card in item.cards if card.id not in reserved_card_ids %}
-        <label><input type="checkbox" name="card_ids" value="{{ card.id }}"> {{ card.card_number }} · {{ card.full_name }} · {{ card.service_year }} · {{ card.origin_branch_name }}</label>
-        {% endfor %}
-        <select name="target_box_id" aria-label="Целевая коробка">
-            <option value="">Создать новую коробку</option>
-            {% for target in storage_boxes if target.id != item.box.id and target.id not in missing_boxes %}<option value="{{ target.id }}">{{ target.box_number }}</option>{% endfor %}
-        </select>
-        <button class="btn btn-primary" type="submit">Переместить выбранные карты</button>
-    </form>
-    {% endfor %}
-</section>
-{% endif %}
+  </dialog>
+  {% endif %}
+  {% endif %}
+</div>
 {% endblock %}

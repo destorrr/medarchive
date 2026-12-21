@@ -25,7 +25,7 @@ def originals():
 
 
 @pytest.fixture
-async def boxes(postgres_browser_server, originals):
+async def boxes(postgres_browser_server, originals, request):
     url, suffix, active = postgres_browser_server
     assert active
     engine = create_async_engine(DATABASE_URL)
@@ -33,9 +33,11 @@ async def boxes(postgres_browser_server, originals):
     try:
         async with AsyncSession(engine) as db:
             flow = PostgreSQLShipmentWorkflow(db)
-            for role, size, year in (("branch", 0, 2022), ("branch", 1, 2022),
-                                     ("branch", 18, 2022), ("branch", 72, None),
-                                     ("archive", 2, None), ("central", 2, None)):
+            cases = [("branch", 0, 2022), ("branch", 1, 2022), ("branch", 18, 2022),
+                     ("branch", 72, None), ("archive", 2, None), ("central", 2, None)]
+            if request.node.name == "test_mixed_register":
+                cases.extend(("archive", n, None) for n in (0, 1, 200))
+            for role, size, year in cases:
                 actor, location, branch = (await db.execute(text("""
                     SELECT u.id,l.id,u.branch_id FROM users u JOIN locations l
                     ON l.kind=u.role AND l.branch_id IS NOT DISTINCT FROM u.branch_id
@@ -43,18 +45,23 @@ async def boxes(postgres_browser_server, originals):
                 """), {"username": f"browser-{role}-{suffix}"})).one()
                 if branch:
                     origin = branch
-                first = 501 if size >= 18 else 801 + len(samples) * 10
+                first = 1001 if size == 200 else 501 if size >= 18 else 801 + len(samples) * 10
                 cards = [Card(service_year=year or 2020 + i % 2, card_number=f"P07-{first+i}-" + "X"*24,
                               full_name=f"Синтетический Пациент {first+i} " + "А"*115,
                               date_of_birth=date(1983, 5, 23), origin_branch_id=origin,
                               current_location_id=location, status="active") for i in range(size)]
+                if size == 200:
+                    cards[1].card_number = cards[0].card_number
+                    cards[1].full_name = cards[0].full_name
                 db.add_all(cards)
                 await db.flush()
                 box = await flow.create_box(location_id=location, actor_id=actor,
                                             card_ids=[c.id for c in cards], service_year=year)
                 samples[role, size] = f"{url}/boxes/{box.id}"
                 originals[samples[role, size]] = (
-                    box.box_number, year, bool(branch), [(c.card_number, c.full_name) for c in cards]
+                    box.box_number, year, bool(branch),
+                    [(c.card_number, c.full_name) if year else
+                     (c.card_number, c.full_name, str(c.service_year)) for c in cards],
                 )
             await db.commit()
     finally:
@@ -79,7 +86,7 @@ def compact(value):
     return "".join(value.split())
 
 
-def verify_grid(page, rows, width, height):
+def verify_grid(page, rows, width, height, columns):
     # Chromium draws thin filled rectangles, plus a stroked rectangle for the corner cell.
     lines = page.get_drawings(extended=True)
     clip = next(item["scissor"] for item in lines if item["type"] == "clip")
@@ -99,7 +106,7 @@ def verify_grid(page, rows, width, height):
     if not rows:
         xs = [corner["rect"].x0, corner["rect"].x1, *xs]
     ys = sorted({round((r.y0+r.y1)/2, 2) for r in horizontal})
-    assert len(xs) == 4 and len(ys) == rows + 2, (xs, ys)
+    assert len(xs) == columns + 1 and len(ys) == rows + 2, (xs, ys)
     # Check every pixel along each rule at 216 dpi, including the four outer edges.
     pix = page.get_pixmap(matrix=pdf.Matrix(3, 3), colorspace=pdf.csGRAY)
     data = pix.samples_mv
@@ -135,7 +142,7 @@ def check_source(page, originals):
     assert [r[0] for r in rows] == [str(i+1) for i in range(len(cards))]
     assert sorted(tuple(r[1:]) for r in rows) == sorted(cards)
     for table in page.locator("main table").all():
-        expect(table.locator("th")).to_have_text(["№", "Номер карты", "ФИО"])
+        expect(table.locator("th")).to_have_text(["№", "Номер карты", "ФИО"] + ([] if year else ["Год"]))
     expect(page.locator("main strong")).to_have_count(1)
     expect(page.locator("main article").last.locator("strong")).to_have_text(f"Всего карт — {len(cards)}")
 
@@ -145,7 +152,7 @@ def capture(page, out, key, scale=1):
         const table = section.querySelector('table');
         const ratio = section.getBoundingClientRect().width / (180 * 96 / 25.4);
         const box = table?.getBoundingClientRect();
-        return {text: section.textContent, rows: table?.tBodies[0].rows.length,
+        return {text: section.textContent, columns: table?.tHead.rows[0].cells.length, rows: table?.tBodies[0].rows.length,
                 width: box?.width / ratio, height: box?.height / ratio};
     })""")
     requests = []
@@ -180,7 +187,7 @@ def capture(page, out, key, scale=1):
                 factor = .75 * min(1, scale)
                 metrics["rows"] = expected["rows"]
                 metrics["left_right_clip_pt"] = verify_grid(
-                    sheet, expected["rows"], expected["width"] * factor, expected["height"] * factor)
+                    sheet, expected["rows"], expected["width"] * factor, expected["height"] * factor, expected["columns"])
             report.append(metrics)
     return report
 
@@ -330,7 +337,7 @@ async def received(boxes, originals, postgres_browser_server):
                     assert legacy.service_year == year
                     path = f"{url}/boxes/{legacy.id}"
                     initial[destination] = (path, None)
-                    originals[path] = (legacy.box_number, None, True, [("P08-LEGACY", "Одинаковое Имя")])
+                    originals[path] = (legacy.box_number, None, True, [("P08-LEGACY", "Одинаковое Имя", str(year))])
                     continue
                 initial[destination] = (f"{url}/boxes/{box.id}", box_year)
                 originals[initial[destination][0]] = (
@@ -484,3 +491,67 @@ def test_scope_and_freshness(boxes, originals, received, postgres_browser_server
         (out / f"notices-{zoom}.json").write_text(json.dumps(notices, indent=2))
         assert not errors
         ctx.close()
+
+def test_mixed_register(boxes, originals, postgres_browser_server, tmp_path):
+    url, suffix, _ = postgres_browser_server
+    out = output(tmp_path) / "mixed"
+    out.mkdir(exist_ok=True)
+    pagination = {}
+    matrix = []
+    with sync_playwright() as pw:
+        for zoom in (100, 125, 150):
+            ctx = browser_context(pw, tmp_path / str(zoom), zoom)
+            page = ctx.pages[0]
+            _login(page, url, f"browser-archive-{suffix}")
+            for size in (0, 1, 200):
+                preview(page, boxes["archive", size] + "/register")
+                check_source(page, originals)
+                sheets = page.locator("main section").all_text_contents()
+                assert pagination.setdefault(size, sheets) == sheets
+                if size == 200:
+                    assert len(sheets) > 1
+                    assert set(page.locator("tbody tr").filter(has_text="P07-1001").locator("td:last-child")
+                               .all_text_contents()) == {"2020", "2021"}
+                key = f"mixed-{size}-{zoom}"
+                for index, frame in enumerate(page.locator("main .frame").all(), 1):
+                    frame.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+                    capture_viewport(page, out / f"{key}-preview-{index}.png")
+                pages = capture(page, out, key)
+                assert sum(p["rows"] for p in pages) == size
+                (out / f"{key}.json").write_text(json.dumps(pages, indent=2))
+                matrix.append(dict(cards=size, zoom=zoom, pages=len(pages), pdf=f"{key}.pdf",
+                                   geometry=f"{key}.json",
+                                   previews=[f"{key}-preview-{i}.png" for i in range(1, len(pages) + 1)],
+                                   renders=[f"{key}-p{i}.png" for i in range(1, len(pages) + 1)]))
+            if zoom == 150:
+                # A real protected removal invalidates the previously reviewed mixed register.
+                path = boxes["archive", 1]
+                preview(page, path + "/register")
+                revision = page.locator("#source").get_attribute("data-revision")
+                bid = path.split("/")[-1]
+                detail = ctx.new_page()
+                detail.goto(url + "/storage?box_id=" + bid)
+                detail.locator('button[form^="extract-"]').click()
+                expect(detail.locator(".flash-success")).to_be_visible()
+                page.click("#print")
+                expect(page.get_by_role("alert")).to_contain_text("Данные изменились")
+                assert page.locator("#source").get_attribute("data-revision") != revision
+                expect(page.locator("main strong")).to_have_text("Всего карт — 0")
+                capture_viewport(page, out / "mixed-changed.png")
+                ctx.set_offline(True)
+                page.click("#print")
+                expect(page.get_by_role("alert")).to_contain_text("Проверьте соединение")
+                capture_viewport(page, out / "mixed-offline.png")
+                ctx.set_offline(False)
+                ctx.clear_cookies()
+                page.keyboard.press("Control+p")
+                expect(page.locator("#print")).to_be_disabled()
+                expect(page.locator("article, template")).to_have_count(0)
+                assert page.evaluate("window.calls") == 0
+                capture_viewport(page, out / "mixed-denied.png")
+            ctx.close()
+    assert len(matrix) == 9
+    for row in matrix:
+        for name in (row["pdf"], row["geometry"], *row["previews"], *row["renders"]):
+            assert (out / name).stat().st_size > 0
+    (out / "matrix.json").write_text(json.dumps(matrix, indent=2))

@@ -147,6 +147,7 @@ def storage_checks(page, url, placed, query, measure):
     batch.locator("[data-clear-boxes]").click()
     expect(count).to_have_text("Выбрано: 0")
     expect(batch.locator("button[type=submit]")).to_be_disabled()
+    page.locator('.placement-tabs a[href$="move"]').click()
     entry = page.locator(f'a[href="/storage?box_id={placed}"]').first
     entry.click()
     page.click("[data-list-back]")

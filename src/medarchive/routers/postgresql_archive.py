@@ -8,7 +8,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import APIRouter, Depends, Form, Request, HTTPException
 from fastapi.responses import RedirectResponse
-from sqlalchemy import func, select, text
+from sqlalchemy import func, literal_column, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -352,6 +352,32 @@ async def receive_box(
     return RedirectResponse(url=f"/receive?selected_shipment={shipment_id}&message={quote(message, safe='')}", status_code=303)
 
 
+def _placement_tab(request: Request) -> str:
+    if request.url.path in ("/placement/move-box", "/placement/remove-box", "/placement/correct-box"):
+        return "move"
+    tab = request.query_params.get("tab")
+    return tab if tab in ("move", "pack") else "place"
+
+
+def _placement_success(request: Request, message: str):
+    return RedirectResponse("/placement?" + urlencode({"tab": _placement_tab(request), "message": message}), 303)
+
+
+async def _box_summary(session, ids):
+    """Only aggregate authorized boxes. A membership counts once regardless of request history."""
+    rows = (await session.execute(text("""
+        SELECT m.box_id, count(*) AS amount,
+               bool_or(EXISTS (SELECT FROM archive_request_items i
+                   WHERE i.card_id=m.card_id AND i.reservation_active)) AS reserved,
+               bool_or(EXISTS (SELECT FROM archive_request_items i
+                   WHERE i.card_id=m.card_id AND i.reservation_active AND i.status='not_found')) AS missing
+        FROM box_card_memberships m
+        WHERE m.removed_at IS NULL AND m.box_id=ANY(CAST(:ids AS uuid[]))
+        GROUP BY m.box_id
+    """), {"ids": ids})).mappings()
+    return {row.box_id: row for row in rows}
+
+
 @router.get("/placement")
 async def placement_page(
     request: Request,
@@ -362,7 +388,13 @@ async def placement_page(
     session: AsyncSession = Depends(get_pg_session),
 ):
     archive = await _archive_location(session)
-    boxes, cards, shelves, box_items = [], [], [], []
+    target_storage = await _grouped_enabled(session)
+    form = await request.form() if request.method == "POST" else None
+    tab = _placement_tab(request)
+    if form and form.get("operation") == "move":
+        tab = "move"
+    boxes, cards, shelves = [], [], []
+    card_count = pending_count = 0
     if archive is not None:
         active_manifest_box = (
             select(ShipmentBox.box_id)
@@ -385,17 +417,17 @@ async def placement_page(
         active_box_placement = select(BoxPlacement.id).where(
             BoxPlacement.box_id == Box.id, BoxPlacement.removed_at.is_(None)
         ).exists()
-        box_rows = (
-            await session.execute(
-                select(Box).where(
-                    Box.current_location_id == archive.id,
-                    Box.status == "active",
-                    ~active_box_placement,
-                    ~active_manifest_box,
-                ).order_by(Box.box_number)
-            )
-        ).scalars().all()
-        boxes = list(box_rows)
+        pending = select(Box).where(
+            Box.current_location_id == archive.id,
+            Box.status == "active",
+            ~active_box_placement,
+            ~active_manifest_box,
+        )
+        if target_storage and tab != "place" and not selected_box:
+            pending_count = await session.scalar(pending.with_only_columns(func.count(Box.id)))
+        else:
+            boxes = list(await session.scalars(pending.order_by(Box.box_number)))
+            pending_count = len(boxes)
 
         active_card_placement = select(CardPlacement.id).where(
             CardPlacement.card_id == Card.id, CardPlacement.removed_at.is_(None)
@@ -408,39 +440,41 @@ async def placement_page(
             )
             .exists()
         )
-        cards = list((
-            await session.scalars(
-                select(Card).where(
-                    Card.current_location_id == archive.id,
-                    Card.status == "active",
-                    ~active_card_placement,
-                    ~active_membership,
-                    ~active_manifest_card,
-                ).order_by(Card.card_number)
-            )
-        ).all())
+        loose = select(Card).where(
+            Card.current_location_id == archive.id,
+            Card.status == "active",
+            ~active_card_placement,
+            ~active_membership,
+            ~active_manifest_card,
+        )
+        if not target_storage:
+            cards = list(await session.scalars(loose.order_by(Card.card_number)))
+        elif tab == "pack" and not selected_box:
+            # Keep the original visible set. Only offer cards eligible for the packing command.
+            cards = (await session.execute(loose.with_only_columns(
+                Card.id, Card.card_number, Card.full_name, Card.service_year, Card.origin_branch_name,
+                literal_column("""cards.custody_status='available' AND cards.current_shipment_id IS NULL
+                    AND NOT EXISTS (SELECT FROM archive_request_items i
+                        WHERE i.card_id=cards.id AND i.reservation_active)
+                    AND NOT EXISTS (SELECT FROM card_writeoff_requests w
+                        WHERE w.card_id=cards.id AND w.status IN ('submitted','processing'))
+                    AND NOT EXISTS (SELECT FROM shipment_cards sc JOIN shipments s ON s.id=sc.shipment_id
+                        WHERE sc.card_id=cards.id AND sc.received_at IS NULL
+                        AND s.status IN ('draft','in_transit','partially_received'))""").label("eligible")
+            ).order_by(Card.card_number, Card.service_year, Card.id))).mappings().all()
+            card_count = len(cards)
+        else:
+            card_count = await session.scalar(loose.with_only_columns(func.count(Card.id)))
         shelves = list((
             await session.scalars(
                 select(ArchiveShelf).where(ArchiveShelf.is_active.is_(True))
                 .order_by(ArchiveShelf.section_name, ArchiveShelf.shelf_name)
             )
         ).all())
-        for box in boxes:
-            box_cards = list((
-                await session.scalars(
-                    select(Card)
-                    .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
-                    .where(
-                        BoxCardMembership.box_id == box.id,
-                        BoxCardMembership.removed_at.is_(None),
-                    ).order_by(Card.card_number)
-                )
-            ).all())
-            box_items.append({"box": box, "cards": box_cards})
 
     placed_boxes = []
     placed_cards = []
-    if archive is not None:
+    if archive is not None and (not target_storage or tab == "move" or selected_box):
         placed_boxes = (
             await session.execute(
                 select(Box, BoxPlacement, ArchiveShelf)
@@ -452,6 +486,7 @@ async def placement_page(
                 ).order_by(Box.box_number)
             )
         ).all()
+    if archive is not None and not target_storage:
         placed_cards = (
             await session.execute(
                 select(Card, CardPlacement, ArchiveShelf)
@@ -463,11 +498,6 @@ async def placement_page(
                 ).order_by(Card.card_number)
             )
         ).all()
-    target_storage = await _grouped_enabled(session)
-    can_correct_placement = target_storage and bool(await session.scalar(text("""
-        SELECT EXISTS (SELECT 1 FROM public.user_permissions
-            WHERE user_id=:actor AND permission_code='placement_correct')
-    """), {"actor": user.id}))
     storage_boxes = boxes + [row[0] for row in placed_boxes]
     focused_box = None
     if selected_box:
@@ -475,39 +505,52 @@ async def placement_page(
         if focused_box is None:
             raise HTTPException(404)
         boxes = [box for box in boxes if box.id == selected_box]
-        box_items = [item for item in box_items if item["box"].id == selected_box]
         placed_boxes = [row for row in placed_boxes if row[0].id == selected_box]
-    missing_boxes = set()
-    reserved_card_ids = set()
-    if target_storage and storage_boxes:
-        missing_boxes = set(await session.scalars(text("""
-            SELECT m.box_id FROM box_card_memberships m JOIN archive_request_items i ON i.card_id=m.card_id
-            WHERE m.removed_at IS NULL AND i.status='not_found' AND i.reservation_active
-        """)))
-        reserved_card_ids = set((await session.scalars(text("""
-            SELECT DISTINCT m.card_id FROM box_card_memberships m
-            JOIN archive_request_items i ON i.card_id=m.card_id AND i.reservation_active
-            WHERE m.removed_at IS NULL AND m.box_id=ANY(CAST(:ids AS uuid[]))
-        """), {"ids": [box.id for box in storage_boxes]})).all())
-    storage_items = []
-    for box in storage_boxes if focused_box is None else [focused_box]:
-        members = list((await session.scalars(select(Card)
-            .join(BoxCardMembership, BoxCardMembership.card_id == Card.id)
-            .where(BoxCardMembership.box_id == box.id,
-                   BoxCardMembership.removed_at.is_(None))
-            .order_by(Card.card_number))).all())
-        storage_items.append({"box": box, "cards": members})
+        tab = "place" if boxes else "move"
+
+    if not target_storage:
+        # Historical databases still support individual shelf placement and inline packing.
+        members = {box.id: [] for box in storage_boxes}
+        for box_id, card in await session.execute(
+            select(BoxCardMembership.box_id, Card).join(Card, Card.id == BoxCardMembership.card_id)
+            .where(BoxCardMembership.box_id.in_(members.keys()), BoxCardMembership.removed_at.is_(None))
+            .order_by(Card.card_number)
+        ):
+            members[box_id].append(card)
+        items = [{"box": box, "cards": members[box.id]} for box in storage_boxes
+                 if not focused_box or box == focused_box]
+        return await _render_page(
+            request, user, session, "postgresql_placement_legacy.html", target_storage=False,
+            storage_boxes=storage_boxes, storage_items=items, focused_box=focused_box,
+            box_items=[item for item in items if item["box"] in boxes],
+            boxes=boxes, cards=cards, shelves=shelves, placed_boxes=placed_boxes, placed_cards=placed_cards,
+            empty_box_ids={key for key, value in members.items() if not value},
+            reserved_card_ids=set(), reserved_box_ids=set(), missing_boxes=set(), can_correct_placement=False,
+            error=error, success=message,
+        )
+
+    rows = [(box, None) for box in boxes] + [(box, shelf) for box, _, shelf in placed_boxes]
+    summary = await _box_summary(session, [box.id for box, _ in rows]) if rows else {}
+    can_correct = tab == "move" and bool(await session.scalar(text("""
+        SELECT EXISTS (SELECT 1 FROM public.user_permissions
+            WHERE user_id=:actor AND permission_code='placement_correct')
+    """), {"actor": user.id}))
+    has_destination = bool(shelves) and (tab != "move" or len(shelves) > 1)
+    can_assign = has_destination and any(not summary.get(box.id, {}).get("reserved") for box, _ in rows)
+    feedback = getattr(request.state, "feedback", {})
+    retry = form if form and request.url.path in ("/placement/box", "/placement/move-box") else {}
+    if retry and not any(str(box.id) == retry.get("box_id") and has_destination
+                         and not summary.get(box.id, {}).get("reserved") for box, _ in rows):
+        retry = {}
+    if feedback and (not can_correct or not summary.get(selected_box, {}).get("reserved")):
+        error = feedback["message"]
     return await _render_page(
         request, user, session, "postgresql_placement.html",
-        storage_boxes=storage_boxes, storage_items=storage_items, target_storage=target_storage, command_key=uuid.uuid4,
-        can_correct_placement=can_correct_placement, focused_box=focused_box,
-        reserved_card_ids=reserved_card_ids, missing_boxes=missing_boxes,
-        reserved_box_ids={item["box"].id for item in storage_items
-                          if any(card.id in reserved_card_ids for card in item["cards"])},
-        empty_box_ids={item["box"].id for item in storage_items if not item["cards"]},
-        boxes=boxes, cards=cards, shelves=shelves, box_items=box_items,
-        placed_boxes=placed_boxes, placed_cards=placed_cards,
-        error=error, success=message,
+        pending_count=pending_count, card_count=card_count, rows=rows, cards=cards, shelves=shelves,
+        summary=summary, can_correct=can_correct, focused_box=focused_box, tab=tab,
+        selected=set(form.getlist("card_ids" if tab == "pack" else "box_ids")) if form else set(),
+        submitted=form or {}, retry=retry, retry_error=error if retry else None,
+        can_assign=can_assign, error=None if retry else error, success=message,
     )
 
 
@@ -580,6 +623,7 @@ async def archive_remove_card_from_internal_box(
     request: Request,
     box_id: uuid.UUID = Form(...),
     card_id: uuid.UUID = Form(...),
+    return_storage: bool = Form(False),
     command_id: uuid.UUID | None = Form(None),
     user: User = Depends(archive_only),
     session: AsyncSession = Depends(get_pg_session),
@@ -589,18 +633,16 @@ async def archive_remove_card_from_internal_box(
             box_id=box_id, card_id=card_id, actor_id=user.id, command_id=command_id
         )
         await session.commit()
-    except ValueError as exc:
+    except (ValueError, IntegrityError) as exc:
         await session.rollback()
         await session.refresh(user)
-        return await placement_page(request, error=str(exc), user=user, session=session)
-    except IntegrityError:
-        await session.rollback()
-        await session.refresh(user)
-        return await placement_page(
-            request, error="Сначала снимите коробку с архивной полки.",
-            user=user, session=session,
-        )
-    return RedirectResponse("/placement?message=Карта+извлечена+из+внутренней+коробки", status_code=303)
+        message = str(exc) if isinstance(exc, ValueError) else "Сначала снимите коробку с архивной полки."
+        if return_storage:
+            return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote(message, safe=""), 303)
+        return await placement_page(request, error=message, user=user, session=session)
+    if return_storage:
+        return RedirectResponse(f"/storage?box_id={box_id}&message=Карта+извлечена+из+коробки", 303)
+    return _placement_success(request, "Карта извлечена из внутренней коробки")
 
 
 @router.post("/placement/new-internal-box")
@@ -633,9 +675,7 @@ async def create_internal_box(
             user=user, session=session,
         )
     message = f"Внутренняя коробка {number} создана."
-    return RedirectResponse(
-        url=f"/placement?message={quote(message, safe='')}", status_code=303
-    )
+    return _placement_success(request, message)
 
 
 @router.post("/placement/box")
@@ -669,7 +709,7 @@ async def place_box(
         )
     if return_storage:
         return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)
-    return RedirectResponse("/placement?message=Коробка+размещена", status_code=303)
+    return _placement_success(request, "Коробка размещена")
 
 
 @router.post("/placement/correct-box")
@@ -698,7 +738,7 @@ async def correct_box_placement(
             selected = box_id if (await request.form()).get("focused") else None
             return await placement_page(request, selected_box=selected, user=user, session=session)
         return await placement_page(request, error=message, user=user, session=session)
-    return RedirectResponse("/placement?message=" + quote("Размещение исправлено.", safe=""), status_code=303)
+    return _placement_success(request, "Размещение исправлено.")
 
 
 @router.post("/placement/move-box")
@@ -725,7 +765,7 @@ async def move_box(
                                     else "Перемещение заблокировано.", user=user, session=session)
     if return_storage:
         return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)
-    return RedirectResponse("/placement?message=" + quote("Коробка перемещена.", safe=""), status_code=303)
+    return _placement_success(request, "Коробка перемещена.")
 
 
 @router.post("/placement/batch-boxes")
@@ -753,7 +793,7 @@ async def batch_place_boxes(
             request, error=str(exc) if isinstance(exc, ValueError)
             else "Массовая операция заблокирована.", user=user, session=session,
         )
-    return RedirectResponse("/placement?message=" + quote("Коробки обработаны.", safe=""), status_code=303)
+    return _placement_success(request, "Коробки обработаны.")
 
 
 @router.post("/placement/card")
@@ -806,7 +846,7 @@ async def remove_box_from_shelf(
         return await placement_page(request, error=str(exc), user=user, session=session)
     if return_storage:
         return RedirectResponse(f"/storage?box_id={box_id}", status_code=303)
-    return RedirectResponse("/placement?message=Коробка+снята+с+полки", status_code=303)
+    return _placement_success(request, "Коробка снята с полки")
 
 
 @router.post("/placement/write-off-box")
@@ -832,10 +872,10 @@ async def archive_write_off_box(
         if return_storage:
             return RedirectResponse(f"/storage?box_id={box_id}&error=" + quote("Списание заблокировано ограничениями целостности.", safe=""), status_code=303)
         return await placement_page(request, error="Списание заблокировано ограничениями целостности.", user=user, session=session)
-    if return_storage:
+    if return_storage and request.query_params.get("tab") not in ("place", "move"):
         return RedirectResponse("/storage?placement=unplaced", status_code=303)
     message = f"Пустая коробка {number} списана."
-    return RedirectResponse(url=f"/placement?message={quote(message, safe='')}", status_code=303)
+    return _placement_success(request, message)
 
 
 @router.post("/placement/remove-card")

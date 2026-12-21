@@ -38,10 +38,10 @@
     </div>
     {% if register %}
     <table>
-      <thead><tr><th>№</th><th>Номер карты</th><th>ФИО</th></tr></thead>
+      <thead><tr><th>№</th><th>Номер карты</th><th>ФИО</th>{% if mixed %}<th class="service-year">Год</th>{% endif %}</tr></thead>
       <tbody>
-      {% for number, name in cards %}
-        <tr><td>{{ loop.index }}</td><td>{{ number }}</td><td>{{ name }}</td></tr>
+      {% for card in cards %}
+        <tr><td>{{ loop.index }}</td><td>{{ card[0] }}</td><td>{{ card[1] }}</td>{% if mixed %}<td>{{ card[2] }}</td>{% endif %}</tr>
       {% endfor %}
       </tbody>
     </table>

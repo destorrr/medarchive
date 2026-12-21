@@ -237,6 +237,28 @@ jobs:
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_print
           python -m tests.migrations.check_central_receipt
           python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/p07-print.xml" tests/printing.py
+      - name: P08-FIX-03 placement, packing, movement and reservation parity
+        env:
+          MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_placement
+          MEDARCHIVE_PLACEMENT_ARTIFACTS: ${{ runner.temp }}/medarchive-placement
+        run: |
+          PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_placement
+          alembic upgrade head
+          python -m pytest -p tests.p06_required -q -rs --junitxml="$RUNNER_TEMP/medarchive-placement.xml" tests/p08_fix03.py
+          test -s "$RUNNER_TEMP/medarchive-print/mixed/matrix.json"
+          test -s "$MEDARCHIVE_PLACEMENT_ARTIFACTS/matrix.json"
+      - name: Publish F50 and F51 controls
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medarchive-p08-fix-03-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ runner.temp }}/medarchive-print/mixed/
+            ${{ runner.temp }}/p07-print.xml
+            ${{ runner.temp }}/medarchive-placement/
+            ${{ runner.temp }}/medarchive-placement.xml
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish A4 originals, pages and preview matrix
         if: always()
         uses: actions/upload-artifact@v4
