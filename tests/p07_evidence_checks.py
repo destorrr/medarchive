@@ -53,13 +53,22 @@ def test_manifest_covers_actual_pixels_and_metadata(tmp_path):
 def test_runtime_requires_every_route_and_a_single_grant():
     routes = {route: dict(totals=[int(not route.startswith("archive_")), 2, 2], mismatches=1, corrections=int(route == "archive_branch"))
               for route in ("branch_archive", "archive_branch", "branch_co", "co_to_archive", "archive_co")}
-    report = dict(revision="0075_central_receipt", routes=routes, restored_relations=32, catalog_acl_equal=True,
+    races = {name: [dict(login="medarchive_runtime", pid=11, xid="21", code="success"),
+                    dict(login="medarchive_runtime", pid=12, xid="22", code=code, blocked_by=11)]
+             for name, code in (("C01-01", "membership"), ("C01-02", "reserved"))}
+    report = dict(revision="0075_central_receipt", routes=routes, races=races, restored_relations=32, catalog_acl_equal=True,
                   restored_replay=True, history_grants=1, grant_audit=1)
     kit.check_runtime(report)
     with pytest.raises(ValueError, match="permission race"):
         kit.check_runtime(dict(report, grant_audit=2))
     with pytest.raises(ValueError, match="restore"):
         kit.check_runtime(dict(report, restored_replay=False))
+    for scenario, (first, second) in races.items():
+        for invalid in ([], [first], [first, dict(second, blocked_by=15)],
+                        [first, dict(second, pid=11)], [first, dict(second, xid="21")],
+                        [first, dict(second, login="postgres")], [first, dict(second, code="success")]):
+            with pytest.raises(ValueError, match=scenario):
+                kit.check_runtime(dict(report, races={**races, scenario: invalid}))
     del routes["archive_branch"]
     with pytest.raises(ValueError, match="five routes"):
         kit.check_runtime(report)
