@@ -1,0 +1,87 @@
+{
+  "revision": "0075_central_receipt",
+  "routes": {
+    "branch_archive": {
+      "totals": [
+        1,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 0
+    },
+    "archive_branch": {
+      "totals": [
+        0,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 1
+    },
+    "branch_co": {
+      "totals": [
+        1,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 0
+    },
+    "co_to_archive": {
+      "totals": [
+        1,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 0
+    },
+    "archive_co": {
+      "totals": [
+        0,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 0
+    }
+  },
+  "races": {
+    "C01-01": [
+      {
+        "login": "medarchive_runtime",
+        "pid": 100,
+        "xid": "752",
+        "code": "success"
+      },
+      {
+        "login": "medarchive_runtime",
+        "pid": 101,
+        "xid": "753",
+        "blocked_by": 100,
+        "code": "membership"
+      }
+    ],
+    "C01-02": [
+      {
+        "login": "medarchive_runtime",
+        "pid": 101,
+        "xid": "763",
+        "blocked_by": 100,
+        "code": "reserved"
+      },
+      {
+        "login": "medarchive_runtime",
+        "pid": 100,
+        "xid": "762",
+        "code": "success"
+      }
+    ]
+  },
+  "restored_relations": 32,
+  "history_grants": 1,
+  "grant_audit": 1,
+  "restored_replay": true,
+  "catalog_acl_equal": true
+}

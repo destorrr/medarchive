@@ -2,7 +2,7 @@ name: PostgreSQL foundation
 
 on:
   push:
-    branches: [master, docs/target-architecture-spec, feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**']
+    branches: [master, docs/target-architecture-spec, feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency]
   pull_request:
     branches: [master, feature/ux-implementation, feature/uat-refinement]
   workflow_dispatch:
@@ -346,7 +346,7 @@ jobs:
           name: medarchive-final-diagnostics
           path: ${{ runner.temp }}/medarchive-final/
           retention-days: 14
-      - name: P06 disposable PG16 UAT, real runtime login and recovery on 0075
+      - name: P06 disposable PG16 UAT, I11-C01 runtime races and recovery on 0075
         run: python scripts/local_uat.py --check
       - name: Verify encrypted PostgreSQL backup and restore
         env:

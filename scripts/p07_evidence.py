@@ -120,6 +120,15 @@ def check_runtime(report):
     require(report["revision"] == "0075_central_receipt" and report["restored_relations"] > 0
             and report["catalog_acl_equal"] and report["restored_replay"], "restore")
     require(report["history_grants"] == report["grant_audit"] == 1, "permission race")
+    for scenario, refusal in (("C01-01", "membership"), ("C01-02", "reserved")):
+        attempts = report.get("races", {}).get(scenario, [])
+        require(len(attempts) == 2 and {a["code"] for a in attempts} == {"success", refusal}
+                and all(a["login"] == "medarchive_runtime" and a["pid"] and a["xid"] for a in attempts)
+                and len({a["pid"] for a in attempts}) == len({a["xid"] for a in attempts}) == 2,
+                f"incomplete runtime race {scenario}")
+        winner, = (a for a in attempts if a["code"] == "success")
+        loser, = (a for a in attempts if a["code"] == refusal)
+        require(loser.get("blocked_by") == winner["pid"], f"missing contention {scenario}")
     require(set(routes) == {"branch_archive", "archive_branch", "branch_co", "co_to_archive", "archive_co"},
             "five routes")
     for route, data in routes.items():

@@ -20,6 +20,7 @@ from medarchive.services.postgresql_responsibility import current_responsibiliti
 from medarchive.services.postgresql_shipment_workflow import PostgreSQLShipmentWorkflow
 
 from medarchive.main import create_app
+from tests.migrations.check_i11_concurrency import competing_reservations, competing_scans
 from tests.migrations.check_q15 import COMMANDS, HEAD, MARKERS
 from tests.migrations.check_p00 import runtime_boundary
 from tests.migrations.p00_catalog import catalog, fingerprints, require
@@ -66,41 +67,6 @@ async def http_checks(passwords, box):
                     require("Пациент" not in register.text, "register leak")
 
 
-async def competing_scans(db, actor, location):
-    """Two committed runtime sessions race for one physical card."""
-    async with db.transaction() as s:
-        boxes = [(await PostgreSQLShipmentWorkflow(s).create_box(
-            location_id=location, actor_id=actor, service_year=2026)).id for _ in range(2)]
-    barrier = asyncio.Barrier(2)
-
-    async def scan(box):
-        async with db.transaction() as s:
-            await s.execute(text("SELECT 1"))
-            await barrier.wait()
-            result = await s.scalar(text("""
-                SELECT medarchive_register_card_command(:actor,:box,'UAT-RACE','Test Race',
-                       DATE '1980-01-01',NULL,'medical_system_qr',false,:key,:key)
-            """), dict(actor=actor, box=box, key=uuid4()))
-            return result["result_code"]
-
-    codes = await asyncio.wait_for(asyncio.gather(*(scan(b) for b in boxes)), timeout=20)
-    require(sorted(codes) == ["membership", "success"], "concurrent registration")
-    async with db.transaction() as s:
-        require(await s.scalar(text("""
-            SELECT count(*)=1 AND count(m.id)=1 FROM cards c
-            LEFT JOIN box_card_memberships m ON m.card_id=c.id AND m.removed_at IS NULL
-            WHERE c.card_number='UAT-RACE'
-        """)), "duplicate or unboxed card")
-        empty = await s.scalar(text("""
-            SELECT id FROM boxes WHERE service_year=2026 AND NOT EXISTS
-                (SELECT FROM box_card_memberships WHERE box_id=boxes.id)
-        """))
-        await PostgreSQLShipmentWorkflow(s).write_off_box(box_id=empty, actor_id=actor)
-    async with db.transaction() as s:
-        require(await s.scalar(text("SELECT status FROM boxes WHERE id=:b"), {"b": empty}) == "written_off",
-                "empty box writeoff")
-
-
 async def repack_http(password, box, card):
     # Submit the actual empty option "Новая коробка", not a fabricated target UUID.
     app = create_app()
@@ -117,7 +83,7 @@ async def repack_http(password, box, card):
                 f"repack HTTP {result.status_code}")
 
 
-async def journey(runtime, archive_password):
+async def journey(runtime, archive_password, observer):
     """Same two UUIDs across all five routes, including real deferred commits."""
     db = Database(runtime)
     try:
@@ -134,7 +100,7 @@ async def journey(runtime, archive_password):
             require(len(cards) == 2, "initial composition")
             shelf = await s.scalar(text("SELECT id FROM archive_shelves"))
         branch, archive, office = users["uat-a"], users["uat-archive"], users["uat-co"]
-        await competing_scans(db, branch, locations["branch"])
+        scans = await competing_scans(db, observer, users, locations["branch"])
         routes = [
             ("branch", "archive", branch, archive, "branch_archive"),
             ("archive", "branch", archive, branch, "archive_branch"),
@@ -221,6 +187,8 @@ async def journey(runtime, archive_password):
                                            {"r": rid}) == "completed", "request")
                 if receiver == archive:
                     await PostgreSQLArchiveWorkflow(s).place_box(box_id=box, shelf_id=shelf, actor_id=archive)
+            if route == "branch_archive":
+                reservations = await competing_reservations(db, observer, users, locations, cards[0])
             if route == "co_to_archive":
                 await repack_http(archive_password, box, cards[0])
                 async with db.transaction() as s:
@@ -236,7 +204,7 @@ async def journey(runtime, archive_password):
         async with db.transaction() as s:
             card = await PostgreSQLCardCustodyWorkflow(s).return_to_central_office(card_id=cards[0], actor_id=office)
             require(card.custody_status == "available" and card.service_year == 2024, "custody")
-        return measured
+        return measured, {"C01-01": scans, "C01-02": reservations}
     finally:
         await db.close()
 
@@ -288,7 +256,15 @@ async def verify(passwords, docker, admin):
     finally:
         await conn.close()
     await http_checks(passwords, box)
-    measured = await journey(os.environ["MEDARCHIVE_DATABASE_URL"], passwords["uat-archive"])
+    observer = await asyncpg.connect(admin)
+    try:
+        async with observer.transaction(isolation="read_committed", readonly=True):
+            require(observer.get_server_version().major == 16 and
+                    await observer.fetchval("SELECT version_num FROM alembic_version") == HEAD, "I11 target")
+            measured, races = await journey(os.environ["MEDARCHIVE_DATABASE_URL"], passwords["uat-archive"], observer)
+            print("I11 PG16", HEAD, json.dumps(races))
+    finally:
+        await observer.close()
     grants = Path(__file__).resolve().parents[2] / "db/postgresql/grant-backup-read.sql"
     subprocess.run(docker + ["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "medarchive_uat"],
                    text=True, input="SET ROLE medarchive_owner;\n" + grants.read_text(), check=True)
@@ -314,7 +290,7 @@ async def verify(passwords, docker, admin):
         await conn.close()
     require(await snapshot(copy) == source, "replay modified restored data or ACL")
     if directory := os.getenv("RUNNER_TEMP"):
-        report = dict(revision=HEAD, routes=measured, restored_relations=len(source[1]),
+        report = dict(revision=HEAD, routes=measured, races=races, restored_relations=len(source[1]),
                       history_grants=1, grant_audit=1, restored_replay=True, catalog_acl_equal=True)
         (Path(directory) / "p07-runtime.json").write_text(json.dumps(report, indent=2))
     print("P07-08: concurrent history_view grant, single ledger/audit and restored replay passed")
