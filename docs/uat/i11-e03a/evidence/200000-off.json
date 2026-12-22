@@ -1,0 +1,1160 @@
+{
+  "schema": "0075_central_receipt",
+  "initial": {
+    "cards": 200000,
+    "boxes": 2000,
+    "users": 30,
+    "branches": 20,
+    "events": 418560
+  },
+  "jit_available": true,
+  "constraints": [
+    "CREATE CONSTRAINT TRIGGER trg_box_card_memberships_box_card_consistency AFTER INSERT OR DELETE OR UPDATE ON public.box_card_memberships DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION medarchive_assert_box_card_consistency()",
+    "CREATE CONSTRAINT TRIGGER trg_box_cycles_box_card_consistency AFTER INSERT OR DELETE OR UPDATE ON public.box_cycles DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION medarchive_assert_box_card_consistency()",
+    "CREATE CONSTRAINT TRIGGER trg_boxes_box_card_consistency AFTER INSERT OR DELETE OR UPDATE ON public.boxes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION medarchive_assert_box_card_consistency()",
+    "CREATE CONSTRAINT TRIGGER trg_cards_box_card_consistency AFTER INSERT OR DELETE OR UPDATE ON public.cards DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION medarchive_assert_box_card_consistency()"
+  ],
+  "load": {
+    "postgres": "16.16 (Debian 16.16-1.pgdg13+1)",
+    "python": "3.12.14",
+    "system": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "initial_cards": 200000,
+    "users": 5,
+    "rounds": 5,
+    "seconds": 15.852837343000033,
+    "requests_per_second": 11.669835247611902,
+    "errors": {},
+    "integrity": true,
+    "totals": {
+      "cards": 200025,
+      "events": 418610,
+      "received": 80,
+      "registrations": 200025,
+      "committed": 25,
+      "memberships": 200025,
+      "qr": 200025,
+      "packed": 200025,
+      "inconsistent": 0,
+      "db_bytes": 511745047
+    },
+    "client_server_cpu_seconds": 3.6582900940000016,
+    "peak_rss_kib": 105104,
+    "overall": {
+      "n": 185,
+      "p50_ms": 80.18,
+      "p95_ms": 2581.01,
+      "p99_ms": 3047.63
+    },
+    "operations": {
+      "login": {
+        "n": 5,
+        "p50_ms": 811.85,
+        "p95_ms": 1349.66,
+        "p99_ms": 1349.66
+      },
+      "search": {
+        "n": 25,
+        "p50_ms": 176.22,
+        "p95_ms": 243.63,
+        "p99_ms": 515.15
+      },
+      "packing": {
+        "n": 25,
+        "p50_ms": 63.9,
+        "p95_ms": 137.39,
+        "p99_ms": 142.43
+      },
+      "shipments": {
+        "n": 25,
+        "p50_ms": 64.58,
+        "p95_ms": 88.42,
+        "p99_ms": 97.89
+      },
+      "history": {
+        "n": 25,
+        "p50_ms": 90.02,
+        "p95_ms": 132.4,
+        "p99_ms": 146.7
+      },
+      "denied": {
+        "n": 25,
+        "p50_ms": 16.19,
+        "p95_ms": 64.33,
+        "p99_ms": 64.72
+      },
+      "scan": {
+        "n": 25,
+        "p50_ms": 2234.5,
+        "p95_ms": 3047.63,
+        "p99_ms": 3075.55
+      },
+      "replay": {
+        "n": 25,
+        "p50_ms": 57.01,
+        "p95_ms": 104.23,
+        "p99_ms": 109.44
+      },
+      "logout": {
+        "n": 5,
+        "p50_ms": 9.21,
+        "p95_ms": 57.17,
+        "p99_ms": 57.17
+      }
+    },
+    "cpu.max": "200000 100000",
+    "memory.max": "8589934592"
+  },
+  "settings": {
+    "jit": "off",
+    "jit_above_cost": "100000",
+    "shared_buffers": "128MB",
+    "work_mem": "4MB",
+    "synchronous_commit": "on"
+  },
+  "http": {
+    "single_login": {
+      "elapsed": 264.273,
+      "max_loop_gap": 245.358,
+      "requests": [
+        {
+          "sql": [
+            ["advisory", 0.566],
+            ["advisory", 0.234],
+            ["other", 1.68],
+            ["other", 0.962],
+            ["other", 0.867],
+            ["other", 1.131],
+            ["other", 1.397],
+            ["other", 1.657]
+          ],
+          "commit": 0.687,
+          "bcrypt": 243.643,
+          "cost": 12,
+          "wall": 264.16,
+          "thread_cpu": 257.491
+        }
+      ]
+    },
+    "pairs": [
+      [
+        {
+          "sql": [
+            ["other", 0.351],
+            ["other", 0.215],
+            ["other", 0.475],
+            ["other", 0.288],
+            ["other", 0.192],
+            ["other", 0.353],
+            ["other", 1.66],
+            ["other", 0.242],
+            ["command", 4.162],
+            ["other", 0.239]
+          ],
+          "commit": 866.507,
+          "wall": 882.56,
+          "thread_cpu": 10.207
+        },
+        {
+          "sql": [
+            ["other", 0.554],
+            ["other", 0.188],
+            ["other", 0.334],
+            ["other", 0.311],
+            ["other", 0.241],
+            ["other", 0.463],
+            ["other", 1.445],
+            ["other", 0.197],
+            ["command", 0.62],
+            ["other", 0.25]
+          ],
+          "commit": 0.819,
+          "wall": 15.111,
+          "thread_cpu": 11.883
+        }
+      ],
+      [
+        {
+          "sql": [
+            ["other", 0.499],
+            ["other", 0.15],
+            ["other", 0.36],
+            ["other", 0.297],
+            ["other", 0.189],
+            ["other", 0.294],
+            ["other", 1.654],
+            ["other", 0.158],
+            ["command", 4.226],
+            ["other", 0.262]
+          ],
+          "commit": 797.7,
+          "wall": 814.113,
+          "thread_cpu": 10.388
+        },
+        {
+          "sql": [
+            ["other", 0.453],
+            ["other", 0.204],
+            ["other", 0.365],
+            ["other", 0.253],
+            ["other", 0.272],
+            ["other", 0.482],
+            ["other", 1.93],
+            ["other", 0.191],
+            ["command", 0.766],
+            ["other", 0.263]
+          ],
+          "commit": 0.669,
+          "wall": 13.772,
+          "thread_cpu": 9.615
+        }
+      ],
+      [
+        {
+          "sql": [
+            ["other", 0.2],
+            ["other", 0.13],
+            ["other", 0.234],
+            ["other", 0.152],
+            ["other", 0.138],
+            ["other", 0.151],
+            ["other", 1.311],
+            ["other", 0.341],
+            ["command", 3.451],
+            ["other", 0.228]
+          ],
+          "commit": 821.694,
+          "wall": 835.158,
+          "thread_cpu": 8.855
+        },
+        {
+          "sql": [
+            ["other", 0.289],
+            ["other", 0.148],
+            ["other", 0.303],
+            ["other", 0.173],
+            ["other", 0.146],
+            ["other", 0.162],
+            ["other", 1.215],
+            ["other", 0.161],
+            ["command", 0.528],
+            ["other", 0.181]
+          ],
+          "commit": 0.57,
+          "wall": 12.157,
+          "thread_cpu": 10.08
+        }
+      ],
+      [
+        {
+          "sql": [
+            ["other", 0.252],
+            ["other", 0.126],
+            ["other", 0.175],
+            ["other", 0.124],
+            ["other", 0.193],
+            ["other", 0.167],
+            ["other", 1.212],
+            ["other", 0.176],
+            ["command", 3.643],
+            ["other", 0.247]
+          ],
+          "commit": 833.37,
+          "wall": 846.162,
+          "thread_cpu": 8.42
+        },
+        {
+          "sql": [
+            ["other", 0.278],
+            ["other", 0.163],
+            ["other", 0.205],
+            ["other", 0.144],
+            ["other", 0.185],
+            ["other", 0.206],
+            ["other", 1.355],
+            ["other", 0.185],
+            ["command", 0.512],
+            ["other", 0.19]
+          ],
+          "commit": 0.663,
+          "wall": 11.769,
+          "thread_cpu": 9.537
+        }
+      ],
+      [
+        {
+          "sql": [
+            ["other", 0.197],
+            ["other", 0.129],
+            ["other", 0.192],
+            ["other", 0.168],
+            ["other", 0.242],
+            ["other", 0.192],
+            ["other", 1.438],
+            ["other", 0.155],
+            ["command", 5.273],
+            ["other", 0.35]
+          ],
+          "commit": 762.318,
+          "wall": 780.04,
+          "thread_cpu": 11.737
+        },
+        {
+          "sql": [
+            ["other", 0.428],
+            ["other", 0.165],
+            ["other", 0.206],
+            ["other", 0.251],
+            ["other", 0.36],
+            ["other", 0.217],
+            ["other", 1.475],
+            ["other", 0.249],
+            ["command", 0.582],
+            ["other", 0.55]
+          ],
+          "commit": 0.836,
+          "wall": 14.531,
+          "thread_cpu": 11.778
+        }
+      ]
+    ],
+    "parallel": {
+      "result": [
+        {
+          "sql": [
+            ["other", 0.872],
+            ["other", 0.231],
+            ["other", 0.501],
+            ["other", 1.732],
+            ["other", 0.556],
+            ["other", 3.238],
+            ["other", 1.776],
+            ["other", 1.69],
+            ["command", 3.07],
+            ["other", 1.084]
+          ],
+          "commit": 2761.727,
+          "wall": 2789.66,
+          "thread_cpu": 54.144
+        },
+        {
+          "sql": [
+            ["other", 3.362],
+            ["other", 3.6],
+            ["other", 4.421],
+            ["other", 1.923],
+            ["other", 1.14],
+            ["other", 3.281],
+            ["other", 5.376],
+            ["other", 4.704],
+            ["command", 29.535],
+            ["other", 6.446]
+          ],
+          "commit": 2513.983,
+          "wall": 2591.29,
+          "thread_cpu": 51.483
+        },
+        {
+          "sql": [
+            ["other", 3.976],
+            ["other", 3.961],
+            ["other", 4.154],
+            ["other", 4.382],
+            ["other", 4.1],
+            ["other", 7.593],
+            ["other", 8.124],
+            ["other", 0.276],
+            ["command", 25.909],
+            ["other", 4.004]
+          ],
+          "commit": 2740.555,
+          "wall": 2820.411,
+          "thread_cpu": 55.31
+        },
+        {
+          "sql": [
+            ["other", 2.558],
+            ["other", 3.312],
+            ["other", 4.652],
+            ["other", 2.228],
+            ["other", 0.899],
+            ["other", 3.14],
+            ["other", 7.323],
+            ["other", 3.827],
+            ["command", 35.17],
+            ["other", 1.109]
+          ],
+          "commit": 2356.839,
+          "wall": 2468.551,
+          "thread_cpu": 48.764
+        },
+        {
+          "sql": [
+            ["other", 3.095],
+            ["other", 2.344],
+            ["other", 5.804],
+            ["other", 4.668],
+            ["other", 3.332],
+            ["other", 2.386],
+            ["other", 7.989],
+            ["other", 0.642],
+            ["command", 14.527],
+            ["other", 0.807]
+          ],
+          "commit": 1662.103,
+          "wall": 1721.952,
+          "thread_cpu": 46.25
+        }
+      ],
+      "locks": {
+        "polls": 289,
+        "max_gap_ms": 50.887,
+        "sampled_waits": []
+      }
+    },
+    "same_ip": [
+      {
+        "result": {
+          "elapsed": 1372.769,
+          "max_loop_gap": 303.526,
+          "requests": [
+            {
+              "sql": [
+                ["advisory", 1.585],
+                ["advisory", 819.13],
+                ["other", 0.688],
+                ["other", 0.778],
+                ["other", 0.395],
+                ["other", 0.371],
+                ["other", 0.182],
+                ["other", 0.51]
+              ],
+              "commit": 0.738,
+              "bcrypt": 263.208,
+              "cost": 12,
+              "wall": 1368.387,
+              "thread_cpu": 1351.145
+            },
+            {
+              "sql": [
+                ["advisory", 1.329],
+                ["advisory", 516.236],
+                ["other", 0.483],
+                ["other", 0.797],
+                ["other", 0.308],
+                ["other", 0.656],
+                ["other", 0.178],
+                ["other", 0.386]
+              ],
+              "commit": 0.801,
+              "bcrypt": 298.22,
+              "cost": 12,
+              "wall": 830.838,
+              "thread_cpu": 816.676
+            },
+            {
+              "sql": [
+                ["advisory", 1.66],
+                ["advisory", 0.474],
+                ["other", 0.457],
+                ["other", 0.276],
+                ["other", 0.357],
+                ["other", 0.347],
+                ["other", 0.154],
+                ["other", 0.473]
+              ],
+              "commit": 1.149,
+              "bcrypt": 253.803,
+              "cost": 12,
+              "wall": 270.049,
+              "thread_cpu": 262.141
+            },
+            {
+              "sql": [
+                ["advisory", 1.141],
+                ["advisory", 260.136],
+                ["other", 0.545],
+                ["other", 0.619],
+                ["other", 0.285],
+                ["other", 0.428],
+                ["other", 0.152],
+                ["other", 0.33]
+              ],
+              "commit": 0.774,
+              "bcrypt": 251.411,
+              "cost": 12,
+              "wall": 526.468,
+              "thread_cpu": 514.77
+            },
+            {
+              "sql": [
+                ["advisory", 1088.507],
+                ["advisory", 0.178],
+                ["other", 0.582],
+                ["other", 0.478],
+                ["other", 0.624],
+                ["other", 1.091],
+                ["other", 0.129],
+                ["other", 0.356]
+              ],
+              "commit": 1.146,
+              "bcrypt": 265.578,
+              "cost": 12,
+              "wall": 1370.56,
+              "thread_cpu": 1352.1
+            }
+          ]
+        },
+        "locks": {
+          "polls": 250,
+          "max_gap_ms": 8.947,
+          "sampled_waits": [
+            {
+              "type": "advisory",
+              "lower_ms": 1083.69
+            },
+            {
+              "type": "advisory",
+              "lower_ms": 816.88
+            },
+            {
+              "type": "advisory",
+              "lower_ms": 514.24
+            },
+            {
+              "type": "advisory",
+              "lower_ms": 258.46
+            }
+          ]
+        }
+      },
+      {
+        "result": {
+          "elapsed": 1361.443,
+          "max_loop_gap": 269.72,
+          "requests": [
+            {
+              "sql": [
+                ["advisory", 1.034],
+                ["advisory", 1085.279],
+                ["other", 0.582],
+                ["other", 0.267],
+                ["other", 0.902],
+                ["other", 0.54],
+                ["other", 0.154],
+                ["other", 0.509]
+              ],
+              "commit": 1.084,
+              "bcrypt": 260.424,
+              "cost": 12,
+              "wall": 1361.342,
+              "thread_cpu": 1299.467
+            },
+            {
+              "sql": [
+                ["advisory", 1.029],
+                ["advisory", 815.779],
+                ["other", 0.559],
+                ["other", 0.627],
+                ["other", 0.342],
+                ["other", 0.492],
+                ["other", 0.208],
+                ["other", 0.469]
+              ],
+              "commit": 1.687,
+              "bcrypt": 264.052,
+              "cost": 12,
+              "wall": 1356.79,
+              "thread_cpu": 1296.725
+            },
+            {
+              "sql": [
+                ["advisory", 305.505],
+                ["advisory", 0.816],
+                ["other", 0.595],
+                ["other", 1.238],
+                ["other", 0.322],
+                ["other", 0.362],
+                ["other", 0.162],
+                ["other", 0.774]
+              ],
+              "commit": 1.447,
+              "bcrypt": 254.672,
+              "cost": 12,
+              "wall": 821.21,
+              "thread_cpu": 766.129
+            },
+            {
+              "sql": [
+                ["advisory", 0.952],
+                ["advisory", 567.875],
+                ["other", 0.442],
+                ["other", 0.571],
+                ["other", 0.42],
+                ["other", 0.745],
+                ["other", 0.256],
+                ["other", 0.583]
+              ],
+              "commit": 0.913,
+              "bcrypt": 242.436,
+              "cost": 12,
+              "wall": 825.019,
+              "thread_cpu": 768.53
+            },
+            {
+              "sql": [
+                ["advisory", 0.581],
+                ["advisory", 0.85],
+                ["other", 0.326],
+                ["other", 0.241],
+                ["other", 0.25],
+                ["other", 0.353],
+                ["other", 0.11],
+                ["other", 0.473]
+              ],
+              "commit": 48.882,
+              "bcrypt": 250.908,
+              "cost": 12,
+              "wall": 316.203,
+              "thread_cpu": 264.206
+            }
+          ]
+        },
+        "locks": {
+          "polls": 246,
+          "max_gap_ms": 8.037,
+          "sampled_waits": [
+            {
+              "type": "advisory",
+              "lower_ms": 1082.36
+            },
+            {
+              "type": "advisory",
+              "lower_ms": 301.64
+            },
+            {
+              "type": "advisory",
+              "lower_ms": 562.54
+            },
+            {
+              "type": "advisory",
+              "lower_ms": 813.75
+            }
+          ]
+        }
+      },
+      {
+        "result": {
+          "elapsed": 1317.917,
+          "max_loop_gap": 270.339,
+          "requests": [
+            {
+              "sql": [
+                ["advisory", 0.641],
+                ["advisory", 789.238],
+                ["other", 0.508],
+                ["other", 0.676],
+                ["other", 0.374],
+                ["other", 0.413],
+                ["other", 0.165],
+                ["other", 0.346]
+              ],
+              "commit": 0.813,
+              "bcrypt": 245.627,
+              "cost": 12,
+              "wall": 1312.958,
+              "thread_cpu": 1301.06
+            },
+            {
+              "sql": [
+                ["advisory", 1.61],
+                ["advisory", 1039.335],
+                ["other", 0.729],
+                ["other", 0.352],
+                ["other", 0.941],
+                ["other", 0.394],
+                ["other", 0.159],
+                ["other", 0.451]
+              ],
+              "commit": 2.048,
+              "bcrypt": 262.53,
+              "cost": 12,
+              "wall": 1317.369,
+              "thread_cpu": 1302.911
+            },
+            {
+              "sql": [
+                ["advisory", 0.778],
+                ["advisory", 0.415],
+                ["other", 0.518],
+                ["other", 0.216],
+                ["other", 0.405],
+                ["other", 0.643],
+                ["other", 0.145],
+                ["other", 0.525]
+              ],
+              "commit": 0.736,
+              "bcrypt": 266.434,
+              "cost": 12,
+              "wall": 280.105,
+              "thread_cpu": 277.214
+            },
+            {
+              "sql": [
+                ["advisory", 0.521],
+                ["advisory", 538.812],
+                ["other", 0.562],
+                ["other", 0.793],
+                ["other", 0.323],
+                ["other", 0.577],
+                ["other", 0.147],
+                ["other", 0.393]
+              ],
+              "commit": 0.897,
+              "bcrypt": 245.09,
+              "cost": 12,
+              "wall": 796.882,
+              "thread_cpu": 786.629
+            },
+            {
+              "sql": [
+                ["advisory", 272.906],
+                ["advisory", 0.472],
+                ["other", 0.716],
+                ["other", 0.256],
+                ["other", 0.268],
+                ["other", 0.343],
+                ["other", 0.119],
+                ["other", 0.343]
+              ],
+              "commit": 1.487,
+              "bcrypt": 260.468,
+              "cost": 12,
+              "wall": 545.758,
+              "thread_cpu": 537.206
+            }
+          ]
+        },
+        "locks": {
+          "polls": 238,
+          "max_gap_ms": 9.282,
+          "sampled_waits": [
+            {
+              "type": "advisory",
+              "lower_ms": 270.23
+            },
+            {
+              "type": "advisory",
+              "lower_ms": 538.04
+            },
+            {
+              "type": "advisory",
+              "lower_ms": 786.74
+            },
+            {
+              "type": "advisory",
+              "lower_ms": 1036.52
+            }
+          ]
+        }
+      }
+    ],
+    "five_ips": [
+      {
+        "result": {
+          "elapsed": 1272.012,
+          "max_loop_gap": 787.448,
+          "requests": [
+            {
+              "sql": [
+                ["advisory", 0.935],
+                ["advisory", 0.946],
+                ["other", 1.289],
+                ["other", 251.027],
+                ["other", 732.989],
+                ["other", 1.216],
+                ["other", 0.673],
+                ["other", 0.689]
+              ],
+              "commit": 1.547,
+              "bcrypt": 269.811,
+              "cost": 12,
+              "wall": 1271.266,
+              "thread_cpu": 1269.624
+            },
+            {
+              "sql": [
+                ["advisory", 0.956],
+                ["advisory", 0.943],
+                ["other", 1.249],
+                ["other", 521.27],
+                ["other", 471.793],
+                ["other", 1.005],
+                ["other", 0.632],
+                ["other", 0.766]
+              ],
+              "commit": 1.407,
+              "bcrypt": 260.656,
+              "cost": 12,
+              "wall": 1270.93,
+              "thread_cpu": 1269.288
+            },
+            {
+              "sql": [
+                ["advisory", 0.971],
+                ["advisory", 0.95],
+                ["other", 1.317],
+                ["other", 782.626],
+                ["other", 232.48],
+                ["other", 0.877],
+                ["other", 0.655],
+                ["other", 0.497]
+              ],
+              "commit": 1.567,
+              "bcrypt": 238.84,
+              "cost": 12,
+              "wall": 1271.062,
+              "thread_cpu": 1269.42
+            },
+            {
+              "sql": [
+                ["advisory", 1.287],
+                ["advisory", 1.052],
+                ["other", 1.393],
+                ["other", 1021.843],
+                ["other", 1.489],
+                ["other", 0.987],
+                ["other", 0.538],
+                ["other", 0.542]
+              ],
+              "commit": 1.334,
+              "bcrypt": 230.512,
+              "cost": 12,
+              "wall": 1270.461,
+              "thread_cpu": 1268.819
+            },
+            {
+              "sql": [
+                ["advisory", 0.817],
+                ["advisory", 0.869],
+                ["other", 0.985],
+                ["other", 1.19],
+                ["other", 1003.007],
+                ["other", 1.268],
+                ["other", 0.627],
+                ["other", 0.805]
+              ],
+              "commit": 1.081,
+              "bcrypt": 249.482,
+              "cost": 12,
+              "wall": 1268.623,
+              "thread_cpu": 1267.072
+            }
+          ]
+        },
+        "locks": {
+          "polls": 232,
+          "max_gap_ms": 8.238,
+          "sampled_waits": []
+        }
+      },
+      {
+        "result": {
+          "elapsed": 1273.653,
+          "max_loop_gap": 1257.434,
+          "requests": [
+            {
+              "sql": [
+                ["advisory", 0.975],
+                ["advisory", 0.772],
+                ["other", 1.193],
+                ["other", 484.11],
+                ["other", 526.698],
+                ["other", 2.308],
+                ["other", 1.007],
+                ["other", 0.745]
+              ],
+              "commit": 1.643,
+              "bcrypt": 242.715,
+              "cost": 12,
+              "wall": 1272.733,
+              "thread_cpu": 1270.371
+            },
+            {
+              "sql": [
+                ["advisory", 0.774],
+                ["advisory", 0.811],
+                ["other", 1.12],
+                ["other", 243.602],
+                ["other", 769.718],
+                ["other", 2.068],
+                ["other", 1.274],
+                ["other", 1.102]
+              ],
+              "commit": 1.66,
+              "bcrypt": 240.047,
+              "cost": 12,
+              "wall": 1273.077,
+              "thread_cpu": 1270.715
+            },
+            {
+              "sql": [
+                ["advisory", 1.156],
+                ["advisory", 0.774],
+                ["other", 1.224],
+                ["other", 727.182],
+                ["other", 266.65],
+                ["other", 2.315],
+                ["other", 1.073],
+                ["other", 0.755]
+              ],
+              "commit": 1.465,
+              "bcrypt": 259.559,
+              "cost": 12,
+              "wall": 1272.359,
+              "thread_cpu": 1269.998
+            },
+            {
+              "sql": [
+                ["advisory", 1.086],
+                ["advisory", 0.776],
+                ["other", 1.679],
+                ["other", 987.181],
+                ["other", 1.592],
+                ["other", 2.274],
+                ["other", 1.122],
+                ["other", 0.767]
+              ],
+              "commit": 1.295,
+              "bcrypt": 264.656,
+              "cost": 12,
+              "wall": 1272.398,
+              "thread_cpu": 1270.035
+            },
+            {
+              "sql": [
+                ["advisory", 0.685],
+                ["advisory", 0.839],
+                ["other", 0.804],
+                ["other", 1.317],
+                ["other", 1010.04],
+                ["other", 1.234],
+                ["other", 2.354],
+                ["other", 1.004]
+              ],
+              "commit": 1.213,
+              "bcrypt": 242.021,
+              "cost": 12,
+              "wall": 1270.702,
+              "thread_cpu": 1268.344
+            }
+          ]
+        },
+        "locks": {
+          "polls": 233,
+          "max_gap_ms": 8.842,
+          "sampled_waits": []
+        }
+      },
+      {
+        "result": {
+          "elapsed": 1268.709,
+          "max_loop_gap": 1248.431,
+          "requests": [
+            {
+              "sql": [
+                ["advisory", 1.23],
+                ["advisory", 1.846],
+                ["other", 1.63],
+                ["other", 995.237],
+                ["other", 1.74],
+                ["other", 0.652],
+                ["other", 0.765],
+                ["other", 0.795]
+              ],
+              "commit": 0.95,
+              "bcrypt": 250.335,
+              "cost": 12,
+              "wall": 1267.868,
+              "thread_cpu": 1262.105
+            },
+            {
+              "sql": [
+                ["advisory", 1.114],
+                ["advisory", 1.893],
+                ["other", 1.479],
+                ["other", 751.471],
+                ["other", 252.627],
+                ["other", 0.71],
+                ["other", 0.756],
+                ["other", 0.731]
+              ],
+              "commit": 1.167,
+              "bcrypt": 243.374,
+              "cost": 12,
+              "wall": 1267.485,
+              "thread_cpu": 1261.841
+            },
+            {
+              "sql": [
+                ["advisory", 1.841],
+                ["advisory", 1.15],
+                ["other", 1.793],
+                ["other", 1.533],
+                ["other", 988.197],
+                ["other", 1.322],
+                ["other", 0.641],
+                ["other", 0.671]
+              ],
+              "commit": 0.908,
+              "bcrypt": 257.264,
+              "cost": 12,
+              "wall": 1266.241,
+              "thread_cpu": 1260.602
+            },
+            {
+              "sql": [
+                ["advisory", 0.848],
+                ["advisory", 1.882],
+                ["other", 1.339],
+                ["other", 496.859],
+                ["other", 496.409],
+                ["other", 0.867],
+                ["other", 0.737],
+                ["other", 0.743]
+              ],
+              "commit": 1.345,
+              "bcrypt": 254.215,
+              "cost": 12,
+              "wall": 1266.66,
+              "thread_cpu": 1261.016
+            },
+            {
+              "sql": [
+                ["advisory", 1.057],
+                ["advisory", 1.968],
+                ["other", 1.191],
+                ["other", 259.249],
+                ["other", 750.905],
+                ["other", 1.056],
+                ["other", 0.745],
+                ["other", 0.773]
+              ],
+              "commit": 1.507,
+              "bcrypt": 237.196,
+              "cost": 12,
+              "wall": 1266.596,
+              "thread_cpu": 1260.951
+            }
+          ]
+        },
+        "locks": {
+          "polls": 227,
+          "max_gap_ms": 16.107,
+          "sampled_waits": []
+        }
+      }
+    ]
+  },
+  "phases": [
+    {
+      "command": 3.459,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.326, 0.326],
+        "medarchive_guard_card_box_membership_placement": [1, 0.034, 0.034],
+        "medarchive_guard_external_card_box_membership": [1, 0.039, 0.039],
+        "medarchive_guard_service_year": [1, 0.046, 0.046],
+        "medarchive_guard_transit_object_insert": [1, 0.006, 0.006],
+        "medarchive_history_actor": [2, 0.338, 0.338],
+        "medarchive_pack": [1, 1.622, 1.06],
+        "medarchive_register_card_command": [1, 3.241, 1.395]
+      },
+      "card": 386.176,
+      "membership": 392.12,
+      "remaining": 0.202,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 777.434, 777.434]
+      },
+      "commit_after_checks": 0.782
+    },
+    {
+      "command": 3.739,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.329, 0.329],
+        "medarchive_guard_card_box_membership_placement": [1, 0.045, 0.045],
+        "medarchive_guard_external_card_box_membership": [1, 0.04, 0.04],
+        "medarchive_guard_service_year": [1, 0.043, 0.043],
+        "medarchive_guard_transit_object_insert": [1, 0.005, 0.005],
+        "medarchive_history_actor": [2, 0.303, 0.303],
+        "medarchive_pack": [1, 1.864, 1.308],
+        "medarchive_register_card_command": [1, 3.499, 1.425]
+      },
+      "card": 369.863,
+      "membership": 405.067,
+      "remaining": 0.172,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 774.072, 774.072]
+      },
+      "commit_after_checks": 1.012
+    },
+    {
+      "command": 3.52,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.271, 0.271],
+        "medarchive_guard_card_box_membership_placement": [1, 0.074, 0.074],
+        "medarchive_guard_external_card_box_membership": [1, 0.04, 0.04],
+        "medarchive_guard_service_year": [1, 0.039, 0.039],
+        "medarchive_guard_transit_object_insert": [1, 0.005, 0.005],
+        "medarchive_history_actor": [2, 0.086, 0.086],
+        "medarchive_pack": [1, 1.719, 1.3],
+        "medarchive_register_card_command": [1, 2.985, 1.171]
+      },
+      "card": 374.03,
+      "membership": 375.482,
+      "remaining": 0.171,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 748.79, 748.79]
+      },
+      "commit_after_checks": 0.605
+    },
+    {
+      "command": 3.523,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.398, 0.398],
+        "medarchive_guard_card_box_membership_placement": [1, 0.043, 0.043],
+        "medarchive_guard_external_card_box_membership": [1, 0.043, 0.043],
+        "medarchive_guard_service_year": [1, 0.044, 0.044],
+        "medarchive_guard_transit_object_insert": [1, 0.01, 0.01],
+        "medarchive_history_actor": [2, 0.203, 0.203],
+        "medarchive_pack": [1, 1.591, 1.07],
+        "medarchive_register_card_command": [1, 3.25, 1.438]
+      },
+      "card": 395.112,
+      "membership": 422.082,
+      "remaining": 0.25,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 816.419, 816.419]
+      },
+      "commit_after_checks": 0.761
+    },
+    {
+      "command": 3.83,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.259, 0.259],
+        "medarchive_guard_card_box_membership_placement": [1, 0.034, 0.034],
+        "medarchive_guard_external_card_box_membership": [1, 0.04, 0.04],
+        "medarchive_guard_service_year": [1, 0.044, 0.044],
+        "medarchive_guard_transit_object_insert": [1, 0.005, 0.005],
+        "medarchive_history_actor": [2, 0.115, 0.115],
+        "medarchive_pack": [1, 2.023, 1.627],
+        "medarchive_register_card_command": [1, 3.609, 1.487]
+      },
+      "card": 416.94,
+      "membership": 388.406,
+      "remaining": 0.174,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 804.529, 804.529]
+      },
+      "commit_after_checks": 0.997
+    }
+  ]
+}
