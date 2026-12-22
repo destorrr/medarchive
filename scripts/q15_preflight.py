@@ -41,7 +41,7 @@ async def report(db, evidence=None):
             result["blockers"] = [dict(r) for r in await db.fetch(
                 (SQL / "0068_preflight.sql").read_text(encoding="utf-8"), *params)]
             return result
-        if revision not in ("0069_box_logistics", "0070_year_guards", "0071_service_year", "0072_history_view", "0073_archive_issue", "0074_request_results", "0075_central_receipt"):
+        if revision not in ("0069_box_logistics", "0070_year_guards", "0071_service_year", "0072_history_view", "0073_archive_issue", "0074_request_results", "0075_central_receipt", "0076_local_consistency"):
             raise ValueError("Unexpected revision")
         result["blockers"] = [dict(r) for r in await db.fetch(
             (SQL / "0070_preflight.sql").read_text(encoding="utf-8"), ORGANIZATION_TIMEZONE)]

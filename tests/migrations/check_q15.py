@@ -10,10 +10,11 @@ from uuid import UUID, uuid4
 from scripts.q15_preflight import report
 from tests.migrations.check_box_logistics import COMMANDS as BOX_COMMANDS, HEAD as BASE, MARKERS as PREVIOUS
 from tests.migrations.check_p00 import command, connect, runtime_boundary
+from tests.migrations.consistency import verify_consistency
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 GUARDS = "0070_year_guards"
-HEAD = "0075_central_receipt"
+HEAD = "0076_local_consistency"
 COMMANDS = BOX_COMMANDS - {
     "medarchive_grouped_fulfill_command(uuid,text,uuid,uuid,uuid,jsonb,uuid,uuid)"
 } | {
@@ -51,6 +52,13 @@ async def snapshot(db, revision):
     patches = PREVIOUS if revision == BASE else MARKERS if revision == HEAD else YEAR_MARKERS
     cat = await catalog(db, commands=COMMANDS if revision == HEAD else BOX_COMMANDS, patches=patches)
     async with db.transaction(isolation="repeatable_read", readonly=True):
+        if revision == HEAD:
+            await verify_consistency(db)
+            require(await db.fetchval("""
+                SELECT (SELECT count(*) FROM box_cycles)=2 AND EXISTS (
+                    SELECT FROM box_card_memberships m JOIN box_cycles c ON c.id=m.box_cycle_id
+                    WHERE m.box_id=c.box_id AND m.removed_at IS NOT NULL)
+            """), "missing legacy cycles or membership history")
         data = await fingerprints(db, cat)
     del data["alembic_version"]
     return data

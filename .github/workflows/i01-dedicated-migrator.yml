@@ -2,7 +2,7 @@ name: I01 dedicated Alembic principal integration
 
 on:
   push:
-    branches: [feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency, feature/i11-d01-deployment]
+    branches: [feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency, feature/i11-d01-deployment, feature/i11-e03b-db-performance]
   pull_request:
     branches: [feature/uat-refinement]
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
         run: |
           expected_head="$(python -c 'from alembic.config import Config; from alembic.script import ScriptDirectory; h=ScriptDirectory.from_config(Config("alembic.ini")).get_current_head(); assert h; print(h)')"
           test -n "$expected_head"
-          test "$expected_head" = 0075_central_receipt
+          test "$expected_head" = 0076_local_consistency
           echo "CURRENT_HEAD=$expected_head" >> "$GITHUB_ENV"
           echo "EXPECTED_ALEMBIC_HEAD=0067_system_units" >> "$GITHUB_ENV"
       - name: Bootstrap isolated database principals
@@ -396,7 +396,7 @@ jobs:
           psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $cutover$
           BEGIN
-            IF (SELECT version_num FROM public.alembic_version) <> '0075_central_receipt'
+            IF (SELECT version_num FROM public.alembic_version) <> '0076_local_consistency'
               OR to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
               OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard' AND tgenabled='O')
               OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
@@ -436,3 +436,5 @@ jobs:
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           python -m pip install -c constraints/ci-python312.txt -e '.[dev]'
           python -m tests.i11_recovery
+      - name: I11-E03B populated upgrade, rollback, equivalence and concurrent writers
+        run: PATH="/usr/lib/postgresql/16/bin:$PATH" python -m tests.i11_consistency

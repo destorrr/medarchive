@@ -47,7 +47,7 @@ def empty_cluster():
             run("pg_ctl", "-D", data, "-w", "stop", env=clean)
 
 
-def provision_reference(database, passwords, env):
+def provision_reference(database, passwords, env, *, revision="head"):
     """Same provisioning sequence as the operator, with synthetic LOGIN passwords."""
     run("createdb", "--template=template0", database, env=env)
     psql = ("psql", "-Xqw", "-d", database, "-v", "ON_ERROR_STOP=1")
@@ -57,7 +57,7 @@ def provision_reference(database, passwords, env):
     urls = {r: f"postgresql+asyncpg://{'' if r == 'postgres' else 'medarchive_'}{r}:{p}"
                f"@127.0.0.1:{env['PGPORT']}/{database}" for r, p in passwords.items()}
     clean = {k: v for k, v in env.items() if not k.startswith("PG")}
-    run(sys.executable, "-m", "alembic", "upgrade", "head",
+    run(sys.executable, "-m", "alembic", "upgrade", revision,
         env=dict(clean, MEDARCHIVE_MIGRATION_DATABASE_URL=urls["migrator"]))
     run(*psql, "-c", "SET ROLE medarchive_owner", "-f", "db/postgresql/grant-backup-read.sql", env=env)
     return urls
