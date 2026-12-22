@@ -14,6 +14,8 @@ import httpx
 from medarchive.config import Config
 from medarchive.main import create_app
 from tests.i11_lab import cluster, run
+from tests.i11_operator import fresh_restore
+from tests.i11_proxy import proxy_check
 from tests.i11_load import dsn, exercise, seed
 from tests.migrations.check_p00 import runtime_boundary
 from tests.migrations.p00_catalog import require
@@ -50,7 +52,7 @@ async def smoke(urls, password, target):
         require((await client.get("/packing")).status_code == 200, "restored packing")
 
 
-def recover(root, urls, env, password, mode):
+def recover(root, urls, env, password, mode, *, operator=False):
     target = "medarchive_restore_" + mode
     folder = root / mode
     key = root / "offline.key"
@@ -79,8 +81,11 @@ def recover(root, urls, env, password, mode):
         subprocess.run([sys.executable, "-m", "scripts.verify_restore", env["PGDATABASE"], target],
                        env=env, check=True)
         asyncio.run(smoke(urls, password, target))
-        return dict(mode=mode, bytes=archive.stat().st_size, backup_seconds=duration,
-                    restore_seconds=restored, restore_with_checks_seconds=time.monotonic()-start)
+        result = dict(mode=mode, bytes=archive.stat().st_size, backup_seconds=duration,
+                      restore_seconds=restored, restore_with_checks_seconds=time.monotonic()-start)
+        if operator:
+            fresh_restore(backup, archive, key, password, smoke, env)
+        return result
 
 
 def negative_restore(root, env):
@@ -105,9 +110,10 @@ def main():
         password = asyncio.run(seed(urls, 100, root, env))
         for secure in (True, False):
             asyncio.run(profile_check(urls["runtime"], password, secure))
+            asyncio.run(proxy_check(root, urls["runtime"], password, secure))
         asyncio.run(exercise(urls, password, 100, 1))
         for mode in ("plaintext", "age"):
-            print(json.dumps(recover(root, urls, env, password, mode)))
+            print(json.dumps(recover(root, urls, env, password, mode, operator=True)))
         negative_restore(root, env)
 
 

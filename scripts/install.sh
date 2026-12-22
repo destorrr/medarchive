@@ -41,6 +41,8 @@ MEDARCHIVE_BACKUP_MODE=age
 MEDARCHIVE_BACKUP_AGE_RECIPIENT=
 MEDARCHIVE_BACKUP_DIR=/var/lib/medarchive-backup/backups
 MEDARCHIVE_BACKUP_EXTERNAL_DIR=/mnt/medarchive/archives
+# Exact filename retained after the last successful D19 restore drill.
+MEDARCHIVE_BACKUP_RESTORED=
 ENV
 fi
 chown root:root "$runtime" "$backup"

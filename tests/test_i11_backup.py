@@ -1,3 +1,4 @@
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 import fcntl
 import os
@@ -145,3 +146,55 @@ def test_lock_bad_mode_and_unmounted_path(tmp_path):
     dump, = local.glob("*.dump")
     assert dump.read_bytes() == b"synthetic"
     assert not list(remote.iterdir()) and not list(local.glob(".partial-*"))
+
+
+@pytest.mark.parametrize("encrypted", [True, False])
+def test_expiration_never_empties_repository(tmp_path, encrypted):
+    last = archive(tmp_path, NOW-timedelta(days=500), encrypted)
+    stale = archive(tmp_path, NOW-timedelta(days=600), encrypted)
+    backup.rotate(tmp_path, NOW, encrypted)
+    backup.rotate(tmp_path, NOW+timedelta(days=500), encrypted)
+    assert last.read_bytes() == b"finished"
+    assert not stale.exists()
+
+
+def test_final_name_checked_after_publish(tmp_path, monkeypatch):
+    remote = tmp_path/"remote"
+    remote.mkdir()
+    source = archive(tmp_path, NOW)
+    old = archive(remote, NOW-timedelta(days=500))
+    publish = backup.publish
+
+    def corrupt(temp, final):
+        publish(temp, final)
+        final.write_bytes(b"damaged")
+
+    monkeypatch.setattr(backup, "publish", corrupt)
+    with pytest.raises(RuntimeError, match="published checksum"):
+        backup.transfer(source, remote, True)
+    assert list(remote.iterdir()) == [old]
+    assert source.read_bytes() == old.read_bytes() == b"finished"
+
+
+@pytest.mark.parametrize("reason", ["missing_pin", "late_unmount"])
+def test_failed_final_checks_keep_local_history(tmp_path, monkeypatch, reason):
+    remote = tmp_path / "remote"
+    remote.mkdir()
+    last = archive(tmp_path, NOW-timedelta(days=500))
+    older = archive(tmp_path, NOW-timedelta(days=600))
+    previous = archive(remote, NOW-timedelta(days=500))
+
+    @contextmanager
+    def destination(path, local):
+        yield remote
+        if reason == "late_unmount":
+            raise RuntimeError("mount changed")
+
+    monkeypatch.setattr(backup, "create", archive)
+    monkeypatch.setattr(backup, "external", destination)
+    monkeypatch.setattr(backup.os.path, "ismount", lambda path: True)
+    if reason == "missing_pin":
+        monkeypatch.setenv("MEDARCHIVE_BACKUP_RESTORED", "medarchive-20200101T000000Z.dump.age")
+    with pytest.raises(RuntimeError, match="not found|mount changed"):
+        backup.backup(tmp_path, remote, NOW, True)
+    assert all(p.read_bytes() == b"finished" for p in (last, older, previous))

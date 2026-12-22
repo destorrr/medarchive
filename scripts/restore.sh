@@ -7,10 +7,10 @@ if [[ $# != 2 || ! $2 =~ ^medarchive_restore_[a-z0-9_]{1,40}$ ]]; then
     exit 2
 fi
 archive=$1
-export PGDATABASE=$2
+target=$2
 [[ -s $archive && -f $archive && ! -L $archive ]]
 [[ $(pg_restore --version) == *" 16."* ]]
-[[ $(psql -XAt -d postgres -v ON_ERROR_STOP=1 -c 'SHOW server_version_num') == 16???? ]]
+[[ $(psql -XAtw -d postgres -v ON_ERROR_STOP=1 -c 'SHOW server_version_num') == 16???? ]]
 case "$archive" in
     *.dump.age)
         : "${MEDARCHIVE_RESTORE_IDENTITY:?Offline age identity required}"
@@ -23,8 +23,8 @@ case "$archive" in
     *) exit 2 ;;
 esac
 pg_restore --list "$archive" >/dev/null
-createdb --template=template0 "$PGDATABASE"
-psql -Xq -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../db/postgresql/provision-database.sql"
-pg_restore --exit-on-error --single-transaction --dbname="$PGDATABASE" "$archive"
-[[ $(psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM public.alembic_version') == 0075_central_receipt ]]
+createdb --no-password --maintenance-db=postgres --template=template0 "$target"
+psql -Xqw -d "$target" -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../db/postgresql/provision-database.sql"
+pg_restore --no-password --exit-on-error --single-transaction --dbname="$target" "$archive"
+[[ $(psql -XAtw -d "$target" -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM public.alembic_version') == 0075_central_receipt ]]
 echo 'Archive loaded. Keep isolated until catalog, data, privileges and smoke checks pass.'

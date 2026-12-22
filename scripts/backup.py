@@ -51,7 +51,9 @@ def buckets(stamp):
     return (day * 24 + stamp.hour, day, (day - 1) // 7, stamp.year * 12 + stamp.month)
 
 
-def rotate(folder, now, encrypted):
+def rotate(folder, now, encrypted, protected=()):
+    # Expiration alone must never empty a repository, even after years offline.
+    newest = True
     seen = set()
     current = buckets(now)
     for stamp, path in sorted(archives(folder, encrypted), reverse=True):
@@ -59,7 +61,8 @@ def rotate(folder, now, encrypted):
             continue
         slots = {(i, slot) for i, (slot, limit) in enumerate(zip(buckets(stamp), (48, 30, 12, 12)))
                  if current[i] - slot < limit}
-        if slots - seen:
+        if newest or slots - seen or path.name in protected:
+            newest = False
             seen.update(slots)
         else:
             path.unlink()
@@ -174,13 +177,50 @@ def transfer(source, folder, encrypted):
             shutil.copyfileobj(src, dst, 1024 * 1024)
             dst.flush()
             os.fsync(dst.fileno())
-        require(digest(source) == digest(staging), "external checksum mismatch")
-        publish(staging, folder / source.name)
+        expected = digest(source)
+        require(expected == digest(staging), "external checksum mismatch")
+        final = folder / source.name
+        publish(staging, final)
+        # Re-open the published name after both fsyncs. A failed check must
+        # never make a corrupt file look like the latest completed backup.
+        try:
+            require(digest(final) == expected, "published checksum mismatch")
+        except (OSError, RuntimeError):
+            final.rename(staging)
+            raise
 
 
 def age_seconds(folder, encrypted):
     latest = max((stamp for stamp, _ in archives(folder, encrypted)), default=None)
     return int(time.time() - latest.timestamp()) if latest else "unknown"
+
+
+def backup(folder, target, now, encrypted):
+    restored = os.getenv("MEDARCHIVE_BACKUP_RESTORED", "")
+    if restored:
+        match = NAME.fullmatch(restored)
+        require(match and bool(match[2]) == encrypted, "invalid restored archive name")
+        datetime.strptime(match[1], STAMP)
+
+    prior = max((path.name for stamp, path in archives(folder, encrypted) if stamp <= now), default=None)
+    source = create(folder, now, encrypted)
+    print(f"local={source.name} bytes={source.stat().st_size}", flush=True)
+    with external(target, folder) as remote:
+        previous = max((path.name for stamp, path in archives(remote, encrypted) if stamp <= now), default=None)
+        print("previous_external_age_seconds=", age_seconds(remote, encrypted), flush=True)
+        transfer(source, remote, encrypted)
+        require(remote.samefile(target) and os.path.ismount(target.parent), "external mount changed")
+        print("external_age_seconds=", age_seconds(remote, encrypted), flush=True)
+        if restored:
+            require(any(path.name == restored for repo in (folder, remote)
+                        for _, path in archives(repo, encrypted)), "restore-tested snapshot not found")
+        # Preserve the last external success on both sides. A newer local
+        # archive may only be the result of a failed transfer.
+        protected = {source.name, previous, prior, restored}
+        rotate(remote, now, encrypted, protected)
+    # This is deliberately outside the context: even a failed final mount
+    # check, close or remote rotation must leave local history intact.
+    rotate(folder, now, encrypted, protected)
 
 
 def main():
@@ -190,7 +230,7 @@ def main():
     mode = os.getenv("MEDARCHIVE_BACKUP_MODE", "age")
     require(mode in ("age", "plaintext"), "invalid MEDARCHIVE_BACKUP_MODE")
     encrypted = mode == "age"
-    folder = Path(os.getenv("MEDARCHIVE_BACKUP_DIR", "/var/lib/medarchive/backups"))
+    folder = Path(os.getenv("MEDARCHIVE_BACKUP_DIR", "/var/lib/medarchive-backup/backups"))
     target = Path(os.getenv("MEDARCHIVE_BACKUP_EXTERNAL_DIR", ""))
     require(folder.is_absolute() and folder.resolve() == folder, "invalid local directory")
     if not args.status:
@@ -205,14 +245,7 @@ def main():
     with (folder / ".backup.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         now = datetime.now(UTC).replace(microsecond=0)
-        source = create(folder, now, encrypted)
-        print(f"local={source.name} bytes={source.stat().st_size}", flush=True)
-        rotate(folder, now, encrypted)
-        with external(target, folder) as remote:
-            print("previous_external_age_seconds=", age_seconds(remote, encrypted), flush=True)
-            transfer(source, remote, encrypted)
-            print("external_age_seconds=", age_seconds(remote, encrypted), flush=True)
-            rotate(remote, now, encrypted)
+        backup(folder, target, now, encrypted)
 
 
 if __name__ == "__main__":

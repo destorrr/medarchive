@@ -432,7 +432,7 @@ jobs:
       - name: I11 isolated PostgreSQL 16, HTTP workers, both profiles and external recovery
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-16 postgresql-client-16 age
+          sudo apt-get install -y postgresql-16 postgresql-client-16 age nginx openssl
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           python -m pip install -c constraints/ci-python312.txt -e '.[dev]'
           python -m tests.i11_recovery
