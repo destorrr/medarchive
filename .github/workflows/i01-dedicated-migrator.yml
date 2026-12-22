@@ -438,3 +438,8 @@ jobs:
           python -m tests.i11_recovery
       - name: I11-E03B populated upgrade, rollback, equivalence and concurrent writers
         run: PATH="/usr/lib/postgresql/16/bin:$PATH" python -m tests.i11_consistency
+      - name: I11-E03B-FIX-01 writer isolation, HTTP deadlocks and five-way bulk smoke
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          python -m tests.i11_fix
+          python -m tests.i11_bulk
