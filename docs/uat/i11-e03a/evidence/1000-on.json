@@ -1,0 +1,427 @@
+{
+  "schema": "0075_central_receipt",
+  "initial": {
+    "cards": 1000,
+    "boxes": 100,
+    "users": 30,
+    "branches": 20,
+    "events": 4260
+  },
+  "jit_available": true,
+  "constraints": [
+    "CREATE CONSTRAINT TRIGGER trg_box_card_memberships_box_card_consistency AFTER INSERT OR DELETE OR UPDATE ON public.box_card_memberships DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION medarchive_assert_box_card_consistency()",
+    "CREATE CONSTRAINT TRIGGER trg_box_cycles_box_card_consistency AFTER INSERT OR DELETE OR UPDATE ON public.box_cycles DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION medarchive_assert_box_card_consistency()",
+    "CREATE CONSTRAINT TRIGGER trg_boxes_box_card_consistency AFTER INSERT OR DELETE OR UPDATE ON public.boxes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION medarchive_assert_box_card_consistency()",
+    "CREATE CONSTRAINT TRIGGER trg_cards_box_card_consistency AFTER INSERT OR DELETE OR UPDATE ON public.cards DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION medarchive_assert_box_card_consistency()"
+  ],
+  "settings": {
+    "jit": "on",
+    "jit_above_cost": "100000",
+    "shared_buffers": "128MB",
+    "work_mem": "4MB",
+    "synchronous_commit": "on"
+  },
+  "http": {
+    "single_login": {
+      "elapsed": 285.275,
+      "max_loop_gap": 267.007,
+      "requests": [
+        {
+          "sql": [
+            ["advisory", 2.4],
+            ["advisory", 0.175],
+            ["other", 1.546],
+            ["other", 1.071],
+            ["other", 0.964],
+            ["other", 1.437],
+            ["other", 0.421],
+            ["other", 1.779]
+          ],
+          "commit": 0.881,
+          "bcrypt": 262.323,
+          "cost": 12,
+          "wall": 285.069,
+          "thread_cpu": 274.686
+        }
+      ]
+    },
+    "pairs": [
+      [
+        {
+          "sql": [
+            ["other", 0.355],
+            ["other", 0.212],
+            ["other", 0.396],
+            ["other", 0.247],
+            ["other", 0.24],
+            ["other", 0.364],
+            ["other", 0.588],
+            ["other", 0.256],
+            ["command", 3.761],
+            ["other", 0.305]
+          ],
+          "commit": 3.555,
+          "wall": 16.345,
+          "thread_cpu": 7.593
+        },
+        {
+          "sql": [
+            ["other", 0.379],
+            ["other", 0.136],
+            ["other", 0.331],
+            ["other", 0.381],
+            ["other", 0.295],
+            ["other", 0.381],
+            ["other", 0.527],
+            ["other", 0.158],
+            ["command", 0.623],
+            ["other", 0.229]
+          ],
+          "commit": 0.762,
+          "wall": 10.762,
+          "thread_cpu": 8.301
+        }
+      ],
+      [
+        {
+          "sql": [
+            ["other", 0.268],
+            ["other", 0.139],
+            ["other", 0.25],
+            ["other", 0.183],
+            ["other", 0.212],
+            ["other", 0.534],
+            ["other", 0.865],
+            ["other", 0.211],
+            ["command", 3.293],
+            ["other", 0.384]
+          ],
+          "commit": 3.608,
+          "wall": 15.982,
+          "thread_cpu": 7.632
+        },
+        {
+          "sql": [
+            ["other", 0.552],
+            ["other", 0.17],
+            ["other", 0.306],
+            ["other", 0.32],
+            ["other", 0.243],
+            ["other", 0.399],
+            ["other", 0.519],
+            ["other", 0.197],
+            ["command", 0.659],
+            ["other", 0.222]
+          ],
+          "commit": 0.656,
+          "wall": 11.248,
+          "thread_cpu": 8.474
+        }
+      ],
+      [
+        {
+          "sql": [
+            ["other", 0.221],
+            ["other", 0.124],
+            ["other", 0.159],
+            ["other", 0.129],
+            ["other", 0.138],
+            ["other", 0.146],
+            ["other", 0.33],
+            ["other", 0.159],
+            ["command", 3.433],
+            ["other", 0.375]
+          ],
+          "commit": 4.917,
+          "wall": 15.989,
+          "thread_cpu": 7.103
+        },
+        {
+          "sql": [
+            ["other", 0.271],
+            ["other", 0.144],
+            ["other", 0.174],
+            ["other", 0.364],
+            ["other", 0.163],
+            ["other", 0.169],
+            ["other", 0.439],
+            ["other", 0.241],
+            ["command", 0.78],
+            ["other", 0.281]
+          ],
+          "commit": 0.816,
+          "wall": 10.4,
+          "thread_cpu": 7.992
+        }
+      ],
+      [
+        {
+          "sql": [
+            ["other", 0.252],
+            ["other", 0.142],
+            ["other", 0.181],
+            ["other", 0.188],
+            ["other", 0.136],
+            ["other", 0.3],
+            ["other", 0.593],
+            ["other", 0.243],
+            ["command", 3.562],
+            ["other", 0.313]
+          ],
+          "commit": 3.788,
+          "wall": 16.282,
+          "thread_cpu": 8.173
+        },
+        {
+          "sql": [
+            ["other", 0.339],
+            ["other", 0.281],
+            ["other", 0.212],
+            ["other", 0.257],
+            ["other", 0.246],
+            ["other", 0.217],
+            ["other", 0.517],
+            ["other", 0.202],
+            ["command", 0.567],
+            ["other", 0.228]
+          ],
+          "commit": 0.739,
+          "wall": 11.341,
+          "thread_cpu": 9.301
+        }
+      ],
+      [
+        {
+          "sql": [
+            ["other", 0.279],
+            ["other", 0.213],
+            ["other", 0.33],
+            ["other", 0.188],
+            ["other", 0.194],
+            ["other", 0.314],
+            ["other", 0.471],
+            ["other", 0.224],
+            ["command", 3.299],
+            ["other", 0.258]
+          ],
+          "commit": 4.029,
+          "wall": 16.525,
+          "thread_cpu": 8.283
+        },
+        {
+          "sql": [
+            ["other", 0.308],
+            ["other", 0.17],
+            ["other", 0.178],
+            ["other", 0.267],
+            ["other", 0.151],
+            ["other", 0.179],
+            ["other", 0.526],
+            ["other", 0.157],
+            ["command", 1.357],
+            ["other", 0.217]
+          ],
+          "commit": 0.696,
+          "wall": 9.984,
+          "thread_cpu": 7.915
+        }
+      ]
+    ],
+    "parallel": {
+      "result": [
+        {
+          "sql": [
+            ["other", 1.915],
+            ["other", 0.77],
+            ["other", 0.904],
+            ["other", 2.192],
+            ["other", 1.01],
+            ["other", 2.811],
+            ["other", 2.415],
+            ["other", 1.657],
+            ["command", 2.929],
+            ["other", 1.278]
+          ],
+          "commit": 12.662,
+          "wall": 58.818,
+          "thread_cpu": 45.589
+        },
+        {
+          "sql": [
+            ["other", 3.441],
+            ["other", 3.76],
+            ["other", 5.737],
+            ["other", 5.458],
+            ["other", 4.521],
+            ["other", 2.951],
+            ["other", 3.634],
+            ["other", 1.371],
+            ["command", 13.935],
+            ["other", 0.631]
+          ],
+          "commit": 8.348,
+          "wall": 77.302,
+          "thread_cpu": 48.149
+        },
+        {
+          "sql": [
+            ["other", 4.663],
+            ["other", 4.02],
+            ["other", 4.916],
+            ["other", 5.1],
+            ["other", 3.992],
+            ["other", 3.377],
+            ["other", 2.511],
+            ["other", 2.299],
+            ["command", 22.915],
+            ["other", 0.873]
+          ],
+          "commit": 6.675,
+          "wall": 81.276,
+          "thread_cpu": 48.198
+        },
+        {
+          "sql": [
+            ["other", 6.502],
+            ["other", 4.966],
+            ["other", 6.547],
+            ["other", 2.004],
+            ["other", 1.692],
+            ["other", 3.535],
+            ["other", 6.234],
+            ["other", 0.764],
+            ["command", 20.313],
+            ["other", 1.237]
+          ],
+          "commit": 12.587,
+          "wall": 85.9,
+          "thread_cpu": 49.172
+        },
+        {
+          "sql": [
+            ["other", 4.087],
+            ["other", 3.874],
+            ["other", 5.091],
+            ["other", 4.556],
+            ["other", 4.332],
+            ["other", 1.755],
+            ["other", 2.522],
+            ["other", 2.025],
+            ["command", 23.498],
+            ["other", 1.709]
+          ],
+          "commit": 9.414,
+          "wall": 83.052,
+          "thread_cpu": 47.771
+        }
+      ],
+      "locks": {
+        "polls": 11,
+        "max_gap_ms": 21.476,
+        "sampled_waits": []
+      }
+    }
+  },
+  "phases": [
+    {
+      "command": 3.518,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.333, 0.333],
+        "medarchive_guard_card_box_membership_placement": [1, 0.277, 0.277],
+        "medarchive_guard_external_card_box_membership": [1, 0.041, 0.041],
+        "medarchive_guard_service_year": [1, 0.036, 0.036],
+        "medarchive_guard_transit_object_insert": [1, 0.004, 0.004],
+        "medarchive_history_actor": [2, 0.286, 0.286],
+        "medarchive_pack": [1, 1.976, 1.187],
+        "medarchive_register_card_command": [1, 3.17, 1.006]
+      },
+      "card": 1.638,
+      "membership": 1.43,
+      "remaining": 0.083,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 2.736, 2.736]
+      },
+      "commit_after_checks": 0.564
+    },
+    {
+      "command": 3.775,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.255, 0.255],
+        "medarchive_guard_card_box_membership_placement": [1, 0.033, 0.033],
+        "medarchive_guard_external_card_box_membership": [1, 0.038, 0.038],
+        "medarchive_guard_service_year": [1, 0.085, 0.085],
+        "medarchive_guard_transit_object_insert": [1, 0.006, 0.006],
+        "medarchive_history_actor": [2, 0.285, 0.285],
+        "medarchive_pack": [1, 1.734, 1.268],
+        "medarchive_register_card_command": [1, 2.91, 0.939]
+      },
+      "card": 4.089,
+      "membership": 3.654,
+      "remaining": 0.152,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 5.475, 5.475]
+      },
+      "commit_after_checks": 1.103
+    },
+    {
+      "command": 5.199,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.369, 0.369],
+        "medarchive_guard_card_box_membership_placement": [1, 0.035, 0.035],
+        "medarchive_guard_external_card_box_membership": [1, 0.168, 0.168],
+        "medarchive_guard_service_year": [1, 0.097, 0.097],
+        "medarchive_guard_transit_object_insert": [1, 0.006, 0.006],
+        "medarchive_history_actor": [2, 0.145, 0.145],
+        "medarchive_pack": [1, 2.426, 1.816],
+        "medarchive_register_card_command": [1, 4.85, 2.216]
+      },
+      "card": 1.678,
+      "membership": 1.599,
+      "remaining": 0.133,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 2.906, 2.906]
+      },
+      "commit_after_checks": 1.038
+    },
+    {
+      "command": 2.667,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.25, 0.25],
+        "medarchive_guard_card_box_membership_placement": [1, 0.035, 0.035],
+        "medarchive_guard_external_card_box_membership": [1, 0.038, 0.038],
+        "medarchive_guard_service_year": [1, 0.034, 0.034],
+        "medarchive_guard_transit_object_insert": [1, 0.005, 0.005],
+        "medarchive_history_actor": [2, 0.079, 0.079],
+        "medarchive_pack": [1, 1.336, 0.977],
+        "medarchive_register_card_command": [1, 2.484, 1.066]
+      },
+      "card": 1.738,
+      "membership": 9.118,
+      "remaining": 2.989,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 7.179, 7.179]
+      },
+      "commit_after_checks": 1.673
+    },
+    {
+      "command": 3.903,
+      "immediate": {
+        "medarchive_guard_box_membership_mutation": [1, 0.386, 0.386],
+        "medarchive_guard_card_box_membership_placement": [1, 0.078, 0.078],
+        "medarchive_guard_external_card_box_membership": [1, 0.043, 0.043],
+        "medarchive_guard_service_year": [1, 0.041, 0.041],
+        "medarchive_guard_transit_object_insert": [1, 0.005, 0.005],
+        "medarchive_history_actor": [2, 0.121, 0.121],
+        "medarchive_pack": [1, 2.098, 1.545],
+        "medarchive_register_card_command": [1, 3.654, 1.434]
+      },
+      "card": 1.76,
+      "membership": 1.587,
+      "remaining": 0.162,
+      "deferred": {
+        "medarchive_assert_box_card_consistency": [2, 3.09, 3.09]
+      },
+      "commit_after_checks": 1.239
+    }
+  ]
+}
