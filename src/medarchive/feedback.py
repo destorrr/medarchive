@@ -1,6 +1,8 @@
 """Presentation of web errors. Only explicit, non-secret fields survive a rejected POST."""
 from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException
 
 
@@ -16,7 +18,7 @@ def reject_field(request, field, message, **values):
 
 
 def install_feedback(app):
-    def error_page(request, status, headers=None):
+    def error_page(request, status, headers=None, *, message=None, packing_box=None):
         messages = {
             401: "Сеанс завершён. Войдите снова.",
             403: "У вас нет доступа к этой операции.",
@@ -27,9 +29,23 @@ def install_feedback(app):
         return app.state.templates.TemplateResponse(
             request=request, name="access_error.html", status_code=status,
             context={"status": status, "fragment": request.headers.get("hx-request") == "true",
-                     "message": messages.get(status, "Не удалось выполнить операцию.")},
+                     "packing_box": packing_box,
+                     "message": message or messages.get(status, "Не удалось выполнить операцию.")},
             headers={**(headers or {}), "Cache-Control": "no-store", "Vary": "Accept, HX-Request"},
         )
+
+    @app.exception_handler(DBAPIError)
+    async def database_error(request, exc):
+        # PostgreSQL has aborted this transaction, including on deferred COMMIT.
+        # Leave other failures (including uncertain commit outcomes) alone.
+        if getattr(exc.orig, "sqlstate", None) != "40P01":
+            raise exc
+        message = "Конфликт одновременных изменений. Повторите операцию."
+        headers = {"Cache-Control": "no-store", "X-Medarchive-Conflict": "retry"}
+        if wants_html(request):
+            return error_page(request, 409, headers, message=message,
+                              packing_box=getattr(request.state, "packing_box", None))
+        return JSONResponse({"detail": message}, status_code=409, headers=headers)
 
     @app.exception_handler(HTTPException)
     async def http_error(request, exc):

@@ -199,6 +199,17 @@ def request_checks(page, url, role, query, measure):
         page.locator("#draft-composition button").first.click()
         expect(page.locator("#draft-summary")).to_contain_text(f"Карт: {n}")
         expect(add).to_have_count(2-n)
+    # The server confirms rollback only on a tagged 409. Same form and C01 key survive.
+    key = page.locator('#co-matches input[name="command_id"]').first
+    before = key.input_value()
+    page.route("**/requests/grouped/edit", lambda route: route.fulfill(
+        status=409, headers={"X-Medarchive-Conflict": "retry"}), times=1)
+    add.first.click()
+    expect(page.locator("#draft-feedback")).to_contain_text("Повторите операцию")
+    expect(page.locator("#query")).to_have_value(query)
+    expect(page.locator("#query")).to_be_editable()
+    expect(add.first).to_be_enabled()
+    expect(key).to_have_value(before)
     page.route("**/requests/grouped/edit", lambda route: route.abort(), times=1)
     add.first.click()
     expect(page.locator("#draft-feedback")).to_contain_text("Результат операции неизвестен")

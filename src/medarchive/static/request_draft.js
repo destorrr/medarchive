@@ -48,6 +48,14 @@
                 method: 'POST', body, credentials: 'same-origin', cache: 'no-store',
                 signal: controller.signal,
             });
+            if (!response.redirected && response.status === 409 &&
+                response.headers.get('X-Medarchive-Conflict') === 'retry') {
+                feedbackMessage('Конфликт одновременных изменений. Повторите операцию.', 'error');
+                for (const [button, disabled] of controls) if (button.isConnected) button.disabled = disabled;
+                field.readOnly = false;
+                field.focus({preventScroll: true});
+                return;
+            }
             const destination = new URL(response.url);
             if (!response.ok || destination.origin !== location.origin ||
                 destination.pathname !== '/requests/grouped' ||
