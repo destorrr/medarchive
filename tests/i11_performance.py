@@ -1,4 +1,4 @@
-"""I11-E03A. Opt-in diagnostic only. No external URL, no production data."""
+"""I11-E03B. Opt-in diagnostic only. No external URL, no production data."""
 import argparse
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
@@ -275,12 +275,14 @@ async def plans(urls, name, args):
     finally:
         await admin.close()
     db = await asyncpg.connect(dsn(urls["runtime"]))
-    nested, identity = [], []
+    nested, identity, lookups = [], [], []
 
     def capture(conn, message):
         sql = message.message
         if "Query Text:" in sql and "b.status='written_off'" in sql and "box_card_memberships m" in sql:
             nested.append(sql)
+        if "Query Text:" in sql and "SELECT m.box_id FROM public.box_card_memberships m" in sql and "ANY(card_ids)" in sql:
+            lookups.append(sql)
         if "Query Text:" in sql and "card_number=p_number" in sql and "FOR UPDATE" in sql:
             identity.append(sql)
 
@@ -288,8 +290,7 @@ async def plans(urls, name, args):
         return "\n".join(r[0] for r in await db.fetch("EXPLAIN (ANALYZE, BUFFERS) " + sql, *values))
 
     try:
-        source = await db.fetchval("SELECT prosrc FROM pg_proc WHERE oid=$1::regprocedure", CHECK+"()")
-        predicate = source.split("IF EXISTS (", 1)[1].split(") THEN", 1)[0].strip()
+        predicate = Path("migrations/sql/0076_box_card_violations.sql").read_text()
         db.add_log_listener(capture)
         tx = db.transaction()
         await tx.start()
@@ -298,6 +299,9 @@ async def plans(urls, name, args):
         await tx.rollback()
         db.remove_log_listener(capture)
         require(len(nested) == 2, "missing nested plans")
+        require(len(lookups) == 2, "missing lock lookup plans")
+        require(all("uq_card_one_active_box" in p and "Seq Scan on box_card_memberships" not in p
+                    for p in nested + lookups), "non-local membership plan")
         check = await explain("SELECT EXISTS (" + predicate + ")")
         require(len(identity) == 1, "missing identity plan")
         box = await explain("""
@@ -305,7 +309,8 @@ async def plans(urls, name, args):
             WHERE m.box_id=$1 AND m.removed_at IS NULL ORDER BY c.card_number
         """, args[1])
         sections = [("command", command), ("identity", identity[0]), ("box", box),
-                    ("consistency", check), ("nested 1", nested[0]), ("nested 2", nested[1])]
+                    ("offline diagnostic", check), ("lookup 1", lookups[0]), ("lookup 2", lookups[1]),
+                    ("nested 1", nested[0]), ("nested 2", nested[1])]
         return "\n\n".join(f"--- {label} ---\n{plan}" for label, plan in sections) + "\n"
     finally:
         await db.close()
@@ -341,11 +346,27 @@ async def probe(urls, name, jit, count, password):
     return dict(settings=settings, http=profile, phases=phases), await plans(urls, name, args())
 
 
+def report_json(result):
+    # Keep raw samples lossless but group long numeric vectors for review.
+    content = json.dumps(result, indent=2)
+    compact = re.sub(r"\[[^\[\]{}]{1,140}\]", lambda m: json.dumps(json.loads(m[0])), content)
+
+    def wrap(match):
+        values = json.loads(match[0])
+        return "[\n        " + ",\n        ".join(
+            json.dumps(values[i:i+8])[1:-1] for i in range(0, len(values), 8)
+        ) + "\n      ]"
+
+    compact = re.sub(r"\[[\d.,\s]{141,}\]", wrap, compact)
+    require(json.loads(compact) == result, "lossless report")
+    return compact + "\n"
+
+
 async def measure(urls, password, count, out):
     admin = await asyncpg.connect(dsn(urls["postgres"]))
     try:
         version = await admin.fetchval("SELECT version_num FROM alembic_version")
-        require(version == "0075_central_receipt", "review instrumentation for new schema")
+        require(version == "0076_local_consistency", "review instrumentation for new schema")
         triggers = await admin.fetch("""
             SELECT pg_get_triggerdef(oid) FROM pg_trigger
             WHERE tgfoid='medarchive_assert_box_card_consistency()'::regprocedure
@@ -372,19 +393,19 @@ async def measure(urls, password, count, out):
                 require(await db.fetchval("SHOW jit") == jit, "load JIT setting")
             finally:
                 await db.close()
-            result["load"] = await exercise(load, password, count, 5)
+            result["load"] = await exercise(load, password, count, 5, raw=True)
             require(result["load"]["overall"]["n"] == 185 and
                     result["load"]["totals"]["events"] == 418610, "reference workload")
+        extended = await clone(urls, "extended_" + jit, jit)
+        result["extended"] = await exercise(extended, password, count, 100, raw=True)
+        require(result["extended"]["overall"]["n"] == 3510 and
+                result["extended"]["totals"]["events"] == initial["events"] + 1000, "extended workload")
         name = "trace_" + jit
         trace = await clone(urls, name, jit)
         profile, plans_text = await probe(trace, name, jit, count, password)
         result.update(profile)
         with (out / f"{count}-{jit}.json").open("x") as stream:
-            # Keep short vectors on one line for reviewing the raw measurements.
-            content = json.dumps(result, indent=2)
-            compact = re.sub(r"\[[^\[\]{}]{1,140}\]", lambda m: json.dumps(json.loads(m[0])), content)
-            require(json.loads(compact) == result, "lossless report")
-            stream.write(compact + "\n")
+            stream.write(report_json(result))
         with (out / f"{count}-{jit}.txt").open("x") as stream:
             for line in plans_text.splitlines():
                 print(line.rstrip(), file=stream)

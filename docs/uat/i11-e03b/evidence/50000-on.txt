@@ -1,0 +1,172 @@
+--- command ---
+Result  (cost=0.00..0.26 rows=1 width=32) (actual time=15.261..15.261 rows=1 loops=1)
+  Buffers: shared hit=2652 read=2 dirtied=2
+Planning Time: 0.036 ms
+Execution Time: 15.302 ms
+
+--- identity ---
+duration: 0.016 ms  plan:
+Query Text: SELECT *        FROM public.cards WHERE card_number=p_number AND full_name=p_name
+        AND date_of_birth=p_birth AND service_year=b.service_year AND origin_branch_id=a.branch_id FOR UPDATE
+LockRows  (cost=0.41..8.45 rows=1 width=276) (actual time=0.016..0.016 rows=0 loops=1)
+  Buffers: shared hit=3
+  ->  Index Scan using uq_card_identity on cards  (cost=0.41..8.44 rows=1 width=276) (actual time=0.015..0.015 rows=0 loops=1)
+        Index Cond: ((card_number = '3409d27d-6db2-4d8b-a4ee-3198b08a89f4'::text) AND (full_name = 'Тест Синтетика'::text) AND (date_of_birth = '1990-01-01'::date) AND (service_year = 2025) AND (origin_branch_id = '0a991524-4236-4ec7-b85e-b9b316b155f9'::uuid))
+        Buffers: shared hit=3
+
+--- box ---
+Sort  (cost=1012.41..1012.66 rows=100 width=270) (actual time=0.267..0.271 rows=113 loops=1)
+  Sort Key: c.card_number
+  Sort Method: quicksort  Memory: 46kB
+  Buffers: shared hit=348
+  ->  Nested Loop  (cost=5.61..1009.08 rows=100 width=270) (actual time=0.021..0.185 rows=113 loops=1)
+        Buffers: shared hit=345
+        ->  Bitmap Heap Scan on box_card_memberships m  (cost=5.32..270.33 rows=100 width=16) (actual time=0.015..0.028 rows=113 loops=1)
+              Recheck Cond: ((box_id = 'e4ec09d9-1439-46cf-92fe-dc7509df3bd8'::uuid) AND (removed_at IS NULL))
+              Heap Blocks: exact=4
+              Buffers: shared hit=6
+              ->  Bitmap Index Scan on ix_memberships_box  (cost=0.00..5.29 rows=100 width=0) (actual time=0.010..0.010 rows=114 loops=1)
+                    Index Cond: ((box_id = 'e4ec09d9-1439-46cf-92fe-dc7509df3bd8'::uuid) AND (removed_at IS NULL))
+                    Buffers: shared hit=2
+        ->  Index Scan using cards_pkey on cards c  (cost=0.29..7.39 rows=1 width=270) (actual time=0.001..0.001 rows=1 loops=113)
+              Index Cond: (id = m.card_id)
+              Buffers: shared hit=339
+Planning:
+  Buffers: shared hit=11
+Planning Time: 0.226 ms
+Execution Time: 0.349 ms
+
+--- offline diagnostic ---
+Result  (cost=1.07..1.08 rows=1 width=1) (actual time=95.147..95.149 rows=1 loops=1)
+  Buffers: shared hit=152169
+  InitPlan 1 (returns $2)
+    ->  Nested Loop  (cost=0.57..24656.19 rows=49367 width=0) (actual time=95.145..95.147 rows=0 loops=1)
+          Join Filter: ((b.status = 'written_off'::text) OR ((b.packing_mode = 'initial'::text) AND (c.service_year <> b.service_year)) OR ((b.current_location_id IS NOT NULL) AND ((c.current_location_id IS DISTINCT FROM b.current_location_id) OR (c.current_shipment_id IS NOT NULL))) OR ((b.current_shipment_id IS NOT NULL) AND ((c.current_shipment_id IS DISTINCT FROM b.current_shipment_id) OR (c.current_location_id IS NOT NULL))))
+          Rows Removed by Join Filter: 50017
+          Buffers: shared hit=152169
+          ->  Nested Loop  (cost=0.28..2511.60 rows=49978 width=67) (actual time=0.019..26.186 rows=50017 loops=1)
+                Buffers: shared hit=2118
+                ->  Seq Scan on box_card_memberships m  (cost=0.00..1117.78 rows=49978 width=32) (actual time=0.009..11.000 rows=50017 loops=1)
+                      Filter: (removed_at IS NULL)
+                      Buffers: shared hit=618
+                ->  Memoize  (cost=0.28..0.30 rows=1 width=67) (actual time=0.000..0.000 rows=1 loops=50017)
+                      Cache Key: m.box_id
+                      Cache Mode: logical
+                      Hits: 49517  Misses: 500  Evictions: 0  Overflows: 0  Memory Usage: 81kB
+                      Buffers: shared hit=1500
+                      ->  Index Scan using boxes_pkey on boxes b  (cost=0.27..0.29 rows=1 width=67) (actual time=0.001..0.001 rows=1 loops=500)
+                            Index Cond: (id = m.box_id)
+                            Buffers: shared hit=1500
+          ->  Index Scan using cards_pkey on cards c  (cost=0.29..0.42 rows=1 width=52) (actual time=0.001..0.001 rows=1 loops=50017)
+                Index Cond: (id = m.card_id)
+                Buffers: shared hit=150051
+Planning:
+  Buffers: shared hit=19
+Planning Time: 0.293 ms
+Execution Time: 95.305 ms
+
+--- lookup 1 ---
+duration: 0.007 ms  plan:
+Query Text: box_ids := box_ids || ARRAY(
+            SELECT m.box_id FROM public.box_card_memberships m
+            WHERE m.card_id = ANY(card_ids) AND m.removed_at IS NULL
+        )
+Result  (cost=8.31..8.32 rows=1 width=32) (actual time=0.006..0.006 rows=1 loops=1)
+  Buffers: shared hit=3
+  InitPlan 1 (returns $0)
+    ->  Index Scan using uq_card_one_active_box on box_card_memberships m  (cost=0.29..8.31 rows=1 width=16) (actual time=0.003..0.004 rows=1 loops=1)
+          Index Cond: (card_id = ANY ('{0d3cf600-9901-4699-aefc-5e40a3a3bf16}'::uuid[]))
+          Buffers: shared hit=3
+
+--- lookup 2 ---
+duration: 0.013 ms  plan:
+Query Text: box_ids := box_ids || ARRAY(
+            SELECT m.box_id FROM public.box_card_memberships m
+            WHERE m.card_id = ANY(card_ids) AND m.removed_at IS NULL
+        )
+Result  (cost=8.31..8.32 rows=1 width=32) (actual time=0.012..0.012 rows=1 loops=1)
+  Buffers: shared hit=3
+  InitPlan 1 (returns $0)
+    ->  Index Scan using uq_card_one_active_box on box_card_memberships m  (cost=0.29..8.31 rows=1 width=16) (actual time=0.010..0.010 rows=1 loops=1)
+          Index Cond: (card_id = ANY ('{0d3cf600-9901-4699-aefc-5e40a3a3bf16}'::uuid[]))
+          Buffers: shared hit=3
+
+--- nested 1 ---
+duration: 0.021 ms  plan:
+Query Text: SELECT EXISTS (
+            SELECT m.id AS membership_id, m.card_id, m.box_id
+FROM public.box_card_memberships m
+JOIN public.boxes b ON b.id = m.box_id
+JOIN public.cards c ON c.id = m.card_id
+WHERE m.removed_at IS NULL
+  AND (
+    b.status='written_off' OR
+    (b.packing_mode='initial' AND c.service_year<>b.service_year)
+    OR (b.current_location_id IS NOT NULL AND (
+        c.current_location_id IS DISTINCT FROM b.current_location_id
+        OR c.current_shipment_id IS NOT NULL
+    ))
+    OR (b.current_shipment_id IS NOT NULL AND (
+        c.current_shipment_id IS DISTINCT FROM b.current_shipment_id
+        OR c.current_location_id IS NOT NULL
+    ))
+  ) AND m.card_id = ANY(card_ids)
+        )
+Result  (cost=24.93..24.94 rows=1 width=1) (actual time=0.020..0.021 rows=1 loops=1)
+  Buffers: shared hit=9
+  InitPlan 1 (returns $2)
+    ->  Nested Loop  (cost=0.85..24.93 rows=1 width=0) (actual time=0.020..0.020 rows=0 loops=1)
+          Join Filter: ((b.status = 'written_off'::text) OR ((b.packing_mode = 'initial'::text) AND (c.service_year <> b.service_year)) OR ((b.current_location_id IS NOT NULL) AND ((c.current_location_id IS DISTINCT FROM b.current_location_id) OR (c.current_shipment_id IS NOT NULL))) OR ((b.current_shipment_id IS NOT NULL) AND ((c.current_shipment_id IS DISTINCT FROM b.current_shipment_id) OR (c.current_location_id IS NOT NULL))))
+          Rows Removed by Join Filter: 1
+          Buffers: shared hit=9
+          ->  Nested Loop  (cost=0.58..16.62 rows=1 width=52) (actual time=0.012..0.013 rows=1 loops=1)
+                Buffers: shared hit=6
+                ->  Index Scan using uq_card_one_active_box on box_card_memberships m  (cost=0.29..8.31 rows=1 width=32) (actual time=0.005..0.005 rows=1 loops=1)
+                      Index Cond: (card_id = ANY ('{0d3cf600-9901-4699-aefc-5e40a3a3bf16}'::uuid[]))
+                      Buffers: shared hit=3
+                ->  Index Scan using cards_pkey on cards c  (cost=0.29..8.31 rows=1 width=52) (actual time=0.005..0.005 rows=1 loops=1)
+                      Index Cond: (id = m.card_id)
+                      Buffers: shared hit=3
+          ->  Index Scan using boxes_pkey on boxes b  (cost=0.27..8.29 rows=1 width=67) (actual time=0.005..0.005 rows=1 loops=1)
+                Index Cond: (id = m.box_id)
+                Buffers: shared hit=3
+
+--- nested 2 ---
+duration: 0.024 ms  plan:
+Query Text: SELECT EXISTS (
+            SELECT m.id AS membership_id, m.card_id, m.box_id
+FROM public.box_card_memberships m
+JOIN public.boxes b ON b.id = m.box_id
+JOIN public.cards c ON c.id = m.card_id
+WHERE m.removed_at IS NULL
+  AND (
+    b.status='written_off' OR
+    (b.packing_mode='initial' AND c.service_year<>b.service_year)
+    OR (b.current_location_id IS NOT NULL AND (
+        c.current_location_id IS DISTINCT FROM b.current_location_id
+        OR c.current_shipment_id IS NOT NULL
+    ))
+    OR (b.current_shipment_id IS NOT NULL AND (
+        c.current_shipment_id IS DISTINCT FROM b.current_shipment_id
+        OR c.current_location_id IS NOT NULL
+    ))
+  ) AND m.card_id = ANY(card_ids)
+        )
+Result  (cost=24.93..24.94 rows=1 width=1) (actual time=0.023..0.023 rows=1 loops=1)
+  Buffers: shared hit=9
+  InitPlan 1 (returns $2)
+    ->  Nested Loop  (cost=0.85..24.93 rows=1 width=0) (actual time=0.022..0.022 rows=0 loops=1)
+          Join Filter: ((b.status = 'written_off'::text) OR ((b.packing_mode = 'initial'::text) AND (c.service_year <> b.service_year)) OR ((b.current_location_id IS NOT NULL) AND ((c.current_location_id IS DISTINCT FROM b.current_location_id) OR (c.current_shipment_id IS NOT NULL))) OR ((b.current_shipment_id IS NOT NULL) AND ((c.current_shipment_id IS DISTINCT FROM b.current_shipment_id) OR (c.current_location_id IS NOT NULL))))
+          Rows Removed by Join Filter: 1
+          Buffers: shared hit=9
+          ->  Nested Loop  (cost=0.58..16.62 rows=1 width=52) (actual time=0.015..0.016 rows=1 loops=1)
+                Buffers: shared hit=6
+                ->  Index Scan using uq_card_one_active_box on box_card_memberships m  (cost=0.29..8.31 rows=1 width=32) (actual time=0.008..0.008 rows=1 loops=1)
+                      Index Cond: (card_id = ANY ('{0d3cf600-9901-4699-aefc-5e40a3a3bf16}'::uuid[]))
+                      Buffers: shared hit=3
+                ->  Index Scan using cards_pkey on cards c  (cost=0.29..8.31 rows=1 width=52) (actual time=0.006..0.006 rows=1 loops=1)
+                      Index Cond: (id = m.card_id)
+                      Buffers: shared hit=3
+          ->  Index Scan using boxes_pkey on boxes b  (cost=0.27..8.29 rows=1 width=67) (actual time=0.004..0.004 rows=1 loops=1)
+                Index Cond: (id = m.box_id)
+                Buffers: shared hit=3
