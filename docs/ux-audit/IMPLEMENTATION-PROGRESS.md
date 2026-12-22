@@ -987,3 +987,7 @@ Local owner acceptance follow-up: system unit (archive/CO) deactivation refusal 
 Owner accepted administrator V6 in first approximation on 2026-12-05 after local corrections; 3ff2097 Foundation #2197/#2198 and Dedicated #470 passed. Close current administrator implementation/initial acceptance; previously recorded noncritical items remain deferred. Resume analytics V5 only. Complete storage navigation for all authorized analytics users, selected section/shelf and view styling, basic browser navigation and map/table captures. Existing server authorization unchanged. CI and owner visual acceptance of analytics pending. No schema or approved prototype changes.
 
 Analytics V5 owner local acceptance: move existing permission-gated analytics entry on archive and CO home screens into the shared account header, identical markup to administrator link; remove duplicate main-content button. Existing server authorization unchanged. Tests cover no grant and granted access for both roles, plus CO revocation. Scope limited to home pages where existing analytics_allowed context is available; other operational screens unchanged. CI pending.
+
+## I11-E03B · Ветка feature/i11-e03b-db-performance
+
+От 677a2b04 после независимого принятия #25. [Переход 0075 → 0076, локальные испытания, планы и риски](../uat/i11-e03b/README.md). Контроль отложен до конца транзакции по умолчанию. Реализация передана на проверку без изменения авторизации, маршрутов и ролей. Требуются независимое ревью и оба CI.
