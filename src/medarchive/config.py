@@ -3,6 +3,16 @@ import os
 from dataclasses import dataclass, field
 
 
+def _secure_cookie() -> bool | None:
+    raw = os.getenv("MEDARCHIVE_COOKIE_SECURE")
+    if raw is None:
+        return None
+    value = raw.strip().lower()
+    if value not in {"1", "true", "yes", "on", "0", "false", "no", "off"}:
+        raise ValueError("Invalid MEDARCHIVE_COOKIE_SECURE")
+    return value in {"1", "true", "yes", "on"}
+
+
 @dataclass
 class Config:
     database_url: str = field(
@@ -21,15 +31,20 @@ class Config:
     environment: str = field(
         default_factory=lambda: os.environ.get("MEDARCHIVE_ENVIRONMENT", "development").strip().lower()
     )
-    cookie_secure: bool = field(
-        default_factory=lambda: os.environ.get("MEDARCHIVE_COOKIE_SECURE", "false").strip().lower()
-        in {"1", "true", "yes", "on"}
-    )
+    cookie_secure: bool | None = field(default_factory=_secure_cookie)
     secret_key: str | None = field(
         default_factory=lambda: os.environ.get("MEDARCHIVE_SECRET_KEY")
     )
 
+    transport: str = field(default_factory=lambda: os.getenv("MEDARCHIVE_TRANSPORT", "https"))
+
     def __post_init__(self) -> None:
+        if self.transport not in {"https", "http"}:
+            raise ValueError("MEDARCHIVE_TRANSPORT must be https or http")
+        if self.transport == "http" and self.environment != "production":
+            raise ValueError("MEDARCHIVE_TRANSPORT=http requires the production profile")
+        if self.environment != "production" and self.cookie_secure is None:
+            self.cookie_secure = False
         if self.auth_backend != "postgresql":
             raise ValueError("MEDARCHIVE_AUTH_BACKEND must be postgresql; SQLite is retired")
         if self.environment not in {"development", "test", "production"}:
@@ -41,11 +56,11 @@ class Config:
         if self.auth_backend == "postgresql":
             self.effective_database_url
         if self.environment == "production" and self.auth_backend == "postgresql":
-            if not self.cookie_secure:
+            if self.cookie_secure is not (self.transport == "https"):
                 raise ValueError(
-                    "MEDARCHIVE_COOKIE_SECURE=true is required for PostgreSQL production authentication"
+                    "MEDARCHIVE_COOKIE_SECURE must explicitly match MEDARCHIVE_TRANSPORT"
                 )
-            if self.secret_key is None or len(self.secret_key) < 32:
+            if self.secret_key is None or len(self.secret_key.strip()) < 32:
                 raise ValueError(
                     "MEDARCHIVE_SECRET_KEY must contain at least 32 characters for PostgreSQL production authentication"
                 )

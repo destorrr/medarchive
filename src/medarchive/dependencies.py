@@ -5,6 +5,7 @@ import uuid
 from collections.abc import AsyncIterator
 
 from fastapi import Request, HTTPException, Depends
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from medarchive.config import Config
@@ -20,6 +21,11 @@ _auth: AuthService | None = None
 
 def init_dependencies(config: Config) -> None:
     global _pg_db, _auth
+    if config.environment == "production":
+        url = make_url(config.effective_database_url)
+        if (url.username != "medarchive_runtime" or not url.password or not url.host
+                or not url.database or url.query or url.port == 0):
+            raise ValueError("Production requires a dedicated medarchive_runtime URL")
     _pg_db = PostgreSQLDatabase(config.effective_database_url)
     _auth = AuthService(secret_key=config.effective_secret_key)
 
