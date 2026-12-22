@@ -95,3 +95,20 @@ python -m tests.i11_performance --out "$PWD/i11-e03b-results"
 Ожидается единственная ревизия 0076_local_consistency. Сценарий согласованности создаёт частный кластер, проверяет 0075, контролируемые гонки, отказ и повтор миграции, восстановление 0075, сравнение решений, P03, конкурентные команды и отказ с полным откатом. Запускается в Dedicated автоматически. Для F50/F51, P06/C01 и Q15 сохранены обязательные шаги Foundation. Ветки push и PR включены в обоих workflow. Для отдельной проверки plaintext и age действуют требования I11-D01.
 
 Длительная нагрузка выполняется отдельно, требуется несколько ГиБ свободного места. Профилировщик создаёт новый каталог. Для одного объёма добавить `--cards 1000`. По умолчанию используются все четыре объёма, JIT off и при наличии провайдера on, по 100 раундов на пять сессий плюс исходная короткая серия на 200 000. Проверить поля integrity, errors, totals и samples_ms в JSON, планы lookup и nested в TXT. Секция offline diagnostic специально содержит глобальную проверку.
+
+## I11-E03B-FIX-01
+
+[Результаты, ограничения и методика](docs/uat/i11-e03b-fix-01/README.md). Условия те же, что для E03B. Каждый запуск создаёт собственный временный кластер. В Dedicated добавлены первые две проверки. Foundation проверяет возврат к редактированию заявки после 409 и отдельно потерю соединения в tests/remaining_workspaces.py.
+
+```bash
+python -m tests.i11_fix
+python -m tests.i11_bulk
+python -m tests.i11_bulk --mode packing --full > packing64.jsonl
+python -m tests.i11_bulk --mode packing --full --locks 1024 > packing1024.jsonl
+python -m tests.i11_bulk --mode repack --full --locks 1024 > repack.jsonl
+python -m tests.i11_bulk --mode shipping --full > shipping.jsonl
+python -m tests.i11_bulk --mode shipping --size 1000 > ship1000.jsonl
+python -m tests.i11_performance --cards 200000 --out "$PWD/fix-control"
+```
+
+Запуск без параметров проверяет весь цикл со 100 картами. Большие серии измеряют в том числе отказы. Проверять stage, sqlstate, delta и consistent в JSONL. Успешный выход измерителя означает завершение диагностики. Первичные результаты содержат статус каждой транзакции. Для независимого сравнения задержек выполнять серии по одной. Тестовые параметры памяти и тайм-аутов относятся только к частным кластерам.
