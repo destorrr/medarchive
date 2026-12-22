@@ -2,7 +2,7 @@ name: PostgreSQL foundation
 
 on:
   push:
-    branches: [master, docs/target-architecture-spec, feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency]
+    branches: [master, docs/target-architecture-spec, feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency, feature/i11-d01-deployment]
   pull_request:
     branches: [master, feature/ux-implementation, feature/uat-refinement]
   workflow_dispatch:
@@ -123,9 +123,11 @@ jobs:
           fi
       - name: Validate operational shell scripts
         run: |
-          for script in scripts/install.sh scripts/backup.sh scripts/pg16-client-wrapper.sh; do
+          for script in scripts/install.sh scripts/backup.sh scripts/restore.sh scripts/pg16-client-wrapper.sh; do
             bash -n "$script"
           done
+      - name: I11 configuration and backup failure boundaries
+        run: python -m pytest -p tests.p06_required -q tests/test_auth_config.py tests/test_i11_profiles.py tests/test_i11_backup.py
       # The historical app maps the columns that existed at 0024i, 0062 and 0063.
       # Keep its original tests and SQL contracts runnable independently of the current ORM.
       - name: Check out accepted P00 application for historical fixtures
@@ -365,13 +367,24 @@ jobs:
           chmod 0755 "$client_bin/pg_dump" "$client_bin/pg_restore"
           export PATH="$client_bin:$PATH"
 
-          # Seed old completed archives to exercise retention in the real script.
-          mkdir -p "$MEDARCHIVE_BACKUP_DIR"
+          # The historical source belongs to the CI DBA. Give only the backup login read scope.
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive" -X -v ON_ERROR_STOP=1 \
+            -c 'GRANT SELECT ON ALL TABLES IN SCHEMA public TO medarchive_backup' \
+            -c 'GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO medarchive_backup'
+          export MEDARCHIVE_BACKUP_DATABASE_URL=postgresql+asyncpg://medarchive_backup:ci-backup-only@localhost:5432/medarchive
+          export MEDARCHIVE_BACKUP_EXTERNAL_DIR="$(mktemp -d /dev/shm/foundation.XXXXXX)"
           umask 077
-          for i in $(seq 1 26); do
-            touch "$MEDARCHIVE_BACKUP_DIR/medarchive-old-$i.dump.age"
-            touch -d "2000-01-01 00:00:$i UTC" "$MEDARCHIVE_BACKUP_DIR/medarchive-old-$i.dump.age"
-          done
+          mkdir -m 0700 "$MEDARCHIVE_BACKUP_DIR"
+          # 23 distinct prior hours + three redundant successes. Keep exactly 24 including this run.
+          python - <<'PY'
+          import os
+          from datetime import UTC, datetime, timedelta
+          from pathlib import Path
+          hour = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+          for i in range(26):
+              stamp = hour - timedelta(hours=1+i%23) + timedelta(minutes=i)
+              (Path(os.environ["MEDARCHIVE_BACKUP_DIR"]) / stamp.strftime("medarchive-%Y%m%dT%H%M%SZ.dump.age")).write_bytes(b"fixture")
+          PY
 
           # Refuse to continue while an old plaintext archive remains.
           touch "$MEDARCHIVE_BACKUP_DIR/medarchive-legacy.dump"
@@ -385,7 +398,8 @@ jobs:
           scripts/backup.sh
           backup_count="$(find "$MEDARCHIVE_BACKUP_DIR" -maxdepth 1 -type f -name 'medarchive-*.dump.age' | wc -l)"
           test "$backup_count" -eq 24
-          backup_file="$(find "$MEDARCHIVE_BACKUP_DIR" -maxdepth 1 -type f -name 'medarchive-????????T??????Z.dump.age' -print -quit)"
+          backup_file="$(find "$MEDARCHIVE_BACKUP_DIR" -maxdepth 1 -type f -name 'medarchive-????????T??????Z.dump.age' | sort | tail -1)"
+          cmp "$backup_file" "$MEDARCHIVE_BACKUP_EXTERNAL_DIR/${backup_file##*/}"
           test -n "$backup_file"
           test "$(stat -c '%a' "$backup_file")" = "600"
           decrypted_file="$MEDARCHIVE_BACKUP_DIR/.medarchive-restored.dump"

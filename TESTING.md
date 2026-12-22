@@ -56,3 +56,15 @@ python -m pytest -p tests.p06_required -q -rs tests/test_q15_year.py tests/p07_e
 ```
 
 Первая команда создаёт отдельный кластер PG16. В строке `I11 PG16 0075_central_receipt` и поле `races` файла `runtime.json` комплекта Foundation `medarchive-p07-08-<SHA>` записаны логины, PID, XID, блокирующий процесс и ответы. В C01-01 порядок участников соответствует двум сотрудникам филиала, в C01-02 первым указан филиал, вторым ЦО. Победитель заранее не задаётся. [Сборщик](scripts/p07_evidence.py) отклоняет неполные пары, совпадение PID или XID, постороннюю роль, отсутствие блокировки и неверные коды. Оба workflow запускаются при push в `feature/i11-c01-concurrency` и при PR в `feature/uat-refinement`. Исторические гонки остаются в Dedicated.
+
+## I11-D01
+
+[Методика и результаты](docs/uat/i11-d01/README.md). На Linux с Python 3.12, PostgreSQL 16 (включая initdb и pg_ctl в PATH), age и отдельной tmpfs /dev/shm выполнить из корня под обычным пользователем с dev-зависимостями:
+
+```bash
+python -m pytest -p tests.p06_required -q tests/test_auth_config.py tests/test_i11_profiles.py tests/test_i11_backup.py
+python -m tests.i11_recovery
+python -m tests.i11_load --rounds 5 --report /path/to/new-report.json
+```
+
+Foundation выполняет первую команду и проверку age на историческом контуре. Dedicated дополнительно выполняет вторую команду в самостоятельном задании Ubuntu 24.04. Третья команда — отдельное полное испытание на 200 000 карт. Все вызовы только в изолированной среде без реальных данных. Полная историческая регрессия, P06/C01, Q15, F50/F51 и контрольный комплект остаются обязательными.

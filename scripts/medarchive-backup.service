@@ -1,21 +1,17 @@
 [Unit]
-Description=МедАрхив — зашифрованная резервная копия PostgreSQL
+Description=МедАрхив — резервная копия PostgreSQL и внешний перенос
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=oneshot
-User=medarchive
-Group=medarchive
+User=medarchive-backup
+Group=medarchive-backup
 WorkingDirectory=/opt/medarchive
-EnvironmentFile=/etc/medarchive/medarchive.env
-Environment=MEDARCHIVE_BACKUP_DIR=/var/lib/medarchive/backups
-Environment=MEDARCHIVE_BACKUP_RETENTION=24
+EnvironmentFile=/etc/medarchive/backup.env
 UMask=0077
 ExecStart=/opt/medarchive/scripts/backup.sh
-
-# The backup process can write only to its protected backup directory.
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/medarchive/backups
+ReadWritePaths=/var/lib/medarchive-backup/backups -/mnt/medarchive/archives

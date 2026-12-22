@@ -2,7 +2,7 @@ name: I01 dedicated Alembic principal integration
 
 on:
   push:
-    branches: [feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency]
+    branches: [feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency, feature/i11-d01-deployment]
   pull_request:
     branches: [feature/uat-refinement]
   workflow_dispatch:
@@ -132,6 +132,7 @@ jobs:
           age-keygen -o "$RUNNER_TEMP/i01.agekey"
           export MEDARCHIVE_BACKUP_AGE_RECIPIENT="$(age-keygen -y "$RUNNER_TEMP/i01.agekey")"
           export MEDARCHIVE_BACKUP_DIR="$RUNNER_TEMP/i01-backups"
+          export MEDARCHIVE_BACKUP_EXTERNAL_DIR="$(mktemp -d /dev/shm/i01.XXXXXX)"
           export MEDARCHIVE_BACKUP_DATABASE_URL=postgresql+asyncpg://medarchive_backup:ci-backup-only@localhost:5432/medarchive_i01
           unset MEDARCHIVE_DATABASE_URL
           python -m tests.migrations.check_p00 seed
@@ -420,3 +421,18 @@ jobs:
           END $restored$;
           SQL
           rm -f "$snapshot"
+
+  i11-recovery:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.16"
+      - name: I11 isolated PostgreSQL 16, HTTP workers, both profiles and external recovery
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16 postgresql-client-16 age
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          python -m pip install -c constraints/ci-python312.txt -e '.[dev]'
+          python -m tests.i11_recovery

@@ -103,7 +103,8 @@ async def logout(request: Request):
         except Exception:
             logging.getLogger(__name__).warning("Logout audit unavailable")
     response = RedirectResponse(url="/login", status_code=303)
-    response.delete_cookie("session", path="/")
+    response.delete_cookie("session", path="/", httponly=True, samesite="lax",
+                           secure=request.app.state.config.cookie_secure)
     return response
 
 
