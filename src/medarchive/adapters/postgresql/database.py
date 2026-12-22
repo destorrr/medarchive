@@ -13,7 +13,8 @@ class Database:
         if not database_url.startswith("postgresql+asyncpg://"):
             raise ValueError("PostgreSQL adapter requires postgresql+asyncpg:// URL")
         self.engine = create_async_engine(
-            database_url, pool_pre_ping=True, pool_size=pool_size, max_overflow=max_overflow
+            database_url, isolation_level="READ COMMITTED", pool_pre_ping=True,
+            pool_size=pool_size, max_overflow=max_overflow
         )
         self.session_factory = async_sessionmaker(
             bind=self.engine, class_=AsyncSession, expire_on_commit=False, autoflush=False

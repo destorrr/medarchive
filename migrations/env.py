@@ -38,7 +38,8 @@ def do_run_migrations(connection) -> None:
 
 async def run_async_migrations() -> None:
     connectable = async_engine_from_config(
-        config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.", poolclass=pool.NullPool
+        config.get_section(config.config_ini_section, {}), prefix="sqlalchemy.",
+        poolclass=pool.NullPool, isolation_level="READ COMMITTED"
     )
     try:
         async with connectable.connect() as connection:
