@@ -1,0 +1,23 @@
+{
+  "window_measured": {
+    "samples": 89,
+    "mem_used_peak_mb": 3376.3,
+    "mem_available_min_mb": 4669.9,
+    "client_rss_peak_mb": 144.9,
+    "pg_rss_peak_mb": 1119.0,
+    "pg_pss_peak_mb": 232.5,
+    "pg_count_peak": 14
+  },
+  "window_exercise": {
+    "samples": 93,
+    "mem_used_peak_mb": 3376.3,
+    "mem_available_min_mb": 4669.9,
+    "client_rss_peak_mb": 144.9,
+    "pg_rss_peak_mb": 1119.0,
+    "pg_pss_peak_mb": 232.5,
+    "pg_count_peak": 14
+  },
+  "measure_started_epoch": 1798021202.824201,
+  "finished_epoch": 1798021299.1518633,
+  "exercise_started_epoch": 1798021198.59075
+}

@@ -67,7 +67,7 @@ def provision_reference(database, passwords, env, *, revision="head"):
 
 
 @contextlib.contextmanager
-def cluster():
-    with empty_cluster() as (root, passwords, env):
+def cluster(*, locks=64):
+    with empty_cluster(locks=locks) as (root, passwords, env):
         urls = provision_reference("lab", passwords, env)
         yield root, urls, dict(env, PGDATABASE="lab")

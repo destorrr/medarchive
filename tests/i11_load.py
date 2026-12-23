@@ -182,7 +182,7 @@ def percentiles(values):
                                  for p in (50, 95, 99)})
 
 
-async def exercise(urls, password, count, rounds, *, raw=False):
+async def exercise(urls, password, count, rounds, *, raw=False, warmup=0):
     conn = await asyncpg.connect(dsn(urls["runtime"]))
     try:
         require(await conn.fetchval("SELECT session_user=current_user AND current_user='medarchive_runtime'"),
@@ -198,6 +198,10 @@ async def exercise(urls, password, count, rounds, *, raw=False):
         """)
         require(len(users) == 5, "five authorized users")
         version = await conn.fetchval("SHOW server_version")
+        database = {name: await conn.fetchval("SHOW " + name)
+                    for name in ("max_locks_per_transaction", "max_connections",
+                                 "shared_buffers", "jit")}
+        database["jit_available"] = await conn.fetchval("SELECT pg_jit_available()")
     finally:
         await conn.close()
     config = Config(database_url=urls["runtime"], environment="production", secret_key=secrets.token_hex(32),
@@ -209,14 +213,15 @@ async def exercise(urls, password, count, rounds, *, raw=False):
         require(not task.done(), "server failed to start")
         await asyncio.sleep(.02)
     base = "http://127.0.0.1:" + str(server.servers[0].sockets[0].getsockname()[1])
-    samples, errors = defaultdict(list), Counter()
+    samples, warmup_samples, errors = defaultdict(list), defaultdict(list), Counter()
     barrier = asyncio.Barrier(5)
     keys = []
+    phase = {"measure_started_monotonic": None, "measure_started_epoch": None}
 
     async def worker(user):
         async with httpx.AsyncClient(base_url=base, timeout=120, trust_env=False,
                                      headers={"Origin": base}) as client:
-            async def measure(label, path, status=200, data=None, marker=None):
+            async def measure(label, path, status=200, data=None, marker=None, bucket=samples):
                 before = time.monotonic()
                 try:
                     r = await client.request("GET" if data is None else "POST", path, data=data)
@@ -225,32 +230,47 @@ async def exercise(urls, password, count, rounds, *, raw=False):
                 except httpx.HTTPError as error:
                     errors[f"{label}:{type(error).__name__}"] += 1
                 finally:
-                    samples[label].append(1000 * (time.monotonic()-before))
+                    bucket[label].append(1000 * (time.monotonic()-before))
 
-            await measure("login", "/login", 303, {"username": user["username"], "password": password})
-            await asyncio.wait_for(barrier.wait(), 150)
-            require("session" in client.cookies, "login failed")
-            for n in range(rounds):
-                await measure("search", "/search/results", data={"query": user["full_name"]},
-                              marker=user["card_number"])
-                await measure("packing", "/packing")
-                await measure("shipments", "/shipments")
-                await measure("history", f"/history/card/{user['id']}")
-                await measure("denied", "/central/custody", 403)
+            async def do_round(n, bucket):
+                for label, path, status, data, marker in (
+                    ("search", "/search/results", 200, {"query": user["full_name"]}, user["card_number"]),
+                    ("packing", "/packing", 200, None, None),
+                    ("shipments", "/shipments", 200, None, None),
+                    ("history", f"/history/card/{user['id']}", 200, None, None),
+                    ("denied", "/central/custody", 403, None, None),
+                ):
+                    await measure(label, path, status, data, marker, bucket=bucket)
                 key = uuid4()
                 keys.append(key)
                 payload = dict(version=1, card_number=f"NEW-{user['username']}-{n}",
                                full_name=f"Синтетика Тест {n}", birth_date="1990-01-01")
                 form = dict(command_id=str(key), box_id=str(user["box_id"]), qr_payload=json.dumps(payload))
                 for label in ("scan", "replay"):
-                    await measure(label, "/packing/scan-card", 303, form)
+                    await measure(label, "/packing/scan-card", 303, form, bucket=bucket)
+
+            await measure("login", "/login", 303, {"username": user["username"], "password": password})
+            for n in range(-warmup, 0):
+                await do_round(n, warmup_samples)
+            await asyncio.wait_for(barrier.wait(), 150)
+            require("session" in client.cookies, "login failed")
+            if phase["measure_started_monotonic"] is None:
+                phase["measure_started_monotonic"] = time.monotonic()
+                phase["measure_started_epoch"] = time.time()
+            for n in range(rounds):
+                await do_round(n, samples)
             await measure("logout", "/logout", 303, {})
 
+    exercise_started_epoch = time.time()
     start, cpu = time.monotonic(), time.process_time()
     try:
         await asyncio.gather(*(worker(user) for user in users))
     finally:
-        elapsed = time.monotonic()-start
+        finished = time.monotonic()
+        finished_epoch = time.time()
+        elapsed = finished - start
+        measured = (finished - phase["measure_started_monotonic"]
+                    if phase["measure_started_monotonic"] is not None else elapsed)
         cpu = time.process_time()-cpu
         server.should_exit = True
         await task
@@ -273,15 +293,24 @@ async def exercise(urls, password, count, rounds, *, raw=False):
         """, keys))
     finally:
         await observer.close()
-    expected = count + 5*rounds
-    ok = (totals["committed"] == 5*rounds and totals["received"] == 80 and not totals["inconsistent"]
+    total_rounds = rounds + warmup
+    expected = count + 5*total_rounds
+    ok = (totals["committed"] == 5*total_rounds and totals["received"] == 80 and not totals["inconsistent"]
           and all(totals[k] == expected for k in ("cards", "registrations", "memberships", "qr", "packed")))
     values = sum(samples.values(), [])
-    result = dict(postgres=version, python=platform.python_version(), system=platform.platform(),
-                  initial_cards=count, users=5, rounds=rounds, seconds=elapsed,
-                  requests_per_second=len(values)/elapsed, errors=dict(errors), integrity=ok, totals=totals,
+    result = dict(postgres=version, database=database, python=platform.python_version(), system=platform.platform(),
+                  initial_cards=count, users=5, rounds=rounds, warmup_rounds=warmup, seconds=elapsed,
+                  measured_seconds=measured, exercise_started_epoch=exercise_started_epoch,
+                  measure_started_epoch=phase["measure_started_epoch"], finished_epoch=finished_epoch,
+                  requests_per_second=len(values)/elapsed,
+                  requests_per_second_measured=len(values)/measured,
+                  errors=dict(errors), integrity=ok, totals=totals,
                   client_server_cpu_seconds=cpu, peak_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
                   overall=percentiles(values), operations={k: percentiles(v) for k,v in samples.items()})
+    if warmup:
+        warm_values = sum(warmup_samples.values(), [])
+        result["warmup_overall"] = percentiles(warm_values)
+        result["warmup_operations"] = {k: percentiles(v) for k, v in warmup_samples.items()}
     for name in ("cpu.max", "memory.max"):
         path = Path("/sys/fs/cgroup") / name
         if path.exists():
@@ -290,13 +319,16 @@ async def exercise(urls, password, count, rounds, *, raw=False):
     require(ok and not errors, "load errors or integrity failure")
     if raw:
         result["samples_ms"] = {name: list(values) for name, values in samples.items()}
+        if warmup:
+            result["warmup_samples_ms"] = {name: list(values)
+                                            for name, values in warmup_samples.items()}
     return result
 
 
-def benchmark(root, urls, env, password, count, rounds):
+def benchmark(root, urls, env, password, count, rounds, *, raw=False, warmup=0):
     from tests.i11_recovery import recover
 
-    result = asyncio.run(exercise(urls, password, count, rounds))
+    result = asyncio.run(exercise(urls, password, count, rounds, raw=raw, warmup=warmup))
     result["recovery"] = [recover(root, urls, env, password, mode) for mode in ("plaintext", "age")]
     return result
 
@@ -306,11 +338,25 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", default=5, type=int)
+    parser.add_argument("--warmup", default=0, type=int)
+    parser.add_argument("--locks", default=64, type=int)
+    parser.add_argument("--samples", action="store_true")
+    parser.add_argument("--no-recovery", action="store_true")
+    parser.add_argument("--proxy-check", action="store_true")
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
-    require(args.rounds > 0, "positive rounds required")
-    with cluster() as (root, urls, env):
+    require(args.rounds > 0 and args.warmup >= 0, "positive rounds required")
+    with cluster(locks=args.locks) as (root, urls, env):
         password = asyncio.run(seed(urls, 200000, root, env))
-        result = benchmark(root, urls, env, password, 200000, args.rounds)
+        if args.no_recovery:
+            result = asyncio.run(exercise(urls, password, 200000, args.rounds,
+                                          raw=args.samples, warmup=args.warmup))
+        else:
+            result = benchmark(root, urls, env, password, 200000, args.rounds,
+                               raw=args.samples, warmup=args.warmup)
+        if args.proxy_check:
+            from tests.i11_proxy import proxy_check
+            asyncio.run(proxy_check(root, urls["runtime"], password, False))
+            result["proxy_check"] = "ok"
         with args.report.open("x") as stream:
             json.dump(result, stream, indent=2)
