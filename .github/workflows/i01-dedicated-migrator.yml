@@ -310,7 +310,7 @@ jobs:
             python -m tests.migrations.check_q15 blocked
             alembic upgrade 0070_year_guards
             EXPECTED_ALEMBIC_HEAD=0070_year_guards python -m tests.migrations.check_q15 guarded
-            alembic upgrade head
+            alembic upgrade 0076_local_consistency
             MEDARCHIVE_Q15_READ_URL="$copy" python scripts/q15_preflight.py
           )
           alembic upgrade 0071_service_year
@@ -318,9 +318,8 @@ jobs:
           alembic upgrade 0072_history_view
           EXPECTED_ALEMBIC_HEAD=0072_history_view python -m tests.migrations.check_q15 history
           alembic upgrade 0073_archive_issue
-          alembic upgrade head
-          export EXPECTED_ALEMBIC_HEAD="$CURRENT_HEAD"
-          python -m tests.migrations.check_q15 after
+          alembic upgrade 0076_local_consistency
+          EXPECTED_ALEMBIC_HEAD=0076_local_consistency python -m tests.migrations.check_q15 after
           rm -f "$dump" "$RUNNER_TEMP"/q15-{before,dirty,evidence}.json
           echo "EXPECTED_ALEMBIC_HEAD=$CURRENT_HEAD" >> "$GITHUB_ENV"
       - name: Verify dedicated offline rejection and legacy fallback
@@ -330,8 +329,13 @@ jobs:
             exit 1
           fi
           grep -q 'Dedicated migrations require online identity verification' "$RUNNER_TEMP/i01-offline.log"
+          psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE medarchive_i01_head'
+          head_db="${ADMIN_URL%/*}/medarchive_i01_head"
+          psql "$head_db" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE, CREATE ON SCHEMA public TO medarchive_owner'
+          psql "$head_db" -X -v ON_ERROR_STOP=1 -c 'GRANT CONNECT ON DATABASE medarchive_i01_head TO medarchive_migrator, medarchive_runtime, medarchive_backup'
+          MEDARCHIVE_MIGRATION_DATABASE_URL=postgresql+asyncpg://medarchive_migrator:ci-migrator-only@localhost:5432/medarchive_i01_head alembic upgrade head
           unset MEDARCHIVE_MIGRATION_DATABASE_URL
-          export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://postgres:ci-admin-only@localhost:5432/medarchive_i01
+          export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://postgres:ci-admin-only@localhost:5432/medarchive_i01_head
           alembic current | grep -Fxq "$EXPECTED_ALEMBIC_HEAD (head)"
       - name: Rehearse existing schema ownership transfer in disposable database
         run: |
