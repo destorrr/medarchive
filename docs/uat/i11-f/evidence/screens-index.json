@@ -1,0 +1,828 @@
+{
+ "base": "http://192.168.2.92:8085",
+ "viewport": {
+  "width": 1440,
+  "height": 900
+ },
+ "screens": [
+  {
+   "role": "all",
+   "route": "/login",
+   "state": "форма входа",
+   "file": "screens/all-login-form.png",
+   "bytes": 32904,
+   "sha256": "ff5960785b06ab6c7534c27199016e15d0e212d570bd9e1d3f9cb444579fd786",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Вход в систему",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "all",
+   "route": "/login",
+   "state": "ошибка входа",
+   "file": "screens/all-login-error.png",
+   "bytes": 36582,
+   "sha256": "6f4c018f6dcba21fe0b7d22df1924b3ec0d0ebe0442fd96d9a39f17d306fc7bb",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Вход в систему",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "admin",
+   "route": "/admin",
+   "state": "панель управления",
+   "file": "screens/admin-home.png",
+   "bytes": 77660,
+   "sha256": "e2840db744836866f025e71e9b478eeb0edd4f6688bd5009417bfbd0bea4296a",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Управление МедАрхивом",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "admin",
+   "route": "/admin/users",
+   "state": "таблица пользователей",
+   "file": "screens/admin-users.png",
+   "bytes": 86482,
+   "sha256": "9754a704d7ce45578ff7aaa4a4b421975c075e2d85789d1e02d91f76132dc690",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Пользователи",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "admin",
+   "route": "/admin/branches",
+   "state": "подразделения",
+   "file": "screens/admin-branches.png",
+   "bytes": 73478,
+   "sha256": "af2ec3810e09a510c63c8667b58d4f768e2d727411b539b190f25579a38fd97a",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Подотчётные подразделения",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "admin",
+   "route": "/admin/couriers",
+   "state": "курьеры",
+   "file": "screens/admin-couriers.png",
+   "bytes": 56970,
+   "sha256": "f5d2602ea81efa57914452e1d640fbea5b8bc144b957325e6134b0bebf3d5ae7",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Курьеры",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "admin",
+   "route": "/admin/sections",
+   "state": "структура архива",
+   "file": "screens/admin-sections.png",
+   "bytes": 60499,
+   "sha256": "6d2c770d38a058bd34502a6f98d03ffaf76c75a499a0ebbc77d3b94644f1dc98",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Структура архива",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "admin",
+   "route": "/admin/audit",
+   "state": "журнал аудита",
+   "file": "screens/admin-audit.png",
+   "bytes": 384456,
+   "sha256": "fc45fcc9d6d55097af490dfa6bd51568baba26e8df298feb5a90c84981b2a62c",
+   "png": {
+    "width": 1440,
+    "height": 1804
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Аудит безопасности",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "admin",
+   "route": "/admin/incidents",
+   "state": "пустое состояние",
+   "file": "screens/admin-incidents-empty.png",
+   "bytes": 78342,
+   "sha256": "2c4961d4c77032aed1d59a0d7728316f0c4101e42e533fdaaa2bb38c3c69edb0",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Инциденты отправлений",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "admin",
+   "route": "/analytics",
+   "state": "аналитика движения",
+   "file": "screens/admin-analytics.png",
+   "bytes": 140771,
+   "sha256": "a2f43b050f625f27a7516945b9d532db5069f245c4398c1ace5259fe761ee4c9",
+   "png": {
+    "width": 1440,
+    "height": 1471
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Аналитика движения",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "admin",
+   "route": "/search",
+   "state": "глобальный поиск объектов",
+   "file": "screens/admin-search-global.png",
+   "bytes": 125504,
+   "sha256": "bd44459ed107fcfd54210b7b8531859456287c276f7421f23e554591debeae39",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Глобальный просмотр объектов",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "branch",
+   "route": "/packing",
+   "state": "коробки филиала",
+   "file": "screens/branch-packing.png",
+   "bytes": 71292,
+   "sha256": "9c601e5a8867e4458c356547b160638c137b245b22560fd17c15dd0d283fe469",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Коробки филиала",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "branch",
+   "route": "/packing?box_id=67c1b126-4499-46fb-afbf-304e8e21f469",
+   "state": "коробка с картами",
+   "file": "screens/branch-packing-box.png",
+   "bytes": 116352,
+   "sha256": "21158a00a9f772672affcf56eff15c2f0c374432f0b69978e0b5ce8d4f0db811",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Наполнение коробки",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "branch",
+   "route": "/branch/receive",
+   "state": "приёмка: пустое состояние",
+   "file": "screens/branch-receive-empty.png",
+   "bytes": 49465,
+   "sha256": "98db005a8b40cc00341b29a586c81d3263df9a3fc069fbbb1b3ffb26958d8eaf",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Приёмка отправлений",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "branch",
+   "route": "/transfer",
+   "state": "отправления филиала",
+   "file": "screens/branch-transfer.png",
+   "bytes": 116935,
+   "sha256": "2dbfceb79f2df7b4ae5cb28edf3684c0ffdc88e3258e8d46cdcc84a543f8d7f8",
+   "png": {
+    "width": 1440,
+    "height": 1175
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Отправления филиала",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "branch",
+   "route": "/requests/grouped",
+   "state": "заявки в архив",
+   "file": "screens/branch-requests.png",
+   "bytes": 59959,
+   "sha256": "6e54ecdae792955355af6077e1892749ca6395d74855ba1448b38ce74d65a562",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Заявки на карты из архива",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "branch",
+   "route": "/search",
+   "state": "поиск карт",
+   "file": "screens/branch-search.png",
+   "bytes": 67686,
+   "sha256": "cb86902f0bf233725b2222354780816dd377e86c5697ba9be49962bb4dc20f8d",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Поиск медицинских карт",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "branch",
+   "route": "/history",
+   "state": "отказ доступа роли (403)",
+   "file": "screens/branch-history-denied.png",
+   "bytes": 21960,
+   "sha256": "9752712238e0dd5d56b287be77585ef58092dd6d905789a04ee50c268de562b1",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 403,
+   "expected": 403,
+   "h1": "Операция недоступна",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "co",
+   "route": "/dashboard",
+   "state": "главная",
+   "file": "screens/co-dashboard.png",
+   "bytes": 74137,
+   "sha256": "f728298cd31f4bad9dbdf7732fb37d8fa24d430b9659336dcef71409fa8b9daa",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Главная",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "co",
+   "route": "/requests/grouped?work=1",
+   "state": "список заявок",
+   "file": "screens/co-requests.png",
+   "bytes": 63658,
+   "sha256": "99ab8f99b872da668342fa32a0bdb023ffba976b8bc8d16a31be145055592138",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Заявки на карты из архива",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "co",
+   "route": "/central/receive",
+   "state": "получение карт",
+   "file": "screens/co-receive.png",
+   "bytes": 63422,
+   "sha256": "701f14891b99ef7cb6305d1fbfe24a5efaf69c717daa37497ce52081df762a64",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Получение карт",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "co",
+   "route": "/central/packing",
+   "state": "отправка коробок в архив",
+   "file": "screens/co-packing.png",
+   "bytes": 75447,
+   "sha256": "176a7fcbbfd4aba0fe04ea8f16b0cb7431efbcf826901325b0d3e5b9852de7db",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Отправка коробок из ЦО в архив",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "co",
+   "route": "/central/transfer",
+   "state": "отправка из ЦО",
+   "file": "screens/co-transfer.png",
+   "bytes": 75861,
+   "sha256": "96009b97382bf5e0cfd987816e92e862e509dc780d791fd985c790346ebf7487",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Отправка из центрального офиса",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "co",
+   "route": "/central/custody",
+   "state": "реестр карт ЦО",
+   "file": "screens/co-custody.png",
+   "bytes": 70902,
+   "sha256": "0356683175772f8e1ebb398d7fe099e5d99148c0ea741719aaa12e38ec7f78af",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Реестр карт на балансе ЦО",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "co",
+   "route": "/shipments",
+   "state": "отправления",
+   "file": "screens/co-shipments.png",
+   "bytes": 61002,
+   "sha256": "d21b0d4dbe3a4a9b10b4bb95dd3fcff9f71c2122035ffba152b09d98ad38ed4d",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Отправления коробок в архив",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "archive",
+   "route": "/dashboard",
+   "state": "сегодня в архиве",
+   "file": "screens/archive-dashboard.png",
+   "bytes": 50457,
+   "sha256": "fa86810f8f7f45f176b746030350e0ef259e7e63c41bf841ef4a38b93d575fd8",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Сегодня в архиве",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "archive",
+   "route": "/receive",
+   "state": "приёмка отправлений",
+   "file": "screens/archive-receive.png",
+   "bytes": 49465,
+   "sha256": "3d128863dc203dabdde30feb2121404835b44483cc4189c80fdbeb92aa203ef3",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Приёмка отправлений",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "archive",
+   "route": "/requests/archive/grouped",
+   "state": "заявки (группы)",
+   "file": "screens/archive-requests-grouped.png",
+   "bytes": 49179,
+   "sha256": "e104dfad54bb88c66fbba2f56d2550bd854e9c1163e20cf501c9a36e4d034459",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Заявки",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "archive",
+   "route": "/storage",
+   "state": "хранение",
+   "file": "screens/archive-storage.png",
+   "bytes": 51671,
+   "sha256": "b233e044883eca190b7095545fe40a92fe6ef2c7491ee4fe993db4052bc9cc8f",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Хранение",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "archive",
+   "route": "/storage/occupancy",
+   "state": "загрузка архива",
+   "file": "screens/archive-storage-occupancy.png",
+   "bytes": 67646,
+   "sha256": "d03752a08648012f613dc843286bf8b5005270551e73e8e100cd49a3a162fe6a",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Загрузка архива",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  },
+  {
+   "role": "archive",
+   "route": "/shipments",
+   "state": "исходящие отправления",
+   "file": "screens/archive-shipments.png",
+   "bytes": 54321,
+   "sha256": "1873a6d4faad4290e9b934627a07df5494eabf38fd0d417eec268afd20114680",
+   "png": {
+    "width": 1440,
+    "height": 900
+   },
+   "viewport": "1440x900",
+   "http": 200,
+   "expected": 200,
+   "h1": "Исходящие отправления",
+   "scrollWidth_le_viewport": true,
+   "doc_scrollWidth": 1440,
+   "viewport_width": 1440
+  }
+ ],
+ "adaptivity": [
+  {
+   "role": "admin",
+   "path": "/admin",
+   "viewport": "1920x1080",
+   "vw": 1920,
+   "sw": 1920,
+   "sh": 1080,
+   "overflow": false
+  },
+  {
+   "role": "admin",
+   "path": "/admin",
+   "viewport": "1536x864",
+   "vw": 1536,
+   "sw": 1536,
+   "sh": 864,
+   "overflow": false
+  },
+  {
+   "role": "admin",
+   "path": "/admin",
+   "viewport": "1366x768",
+   "vw": 1366,
+   "sw": 1366,
+   "sh": 768,
+   "overflow": false
+  },
+  {
+   "role": "admin",
+   "path": "/admin",
+   "viewport": "1280x720",
+   "vw": 1280,
+   "sw": 1280,
+   "sh": 720,
+   "overflow": false
+  },
+  {
+   "role": "admin",
+   "path": "/admin",
+   "viewport": "1024x600",
+   "vw": 1024,
+   "sw": 1024,
+   "sh": 600,
+   "overflow": false
+  },
+  {
+   "role": "branch",
+   "path": "/packing",
+   "viewport": "1920x1080",
+   "vw": 1920,
+   "sw": 1920,
+   "sh": 1080,
+   "overflow": false
+  },
+  {
+   "role": "branch",
+   "path": "/packing",
+   "viewport": "1536x864",
+   "vw": 1536,
+   "sw": 1536,
+   "sh": 864,
+   "overflow": false
+  },
+  {
+   "role": "branch",
+   "path": "/packing",
+   "viewport": "1366x768",
+   "vw": 1366,
+   "sw": 1366,
+   "sh": 768,
+   "overflow": false
+  },
+  {
+   "role": "branch",
+   "path": "/packing",
+   "viewport": "1280x720",
+   "vw": 1280,
+   "sw": 1280,
+   "sh": 720,
+   "overflow": false
+  },
+  {
+   "role": "branch",
+   "path": "/packing",
+   "viewport": "1024x600",
+   "vw": 1024,
+   "sw": 1024,
+   "sh": 600,
+   "overflow": false
+  },
+  {
+   "role": "co",
+   "path": "/dashboard",
+   "viewport": "1920x1080",
+   "vw": 1920,
+   "sw": 1920,
+   "sh": 1080,
+   "overflow": false
+  },
+  {
+   "role": "co",
+   "path": "/dashboard",
+   "viewport": "1536x864",
+   "vw": 1536,
+   "sw": 1536,
+   "sh": 864,
+   "overflow": false
+  },
+  {
+   "role": "co",
+   "path": "/dashboard",
+   "viewport": "1366x768",
+   "vw": 1366,
+   "sw": 1366,
+   "sh": 768,
+   "overflow": false
+  },
+  {
+   "role": "co",
+   "path": "/dashboard",
+   "viewport": "1280x720",
+   "vw": 1280,
+   "sw": 1280,
+   "sh": 720,
+   "overflow": false
+  },
+  {
+   "role": "co",
+   "path": "/dashboard",
+   "viewport": "1024x600",
+   "vw": 1024,
+   "sw": 1024,
+   "sh": 631,
+   "overflow": false
+  },
+  {
+   "role": "archive",
+   "path": "/dashboard",
+   "viewport": "1920x1080",
+   "vw": 1920,
+   "sw": 1920,
+   "sh": 1080,
+   "overflow": false
+  },
+  {
+   "role": "archive",
+   "path": "/dashboard",
+   "viewport": "1536x864",
+   "vw": 1536,
+   "sw": 1536,
+   "sh": 864,
+   "overflow": false
+  },
+  {
+   "role": "archive",
+   "path": "/dashboard",
+   "viewport": "1366x768",
+   "vw": 1366,
+   "sw": 1366,
+   "sh": 768,
+   "overflow": false
+  },
+  {
+   "role": "archive",
+   "path": "/dashboard",
+   "viewport": "1280x720",
+   "vw": 1280,
+   "sw": 1280,
+   "sh": 720,
+   "overflow": false
+  },
+  {
+   "role": "archive",
+   "path": "/dashboard",
+   "viewport": "1024x600",
+   "vw": 1024,
+   "sw": 1024,
+   "sh": 600,
+   "overflow": false
+  }
+ ],
+ "access": [
+  {
+   "role": "admin",
+   "after_login": "/admin"
+  },
+  {
+   "role": "branch",
+   "after_login": "/packing"
+  },
+  {
+   "role": "co",
+   "after_login": "/dashboard"
+  },
+  {
+   "role": "archive",
+   "after_login": "/dashboard"
+  },
+  {
+   "role": "branch",
+   "path": "/admin",
+   "status": 403,
+   "expected": 403
+  },
+  {
+   "role": "co",
+   "path": "/admin",
+   "status": 403,
+   "expected": 403
+  },
+  {
+   "role": "archive",
+   "path": "/admin",
+   "status": 403,
+   "expected": 403
+  }
+ ],
+ "redirects": [
+  {
+   "role": "archive",
+   "route": "/requests",
+   "to": "/requests/archive/grouped"
+  },
+  {
+   "role": "co",
+   "route": "/requests/new",
+   "to": "/requests/grouped"
+  }
+ ]
+}

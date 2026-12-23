@@ -1,0 +1,13 @@
+== I11-F-01 · F01-04 контроль эксплуатационной версии — 2026-12-23T22:53:53+0700 ==
+-- git: branch=feature/i11-f-final-acceptance HEAD=1fec264939df89ebc40a6d17e044eba21bedeac5
+-- origin/feature/uat-refinement=1fec264939df89ebc40a6d17e044eba21bedeac5
+-- рабочая копия = control SHA: yes
+-- git diff 1fec2649..HEAD (tracked, без docs/uat/i11-f): 0 строк
+-- git status --porcelain: только ?? docs/uat/i11-f/ и локальный i11/ (конфигурации/бэкапы стенда, не в git)
+-- приложение: active since=Wed 2026-12-23 20:00:34 +07, NRestarts=1 (перезапуск при тесте зависимостей EF-01)
+-- HTTP: /login 200 (через medarchive-i11-proxy 192.168.2.92:8085)
+-- контейнеры: medarchive-i11-proxy nginx:alpine Up 3 hours; medarchive-i11-db postgres:16 Up 3 hours
+-- PostgreSQL: PostgreSQL 16.16 (Debian 16.16-1.pgdg13+1), x86_64, gcc 14.2.0
+-- Alembic revision: 0077_manifest_checks
+-- Сверка с интеграционной версией: src/, migrations/ на стенде = feature/uat-refinement 1fec2649 (изменений после I11-C: миграции 0076/0077 и точечные правки config/feedback/auth/packing/database/dependencies/request_draft.js/access_error.html; шаблоны печати не менялись)
+-- Действие: не требуется (версия актуальна)
