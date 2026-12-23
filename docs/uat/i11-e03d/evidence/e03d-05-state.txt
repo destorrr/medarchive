@@ -1,0 +1,13 @@
+state_after_tests=2026-12-23T16:08:29+07:00
+revision=0077_manifest_checks
+manifest_pending=0
+cards=0
+users=4
+service=active
+http_login=200
+admin_login=303 /admin
+stand_verify_consistency=OK
+host_mem_used_mb=2831
+host_mem_available_mb=5214
+pg_container_mem=98.09MiB / 4.776GiB (2.01%)
+temp_clusters_left=none

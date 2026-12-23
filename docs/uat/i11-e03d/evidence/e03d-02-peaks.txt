@@ -1,0 +1,9 @@
+Initial: max_locks_per_transaction=64, shared_memory_size=143 MB
+Final:   max_locks_per_transaction=1024, shared_memory_size=187 MB
+Unchanged: max_connections=100, max_prepared_transactions=0, shared_buffers=128MB (16384x8kB), password_encryption=scram-sha-256
+JIT: stand PG16 jit=on, pg_jit_available=t; test private clusters (i11/opt Ubuntu PG16) jit=off (libLLVM-17 absent, same limitation as 22.12 site report)
+Peak locks observed in tests: total=50420 (advisory=50010, slow=50333, waiting=1) at tests.i11_bulk independent 5x10000
+Max waiting observed: 4 (five_handover n=10000; hot 5 concurrent n=100..10000)
+manifest_pending peak left after tests: 0 in all runs and stand DB
+Worker PSS peak (5x10000 five_handover): 252262 KiB total across 5 server processes; single 10000 manifest peak 124006 KiB
+Host memory after tests: used=2882 MB, available=5163 MB; stand PG container idle=98.09 MiB / 4.776 GiB (2.01%)

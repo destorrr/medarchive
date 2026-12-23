@@ -1,0 +1,3 @@
+roles: medarchive_owner login=false super=false createdb=false createrole=false repl=false bypassrls=false; medarchive_migrator login=true super=false createdb=false createrole=false repl=false bypassrls=false; medarchive_runtime login=true super=false createdb=false createrole=false repl=false bypassrls=false; medarchive_backup login=true super=false createdb=false createrole=false repl=false bypassrls=false
+non_owner_relations=0
+runtime: cards_select=true cards_update=false ledger_select=false manifest_select=false; backup: cards_select=true cards_update=false

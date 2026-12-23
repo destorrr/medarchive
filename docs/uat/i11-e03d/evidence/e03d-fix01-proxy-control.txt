@@ -1,0 +1,12 @@
+Отдельный короткий контроль HTTP через nginx (изолированный тестовый контур)
+Команда: python -m tests.i11_load --rounds 100 --warmup 1 --locks 1024 --samples --no-recovery --proxy-check ...
+После основной серии на том же временном кластере/БД tests.i11_proxy.proxy_check(... secure=False)
+поднимает отдельный uvicorn и отдельный временный nginx (локальный nginx 1.24 из i11/opt,
+конфигурация scripts/nginx-medarchive-http.conf переписана на loopback-порты).
+Действующий прокси medarchive-i11-proxy не изменялся и не переключался.
+Проверено: синтаксис конфигурации, сетевая ACL deny, Host, Origin, peer, заголовки,
+login/change password/logout. Результат в e03d-fix01-http-long.json: "proxy_check": "ok".
+Пример вывода:
+nginx: configuration file .../http/nginx.conf syntax is ok
+nginx: configuration file .../http/nginx.conf test is successful
+Nginx http: syntax, network deny, Host, Origin, peer, headers, login/change/logout OK

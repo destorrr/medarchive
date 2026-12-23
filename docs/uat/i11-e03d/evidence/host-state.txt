@@ -1,0 +1,11 @@
+date=2026-12-23T15:32:56+07:00
+hostname=moodle
+PRETTY_NAME="Ubuntu 24.04.3 LTS"
+VERSION_ID="24.04"
+kernel=6.8.0-155-generic
+cpu=4
+mem_total_kib=8239352
+swap_total_kib=4194300
+git_head=84f03129217397e63b0a19551ecee2797be7432f
+branch=feature/i11-e03d-site-acceptance
+alembic_head=0077_manifest_checks (head)

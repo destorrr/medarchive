@@ -1,0 +1,11 @@
+control_backup=medarchive-20261223T080627Z.dump
+bytes=502250
+restore_db=medarchive_restore_e03d_pre
+restore_revision=0075_central_receipt
+data_comparison=tables=27 identical_counts_and_md5_rows
+source_revision_before=0075_central_receipt
+target_revision_after=0077_manifest_checks
+alembic_upgrade_rc=0
+verify_consistency=OK
+manifest_pending_rows=0
+post_update_login=303 /admin

@@ -1,0 +1,23 @@
+--- lscpu
+CPU(s):                                  4
+Model name:                              Intel(R) Xeon(R) CPU E5-2697 v4 @ 2.30GHz
+Thread(s) per core:                      2
+Core(s) per socket:                      2
+Socket(s):                               1
+CPU(s) scaling MHz:                      123%
+--- free
+               total        used        free      shared  buff/cache   available
+Mem:            8046        3360        1794         239        3442        4685
+Swap:           4095        1277        2818
+--- df
+/dev/mapper/ubuntu--vg-ubuntu--lv  249G   88G  149G  37% /
+tmpfs                              952M     0  952M   0% /dev/shm
+--- python
+Python 3.12.3
+--- postgres_container
+postgres (PostgreSQL) 16.16 (Debian 16.16-1.pgdg13+1)
+--- images
+--- unit
+MainPID=2526329
+FragmentPath=/home/manager/.config/systemd/user/medarchive-i11.service
+ActiveEnterTimestamp=Wed 2026-12-23 15:08:02 +07
