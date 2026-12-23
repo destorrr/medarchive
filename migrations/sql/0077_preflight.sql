@@ -16,8 +16,15 @@ BEGIN
           AND t.tgconstraint<>0 AND t.tgdeferrable AND t.tginitdeferred) <> 4 THEN
         RAISE EXCEPTION '0077 requires the installed 0076 constraints';
     END IF;
-    FOR ship_row IN SELECT id FROM public.shipments ORDER BY id LOOP
-        PERFORM public.medarchive_validate_target_manifest(ship_row.id);
+    FOR ship_row IN SELECT id, status, boxed, request_id FROM public.shipments ORDER BY id LOOP
+        BEGIN
+            PERFORM public.medarchive_validate_target_manifest(ship_row.id);
+        EXCEPTION WHEN check_violation THEN
+            RAISE EXCEPTION USING ERRCODE=SQLSTATE,
+                MESSAGE=SQLERRM,
+                DETAIL=format('0077 preflight: shipment=%s status=%s boxed=%s linked_request=%s',
+                    ship_row.id, ship_row.status, ship_row.boxed, ship_row.request_id IS NOT NULL);
+        END;
     END LOOP;
     FOR request_row IN SELECT id FROM public.archive_requests ar
              WHERE ar.status IN ('draft','submitted','processing') OR EXISTS (
