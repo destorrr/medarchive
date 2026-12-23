@@ -71,8 +71,26 @@
 ## CI и артефакт
 
 - Ветка добавлена в push-триггеры обоих workflow (`postgresql.yml`, `i01-dedicated-migrator.yml`) без изменения состава проверок.
-- PR в `feature/uat-refinement` создан, не объединён.
-- Полный контрольный комплект на проверяемый SHA — артефакт CI Foundation `medarchive-p07-08-<SHA>` (15 конфигураций Q16, Q39/итоговые матрицы, печать PDF, runtime/consistency); идентификатор, размер, digest и SHA-256 манифеста будут указаны в разделе после завершения CI (первичные материалы — только через артефакты, как требует задание).
+- PR #29 в `feature/uat-refinement` создан, не объединён.
+- CI на SHA `2a209a1d42983f283fd34caba1579cd472214caf`: push — PostgreSQL foundation `51374694964` success, I01 dedicated `51374694838` success; PR — PostgreSQL foundation `51374726668` success, I01 dedicated `51374726685` success.
+
+Полный контрольный комплект для проверяемого SHA (артефакт CI Foundation, push-run `51374694964`):
+
+| Артефакт | ID | Размер | Digest (GitHub) |
+|---|---:|---:|---|
+| `medarchive-p07-08-2a209a1d42983f283fd34caba1579cd472214caf` | 17681402056 | 43 173 239 Б | `sha256:532de797c68edcb0a2549a8f32a80f04389ee8a1f53636a7574e01484b8377fb` |
+| `medarchive-print` | 17681725278 | 18 955 990 Б | `sha256:ebf322e15760a05f83af8399dad568405eb47ec46b510b4eb2d5459a5352b7ea` |
+| `medarchive-p08` | 17681831441 | 4 636 649 Б | `sha256:2f682668ddffcb1fd5af7939d4f4ad58e6f23a1dbd7c31cd96f64b31da5aa1b4` |
+| `medarchive-browser-acceptance` | 17682305013 | 7 198 365 Б | `sha256:aaddd2ab7d99e9d22c17872237f8c6d867fd6943092e997813f2031ef367ceb1` |
+| `medarchive-q39` | 17678919718 | 7 112 326 Б | `sha256:5c78380f0238ad09879243a1580bd1c2047c5d05d56746eec447ff79bdec607d` |
+| `medarchive-workspaces` | 17678979113 | 3 165 619 Б | `sha256:815c94c6f6c6627e28ba811695a119e612e88ea0a9300a7b6f6ab3aa28984b94` |
+| `medarchive-history` | 17678978989 | 6 215 401 Б | `sha256:6aa8bd9c2152c828b1fa510c82edcaf267819d5bf185959694b76432ea4f514f` |
+| `medarchive-interactions` | 17680987736 | 1 304 298 Б | `sha256:c2db2caa90be7b510a4e625728b62ed9ca86e2dca816b9e38f9c52e74a5cd084` |
+| `medarchive-p08-fix-03-2a209a1d42983f283fd34caba1579cd472214caf` | 17679888827 | 17 096 825 Б | `sha256:97c983fd56b274d111d3795cbceaed3dfb33599eaec2b7c58ba2cca8ee0b353c` |
+
+Проверка основного артефакта (скачан и распакован): `manifest.json` → `head = checkout = 2a209a1d42983f283fd34caba1579cd472214caf`, `event=push`, `run=51374694964`, `attempt=1`; `measurements = 2535`; файлов 692 (PNG 638, уникальных 606; PDF 30, 48 страниц); `sha256sum --check --quiet SHA256SUMS` → rc=0. Соответствие SHA подтверждено.
+
+Примечание: последующий коммит с этой ссылкой — только документация (README/evidence), исходный код и состав доказательств не меняются.
 
 ## Ограничения
 
