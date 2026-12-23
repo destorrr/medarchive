@@ -1,0 +1,12 @@
+T_snap   = 2026-12-23T21:00:28+07:00  (medarchive-20261223T140028Z.dump; backup job 21:00:27–21:00:31, duration 3.653 s)
+EF05A    = 2026-12-23T21:03:21+07:00  (2 контрольные карты EF05A-4e99364d, EF05A-359739b1; box_id 67c1b126-4499-46fb-afbf-304e8e21f469)
+T_change1= 2026-12-23T21:01:25+07:00  (EF05B-827c59ab, операция после снимка)
+T_change2= 2026-12-23T21:22:05+07:00  (EF05B-5b597793, повторная операция после снимка)
+T_fail   = 2026-12-23T21:22:09+07:00  (условный отказ; отпечаток стенда ef05-fingerprint-stand.txt)
+RPO_fact = 1301 s = 21 min 41 s от метки снимка (норматив ≤ 1 ч — выполнен)
+T_restore_start = 2026-12-23T21:23:25+07:00 (14:23:25Z)
+t_restore= 2.43 s (scripts/restore.sh → medarchive_restore_ef05, rc=0)
+t_verify = verify_restore OK (PG16/0077, exact catalog, ACL, denials); verify_consistency OK
+t_smoke  = приложение готово 1.93 s; smoke OK 3.52 s (admin, uat-branch, /packing, /search; карта EF05A-4e99364d найдена)
+T_ready  = 2026-12-23T21:23:42+07:00
+RTO_fact = 93 s от T_fail до подтверждённого smoke (норматив ≤ 4 ч — выполнен)

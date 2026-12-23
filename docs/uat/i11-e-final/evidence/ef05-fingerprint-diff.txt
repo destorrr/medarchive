@@ -1,15 +1,16 @@
---- /tmp/ef05-stand-fp-utc.txt	2026-12-23 21:02:49.608276071 +0700
-+++ /tmp/ef05-restored-fp-utc.txt	2026-12-23 21:02:50.519313548 +0700
+--- docs/uat/i11-e-final/evidence/ef05-fingerprint-stand.txt	2026-12-23 21:22:45.092633551 +0700
++++ docs/uat/i11-e-final/evidence/ef05-restored-fingerprint.txt	2026-12-23 21:23:35.562771295 +0700
 @@ -1,11 +1,11 @@
--admin_security_audit|21|811a62cf0a4e4a3bbdd92f9b4e53cf20
+-admin_security_audit|24|c0b4f76317d0ac72ece062a182c6dfa2
 +admin_security_audit|20|4840a6fb99546c4b21187c21fab1453e
  alembic_version|1|cebac844b8a60908a6701f296a9c1eb9
  archive_request_items|0|d41d8cd98f00b204e9800998ecf8427e
  archive_requests|0|d41d8cd98f00b204e9800998ecf8427e
  archive_sections|0|d41d8cd98f00b204e9800998ecf8427e
  archive_shelves|0|d41d8cd98f00b204e9800998ecf8427e
- auth_login_throttles|2|44f57e15de828e106417cd9305526530
--box_card_memberships|3|bfb0ee762c47067b9994e6c154f3e514
+-auth_login_throttles|2|50345d04a31d5c352916d617c059c5e4
+-box_card_memberships|4|491797879dadb1f46b6b6a9eaf675480
++auth_login_throttles|2|44f57e15de828e106417cd9305526530
 +box_card_memberships|2|42dbf43a758f5b7bb3857ac7bf4734c2
  box_cycles|0|d41d8cd98f00b204e9800998ecf8427e
  box_placements|0|d41d8cd98f00b204e9800998ecf8427e
@@ -18,12 +19,12 @@
  branches|1|326943174f365e1c2edb1d13c67cfcc5
  card_placements|0|d41d8cd98f00b204e9800998ecf8427e
  card_writeoff_requests|0|d41d8cd98f00b204e9800998ecf8427e
--cards|3|d0e16dfd59ebb12cd091ef6075b57817
--command_ledger|11|89143f908606feb03fe77007b12e9e62
+-cards|4|de8d4b838369142adf428bd074084b8d
+-command_ledger|12|73f7f1efc7a225384c53fb83bc4ae9b5
 +cards|2|39a27f0503c46230755060670d1e30d4
 +command_ledger|10|259acb61bbdac33041823bd1dd8aa007
  couriers|1|5e1aeb61b6b4a230a62ae362226c6b4e
--domain_events|9|1e8c7d69237a9406de46a6ca4325491e
+-domain_events|11|6d3558d702e3f6018e6165bb0189ef96
 +domain_events|7|25ba604baad05dec529728e95872f630
  grouped_fulfillment_courier_snapshot|0|d41d8cd98f00b204e9800998ecf8427e
  locations|3|8024710a4269569ac533f234367a56eb

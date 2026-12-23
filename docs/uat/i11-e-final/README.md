@@ -68,23 +68,24 @@
 
 ## EF-05 — аварийное восстановление (RPO ≤1 ч, RTO ≤4 ч): **PASS**
 
-Восстановление выполнено из автоматической hourly-копии 21:00 (`medarchive-20261223T140028Z.dump`, внешний sshfs-каталог OnlyOffice) в изолированный кластер PG16 на порту 55432 (локальные бинарники `i11/opt/usr/lib/postgresql/16/bin`, `reference` 0077 уже собран). Стенд `medarchive` не перезагружался и не изменялся, кроме контролируемой операции EF05B до фиксации T_fail.
+Восстановление выполнено из автоматической hourly-копии 21:00 (`medarchive-20261223T140028Z.dump`, внешний sshfs-каталог OnlyOffice) в изолированный кластер PG16 на порту 55432 (локальные бинарники `i11/opt/usr/lib/postgresql/16/bin`, `reference` 0077 собран заново). Стенд `medarchive` не перезагружался и не изменялся, кроме контролируемых операций EF05B до фиксации T_fail.
 
 | Проверка | Результат |
 |---|---|
-| Автоматическая копия 21:00 | таймер сработал: 21:00:27 → 21:00:31, `local=medarchive-20261223T140028Z.dump bytes=511837`, `external_age_seconds=3`, `duration_seconds=3.653`; SHA-256 local = external = `10cb0b2e…47660`; в архиве 2 карты EF05A и box_id `67c1b126-4499-46fb-afbf-304e8e21f469` |
-| Операция после снимка | через HTTP (`/packing/scan-card`, `uat-branch`, Origin `http://192.168.2.92:8085`) создана карта `EF05B-827c59ab` в том же box_id; поиск её находит (21:01:25) |
-| T_fail и RPO | `T_fail = 2026-12-23T21:01:30+07:00`; от метки снимка 21:00:28 до T_fail **62 с** (≤1 ч) |
-| Восстановление | `scripts/restore.sh` из внешнего файла → `medarchive_restore_ef05`: rc=0, **5,23 с**; ревизия `0077_manifest_checks` |
+| Автоматическая копия 21:00 | таймер сработал: 21:00:27 → 21:00:31, `local=medarchive-20261223T140028Z.dump bytes=511837`, `external_age_seconds=3`, `duration_seconds=3.653`; SHA-256 local = external = `10cb0b2e…47660`; в архиве контрольные карты EF05A (box_id `67c1b126-4499-46fb-afbf-304e8e21f469`) |
+| Контрольные данные | 21:03:21 через HTTP (`/packing/scan-card`, `uat-branch`) созданы 2 карты EF05A (`EF05A-4e99364d`, `EF05A-359739b1`) в новом box_id |
+| Операции после снимка | 21:01:25 создана `EF05B-827c59ab`; 21:22:05 — `EF05B-5b597793` (тот же box_id) через HTTP; поиск их находит |
+| T_fail и RPO | `T_fail = 2026-12-23T21:22:09+07:00`; от метки снимка 21:00:28 до T_fail **21 мин 41 с** (≤1 ч) |
+| Восстановление | `scripts/restore.sh` из внешнего файла → `medarchive_restore_ef05`: rc=0, **2,43 с** (21:23:25); ревизия `0077_manifest_checks` |
 | Каталог, ACL, запреты | `verify_restore reference medarchive_restore_ef05 --schema-only` → `PG16/0077_manifest_checks, exact catalog, ACL and denials OK` |
 | Целостность | `verify_consistency(medarchive_restore_ef05)` → OK |
-| Отпечатки и потеря данных | 28 таблиц (PGTZ=UTC): совпадают все, кроме ожидаемых — `cards` 3→2, `box_card_memberships` 3→2, `command_ledger` 11→10, `domain_events` 9→7, `admin_security_audit` 21→20. Фактическая потеря: карта `EF05B-827c59ab`, членство, запись журнала команд, 2 события, запись аудита входа |
-| Приложение на восстановленной БД | `ef05-smoke.py medarchive_restore_ef05 8102 EF05A-4e99364d`: приложение готово через 1,86 с; вход admin и uat-branch, `/packing` 200, поиск находит `EF05A-4e99364d`; smoke OK за 3,43 с |
-| RTO | восстановление 5,23 с + готовность приложения 1,86 с + smoke 3,43 с — существенно ниже 4 ч |
+| Отпечатки и потеря данных | 28 таблиц (PGTZ=UTC): различаются только `cards` 4→2, `box_card_memberships` 4→2, `command_ledger` 12→10, `domain_events` 11→7, `admin_security_audit` 24→20, содержимое `auth_login_throttles` (отметки входов). Остальные 22 таблицы идентичны. Фактическая потеря: 2 карты EF05B, 2 членства, 2 записи журнала команд, 4 события, 4 записи аудита |
+| Приложение на восстановленной БД | `ef05-smoke.py medarchive_restore_ef05 8102 EF05A-4e99364d`: приложение готово через 1,93 с; вход admin и uat-branch, `/packing` 200, поиск находит `EF05A-4e99364d`; smoke OK за 3,52 с |
+| RTO | `T_fail 21:22:09 → smoke 21:23:42` = **93 с** (восстановление 2,43 с + проверки + готовность 1,93 с + smoke 3,52 с), существенно ниже 4 ч |
 
-Примечание: отпечатки снимались с `PGTZ=UTC`; без общей TZ сессии `timestamptz` рендерятся по-разному и md5 таблиц различается без изменения данных. Изолированная БД `medarchive_restore_ef05` оставлена для разбора, стенд `medarchive` не менялся.
+Примечание: отпечатки снимались с `PGTZ=UTC` (и на стенде, и в изолированном кластере; TZ сервера совпадает). Изолированная БД `medarchive_restore_ef05` оставлена для разбора, стенд `medarchive` не перезагружался.
 
-Доказательства: [ef05-summary.txt](evidence/ef05-summary.txt), [ef05-backup-2100.txt](evidence/ef05-backup-2100.txt), [ef05-postbackup.txt](evidence/ef05-postbackup.txt), [ef05-stand-fingerprint.txt](evidence/ef05-stand-fingerprint.txt), [ef05-restored-fingerprint.txt](evidence/ef05-restored-fingerprint.txt), [ef05-fingerprint-diff.txt](evidence/ef05-fingerprint-diff.txt), [ef05-restore.txt](evidence/ef05-restore.txt), [ef05-verify-restore.txt](evidence/ef05-verify-restore.txt), [ef05-consistency.txt](evidence/ef05-consistency.txt), [ef05-smoke.txt](evidence/ef05-smoke.txt), скрипты [ef05-cluster-setup.sh](evidence/ef05-cluster-setup.sh), [ef05-create-data.py](evidence/ef05-create-data.py), [ef05-fingerprint.sh](evidence/ef05-fingerprint.sh), [ef05-smoke.py](evidence/ef05-smoke.py), [ef05-create-data.txt](evidence/ef05-create-data.txt).
+Доказательства: [ef05-summary.txt](evidence/ef05-summary.txt), [ef05-timeline.txt](evidence/ef05-timeline.txt), [ef05-backup-2100.txt](evidence/ef05-backup-2100.txt), [ef05-create-data.txt](evidence/ef05-create-data.txt), [ef05-postbackup.txt](evidence/ef05-postbackup.txt), [ef05-post-backup.txt](evidence/ef05-post-backup.txt), [ef05-fingerprint-stand.txt](evidence/ef05-fingerprint-stand.txt), [ef05-restored-fingerprint.txt](evidence/ef05-restored-fingerprint.txt), [ef05-fingerprint-diff.txt](evidence/ef05-fingerprint-diff.txt), [ef05-restore.txt](evidence/ef05-restore.txt), [ef05-verify-restore.txt](evidence/ef05-verify-restore.txt), [ef05-consistency.txt](evidence/ef05-consistency.txt), [ef05-smoke.txt](evidence/ef05-smoke.txt); скрипты [ef05-cluster-setup.sh](evidence/ef05-cluster-setup.sh), [ef05-create-data.py](evidence/ef05-create-data.py), [ef05-post-backup.py](evidence/ef05-post-backup.py), [ef05-fingerprint.sh](evidence/ef05-fingerprint.sh), [ef05-smoke.py](evidence/ef05-smoke.py).
 
 ## EF-06 — инструкция IT-службы: **PASS**
 
