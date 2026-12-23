@@ -56,7 +56,7 @@ def test_runtime_requires_every_route_and_a_single_grant():
     races = {name: [dict(login="medarchive_runtime", pid=11, xid="21", code="success"),
                     dict(login="medarchive_runtime", pid=12, xid="22", code=code, blocked_by=11)]
              for name, code in (("C01-01", "membership"), ("C01-02", "reserved"))}
-    report = dict(revision="0076_local_consistency", routes=routes, races=races, restored_relations=32, catalog_acl_equal=True,
+    report = dict(revision="0077_manifest_checks", routes=routes, races=races, restored_relations=33, catalog_acl_equal=True,
                   restored_replay=True, history_grants=1, grant_audit=1)
     kit.check_runtime(report)
     with pytest.raises(ValueError, match="permission race"):

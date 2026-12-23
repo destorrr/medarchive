@@ -14,7 +14,7 @@ from tests.migrations.consistency import verify_consistency
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 GUARDS = "0070_year_guards"
-HEAD = "0076_local_consistency"
+HEAD = "0077_manifest_checks"
 COMMANDS = BOX_COMMANDS - {
     "medarchive_grouped_fulfill_command(uuid,text,uuid,uuid,uuid,jsonb,uuid,uuid)"
 } | {
@@ -61,6 +61,9 @@ async def snapshot(db, revision):
             """), "missing legacy cycles or membership history")
         data = await fingerprints(db, cat)
     del data["alembic_version"]
+    if revision == HEAD:
+        require(data.pop("manifest_pending") == [0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],
+                "committed manifest work")
     return data
 
 

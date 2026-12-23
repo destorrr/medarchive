@@ -14,10 +14,11 @@ from tests.i11_lab import empty_cluster, provision_reference, run
 from tests.i11_load import directory, dsn
 from tests.i11_performance import COMMAND
 from tests.migrations.check_p00 import command, runtime_boundary
-from tests.migrations.check_q15 import COMMANDS, HEAD, MARKERS, create
+from tests.migrations.check_q15 import COMMANDS, MARKERS, create
 from tests.migrations.consistency import VIOLATIONS, verify_consistency
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
+HEAD = "0076_local_consistency"
 BASE = "0075_central_receipt"
 CARD = "UPDATE public.cards SET service_year=2024 WHERE id=$1"
 BOX = "UPDATE public.boxes SET service_year=2024 WHERE id=$1"
@@ -330,7 +331,7 @@ def restore(env, archive, database, *, corrupt=None):
 
 async def upgrade(urls, env, *, reject=False):
     process = await asyncio.create_subprocess_exec(
-        sys.executable, "-m", "alembic", "upgrade", "head",
+        sys.executable, "-m", "alembic", "upgrade", HEAD,
         env=dict(env, MEDARCHIVE_MIGRATION_DATABASE_URL=urls["migrator"]),
         stderr=asyncio.subprocess.PIPE)
     _, log = await process.communicate()
@@ -406,6 +407,28 @@ async def exercise(root, credentials, env, urls):
             await verify_consistency(admin)
         with pytest.raises(asyncpg.CheckViolationError, match="Активный состав"):
             await admin.execute("UPDATE boxes SET updated_at=now() WHERE id=$1", boxes[0])
+
+    # Retain the exact 0075 -> 0076 comparison and exercise the same data
+    # and concurrent writers again on the current revision.
+    restore(env, damaged, "copylab")
+    candidate = {r: url.removesuffix("lab")+"copylab" for r, url in urls.items()}
+    run(sys.executable, "-m", "alembic", "upgrade", "head",
+        env=dict(env, MEDARCHIVE_MIGRATION_DATABASE_URL=candidate["migrator"]))
+    async with session(candidate, "migrator") as db:
+        require(await histories(db, boxes, cards) == decisions, "current revision decisions differ")
+    updated = root / "current.dump"
+    run("pg_dump", "-Fc", "-f", updated, "copylab", env=backup_env)
+    restore(env, updated, "current_damaged", corrupt=cards[0])
+    async with session(urls, "runtime", "current_damaged") as db, session(urls, database="current_damaged") as admin:
+        require((await register(db, actors[0], boxes[1], "P03", uuid4()))["result_code"] == "success", "P03")
+        bad, = await admin.fetch(VIOLATIONS)
+        require(bad["card_id"] == cards[0], "P03 diagnosis")
+        with pytest.raises(RuntimeError, match="inconsistent active memberships"):
+            await verify_consistency(admin)
+    await skew(candidate, boxes, cards)
+    await deadlock(candidate, boxes, cards)
+    await runtime_races(candidate, actors, boxes)
+    print("0077 P03, differential decisions, skew, deadlock, writeoff, transport and ACL OK", len(decisions))
 
     await skew(urls, boxes, cards)
     await deadlock(urls, boxes, cards)

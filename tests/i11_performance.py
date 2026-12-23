@@ -366,7 +366,7 @@ async def measure(urls, password, count, out):
     admin = await asyncpg.connect(dsn(urls["postgres"]))
     try:
         version = await admin.fetchval("SELECT version_num FROM alembic_version")
-        require(version == "0076_local_consistency", "review instrumentation for new schema")
+        require(version == "0077_manifest_checks", "review instrumentation for new schema")
         triggers = await admin.fetch("""
             SELECT pg_get_triggerdef(oid) FROM pg_trigger
             WHERE tgfoid='medarchive_assert_box_card_consistency()'::regprocedure

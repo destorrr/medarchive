@@ -43,7 +43,7 @@ jobs:
         run: |
           expected_head="$(python -c 'from alembic.config import Config; from alembic.script import ScriptDirectory; h=ScriptDirectory.from_config(Config("alembic.ini")).get_current_head(); assert h; print(h)')"
           test -n "$expected_head"
-          test "$expected_head" = 0076_local_consistency
+          test "$expected_head" = 0077_manifest_checks
           echo "CURRENT_HEAD=$expected_head" >> "$GITHUB_ENV"
           echo "EXPECTED_ALEMBIC_HEAD=0067_system_units" >> "$GITHUB_ENV"
       - name: Bootstrap isolated database principals
@@ -396,7 +396,7 @@ jobs:
           psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $cutover$
           BEGIN
-            IF (SELECT version_num FROM public.alembic_version) <> '0076_local_consistency'
+            IF (SELECT version_num FROM public.alembic_version) <> '0077_manifest_checks'
               OR to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
               OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard' AND tgenabled='O')
               OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
@@ -443,3 +443,15 @@ jobs:
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           python -m tests.i11_fix
           python -m tests.i11_bulk
+      - name: I11-E03B-FIX-02 manifest cutover, differential replay and concurrent writers
+        run: |
+          set -eo pipefail
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          python -m tests.i11_manifest_checks | tee manifest-checks.jsonl
+          python -m tests.i11_manifest_load --smoke | tee -a manifest-checks.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: manifest-checks-${{ github.event.pull_request.head.sha || github.sha }}
+          path: manifest-checks.jsonl
+          if-no-files-found: error

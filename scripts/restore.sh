@@ -26,5 +26,5 @@ pg_restore --list "$archive" >/dev/null
 createdb --no-password --maintenance-db=postgres --template=template0 "$target"
 psql -Xqw -d "$target" -v ON_ERROR_STOP=1 -f "$(dirname "$0")/../db/postgresql/provision-database.sql"
 pg_restore --no-password --exit-on-error --single-transaction --dbname="$target" "$archive"
-[[ $(psql -XAtw -d "$target" -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM public.alembic_version') == 0076_local_consistency ]]
+[[ $(psql -XAtw -d "$target" -v ON_ERROR_STOP=1 -c 'SELECT version_num FROM public.alembic_version') == 0077_manifest_checks ]]
 echo 'Archive loaded. Keep isolated until catalog, data, privileges and smoke checks pass.'

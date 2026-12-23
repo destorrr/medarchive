@@ -78,6 +78,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference")
     parser.add_argument("target")
-    parser.add_argument("--schema-only", action="store_true", help="reference is a clean 0076 installation")
+    parser.add_argument("--schema-only", action="store_true", help="reference is a clean 0077 installation")
     args = parser.parse_args()
     asyncio.run(verify(args.reference, args.target, compare_data=not args.schema_only))

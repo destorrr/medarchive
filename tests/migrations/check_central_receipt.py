@@ -56,7 +56,7 @@ async def exercise(previous=None, *, upgraded=False):
                 return await state(db), args, boxes, key, result
 
             before, args, boxes, key, result = previous
-            assert revision == ("0076_local_consistency" if upgraded else "0075_central_receipt")
+            assert revision == ("0077_manifest_checks" if upgraded else "0075_central_receipt")
             assert before == await state(db)
             await db.execute(text("SET LOCAL ROLE medarchive_runtime"))
             assert await flow.receive_box(**args, box_id=boxes[0], command_id=key) == result

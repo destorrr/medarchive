@@ -145,7 +145,7 @@ if __name__ == "__main__":
         # 0076 checks current_setting('transaction_isolation') itself during upgrade.
         run("psql", "-X", "-d", "lab", "-v", "ON_ERROR_STOP=1", "-c",
             "DO $$ BEGIN ASSERT current_setting('default_transaction_isolation')='serializable';"
-            "ASSERT (SELECT version_num FROM alembic_version)='0076_local_consistency'; END $$", env=env)
+            "ASSERT (SELECT version_num FROM alembic_version)='0077_manifest_checks'; END $$", env=env)
         run("psql", "-X", "-d", "lab", "-v", "ON_ERROR_STOP=1", "-c",
             "ALTER DATABASE lab SET default_transaction_isolation='repeatable read';"
             "ALTER ROLE medarchive_runtime SET default_transaction_isolation='serializable'", env=env)

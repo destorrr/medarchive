@@ -279,8 +279,8 @@ async def verify(passwords, docker, admin):
                    input=dump, check=True)
     copy = admin.rsplit("/", 1)[0] + "/uat_restore"
     restored = await snapshot(copy)
-    require(source[0] == restored[0], "0076 catalog/ACL mismatch")
-    require(source[1] == restored[1], "0076 data mismatch")
+    require(source[0] == restored[0], "0077 catalog/ACL mismatch")
+    require(source[1] == restored[1], "0077 data mismatch")
     conn = await asyncpg.connect(runtime.rsplit("/", 1)[0] + "/uat_restore")
     try:
         await runtime_boundary(conn)
@@ -296,4 +296,4 @@ async def verify(passwords, docker, admin):
                       history_grants=1, grant_audit=1, restored_replay=True, catalog_acl_equal=True)
         (Path(directory) / "p07-runtime.json").write_text(json.dumps(report, indent=2))
     print("P07-08: concurrent history_view grant, single ledger/audit and restored replay passed")
-    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0076 restore passed")
+    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0077 restore passed")
