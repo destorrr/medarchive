@@ -1,0 +1,11 @@
+[Unit]
+Description=МедАрхив I11 — внешнее хранилище sshfs (OnlyOffice 192.168.2.37)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/home/manager/projects/medarchive-i11/i11/bin/external-mount.sh start
+ExecStop=/home/manager/projects/medarchive-i11/i11/bin/external-mount.sh stop
+
+[Install]
+WantedBy=default.target

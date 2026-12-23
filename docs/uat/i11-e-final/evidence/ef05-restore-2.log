@@ -1,0 +1,2 @@
+psql:db/postgresql/bootstrap-principals.sql:34: NOTICE:  role "medarchive_migrator" has already been granted membership in role "medarchive_owner" by role "postgres"
+Archive loaded. Keep isolated until catalog, data, privileges and smoke checks pass.

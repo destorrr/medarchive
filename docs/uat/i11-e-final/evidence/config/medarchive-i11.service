@@ -1,0 +1,21 @@
+[Unit]
+Description=МедАрхив I11 — сайт-приёмка на moodle (HTTP/IP, upstream 127.0.0.1:8100)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/manager/projects/medarchive-i11
+EnvironmentFile=/home/manager/projects/medarchive-i11/i11/etc/medarchive.env
+Environment=MEDARCHIVE_POSTGRES_ENABLED=true
+Environment=MEDARCHIVE_AUTH_BACKEND=postgresql
+Environment=MEDARCHIVE_ENVIRONMENT=production
+UMask=0077
+ExecStart=/home/manager/projects/medarchive-i11/.venv/bin/uvicorn medarchive.main:create_app --factory --host 127.0.0.1 --port 8100 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

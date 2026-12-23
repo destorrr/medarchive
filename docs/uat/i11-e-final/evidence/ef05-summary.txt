@@ -8,7 +8,7 @@
    local sha256 совпадает; archive marker 2026-12-23T14:00:28Z = 21:00:28 +07
    копия создана автоматически таймером medarchive-backup.timer: 21:00:27 → 21:00:31, duration 3.653 s,
    ОБЯЗАТЕЛЬНЫЙ external_age_seconds=3.
-   содержит контрольные данные EF05A: 2 карты EF05A (созданы 21:03:21 через HTTP), box_id 67c1b126-4499-46fb-afbf-304e8e21f469.
+   содержит контрольные данные EF05A: 2 карты EF05A (созданы 20:03:21 через HTTP), box_id 67c1b126-4499-46fb-afbf-304e8e21f469.
 
 2. Операции после снимка и T_fail
    EF05B-827c59ab: создана через HTTP (/packing/scan-card, uat-branch, Origin 192.168.2.92:8085) 21:01:25 +07.
