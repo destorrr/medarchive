@@ -10,10 +10,15 @@ from uuid import UUID, uuid4
 from scripts.q15_preflight import report
 from tests.migrations.check_box_logistics import COMMANDS as BOX_COMMANDS, HEAD as BASE, MARKERS as PREVIOUS
 from tests.migrations.check_p00 import command, connect, runtime_boundary
+from tests.migrations.consistency import verify_consistency
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 GUARDS = "0070_year_guards"
-HEAD = "0075_central_receipt"
+HEAD = "0077_manifest_checks"
+# Last revision before FIX-02 manifest checks. The populated historical fixture
+# remains valid through this revision; 0077 preflight is exercised on correctly
+# populated 0076 databases by the current-schema suites.
+HISTORICAL = "0076_local_consistency"
 COMMANDS = BOX_COMMANDS - {
     "medarchive_grouped_fulfill_command(uuid,text,uuid,uuid,uuid,jsonb,uuid,uuid)"
 } | {
@@ -48,11 +53,23 @@ MARKERS.update({
 
 
 async def snapshot(db, revision):
-    patches = PREVIOUS if revision == BASE else MARKERS if revision == HEAD else YEAR_MARKERS
-    cat = await catalog(db, commands=COMMANDS if revision == HEAD else BOX_COMMANDS, patches=patches)
+    at_historical = revision == HISTORICAL
+    at_head = revision == HEAD
+    patches = PREVIOUS if revision == BASE else MARKERS if at_historical or at_head else YEAR_MARKERS
+    cat = await catalog(db, commands=COMMANDS if at_historical or at_head else BOX_COMMANDS, patches=patches)
     async with db.transaction(isolation="repeatable_read", readonly=True):
+        if at_historical or at_head:
+            await verify_consistency(db)
+            require(await db.fetchval("""
+                SELECT (SELECT count(*) FROM box_cycles)=2 AND EXISTS (
+                    SELECT FROM box_card_memberships m JOIN box_cycles c ON c.id=m.box_cycle_id
+                    WHERE m.box_id=c.box_id AND m.removed_at IS NOT NULL)
+            """), "missing legacy cycles or membership history")
         data = await fingerprints(db, cat)
     del data["alembic_version"]
+    if at_head:
+        require(data.pop("manifest_pending") == [0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],
+                "committed manifest work")
     return data
 
 
@@ -100,7 +117,7 @@ async def race(db, first, second, actors, location):
 
 async def run(phase):
     revision = {"before": BASE, "seed": BASE, "blocked": BASE, "guarded": GUARDS, "populated": "0071_service_year",
-                "history": "0072_history_view", "after": HEAD}[phase]
+                "history": "0072_history_view", "after": HISTORICAL}[phase]
     target = "seed" if phase in ("before", "populated", "history", "after") else "q15"
     temp = Path(os.environ["RUNNER_TEMP"])
     path = temp / "q15-before.json"
@@ -132,7 +149,7 @@ async def run(phase):
             for user in (actor, other):
                 await command(first, "set_permission", admin, user, "card_correct", True)
             if phase == "after":
-                async with connect(target, True, revision=HEAD) as second:
+                async with connect(target, True, revision=revision) as second:
                     await race(db, first, second, [actor, other], loc)
                 return
             keys = [uuid4() for _ in range(3)]

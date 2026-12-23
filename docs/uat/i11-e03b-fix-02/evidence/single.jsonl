@@ -1,0 +1,109 @@
+{"settings": {"default_transaction_isolation": "read committed", "jit": "on", "max_connections": "100", "max_locks_per_transaction": "1024", "max_prepared_transactions": "0", "server_version": "16.16 (Debian 16.16-1.pgdg13+1)", "shared_buffers": "16384", "shared_memory_size": "187", "statement_timeout": "0"}}
+{"operation": "draft", "n": 100, "sessions": 1, "rows": [{"sql_ms": 16.571, "commit_ms": 2.653, "elapsed_ms": 19.256}], "peak": {"total": 3, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 19.469, "delta": {"events": 1, "ledger": 2, "members": 0, "transit": 0}}
+{"operation": "cancel", "n": 100, "sessions": 1, "rows": [{"sql_ms": 2.011, "commit_ms": 0.729, "elapsed_ms": 2.749}], "peak": {"total": 2, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 3.163, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "draft", "n": 100, "sessions": 1, "rows": [{"sql_ms": 6.354, "commit_ms": 1.319, "elapsed_ms": 7.683}], "peak": {"total": 2, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 7.782, "delta": {"events": 1, "ledger": 2, "members": 0, "transit": 0}}
+{"operation": "handover", "n": 100, "sessions": 1, "rows": [{"sql_ms": 39.615, "commit_ms": 46.597, "elapsed_ms": 86.233}], "peak": {"total": 176, "slow": 147, "advisory": 39, "cards": 36, "boxes": 2, "waiting": 0}}
+{"wall_ms": 86.396, "delta": {"events": 103, "ledger": 1, "members": 0, "transit": 100}}
+{"operation": "receive_box", "n": 50, "sessions": 1, "rows": [{"sql_ms": 22.545, "commit_ms": 17.804, "elapsed_ms": 40.371}], "peak": {"total": 97, "slow": 75, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 40.493, "delta": {"events": 53, "ledger": 1, "members": 0, "transit": -50}}
+{"operation": "receive_box", "n": 50, "sessions": 1, "rows": [{"sql_ms": 11.346, "commit_ms": 14.168, "elapsed_ms": 25.534}], "peak": {"total": 169, "slow": 147, "advisory": 52, "cards": 50, "boxes": 1, "waiting": 0}}
+{"wall_ms": 25.697, "delta": {"events": 54, "ledger": 1, "members": 0, "transit": -50}}
+{"operation": "request", "n": 100, "sessions": 1, "rows": [{"sql_ms": 25.711, "commit_ms": 6.007, "elapsed_ms": 31.734}], "peak": {"total": 73, "slow": 53, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 32.011, "delta": {"events": 101, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "submit", "n": 100, "sessions": 1, "rows": [{"sql_ms": 7.072, "commit_ms": 2.043, "elapsed_ms": 9.125}], "peak": {"total": 2, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 9.225, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "start", "n": 100, "sessions": 1, "rows": [{"sql_ms": 2.472, "commit_ms": 1.965, "elapsed_ms": 4.448}], "peak": {"total": 2, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 4.589, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "found", "n": 100, "sessions": 1, "rows": [{"sql_ms": 27.195, "commit_ms": 4.683, "elapsed_ms": 31.894}], "peak": {"total": 67, "slow": 48, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 32.042, "delta": {"events": 100, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "issue_draft", "n": 100, "sessions": 1, "rows": [{"sql_ms": 15.876, "commit_ms": 8.877, "elapsed_ms": 24.775}], "peak": {"total": 98, "slow": 75, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 24.925, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "issue", "n": 100, "sessions": 1, "rows": [{"sql_ms": 17.137, "commit_ms": 21.713, "elapsed_ms": 38.874}], "peak": {"total": 120, "slow": 101, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 39.029, "delta": {"events": 101, "ledger": 1, "members": 0, "transit": 100}}
+{"operation": "issue_receipt", "n": 100, "sessions": 1, "rows": [{"sql_ms": 34.572, "commit_ms": 33.592, "elapsed_ms": 68.184}], "peak": {"total": 203, "slow": 177, "advisory": 101, "cards": 100, "boxes": 0, "waiting": 0}}
+{"wall_ms": 68.318, "delta": {"events": 203, "ledger": 1, "members": 0, "transit": -100}}
+{"verified": 100, "counts": {"events": 823, "ledger": 87, "members": 100, "transit": 0}}
+{"operation": "draft", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 17.444, "commit_ms": 1.71, "elapsed_ms": 19.171}], "peak": {"total": 2, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 19.443, "delta": {"events": 1, "ledger": 2, "members": 0, "transit": 0}}
+{"operation": "cancel", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 1.395, "commit_ms": 0.83, "elapsed_ms": 2.233}], "peak": {"total": 2, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 2.348, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "draft", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 5.286, "commit_ms": 1.21, "elapsed_ms": 6.509}], "peak": {"total": 2, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 6.63, "delta": {"events": 1, "ledger": 2, "members": 0, "transit": 0}}
+{"operation": "handover", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 194.811, "commit_ms": 309.703, "elapsed_ms": 504.536}], "peak": {"total": 1090, "slow": 1061, "advisory": 960, "cards": 957, "boxes": 2, "waiting": 0}}
+{"wall_ms": 504.657, "delta": {"events": 1003, "ledger": 1, "members": 0, "transit": 1000}}
+{"operation": "receive_box", "n": 500, "sessions": 1, "rows": [{"sql_ms": 77.008, "commit_ms": 162.018, "elapsed_ms": 239.049}], "peak": {"total": 607, "slow": 585, "advisory": 501, "cards": 499, "boxes": 1, "waiting": 0}}
+{"wall_ms": 239.156, "delta": {"events": 503, "ledger": 1, "members": 0, "transit": -500}}
+{"operation": "receive_box", "n": 500, "sessions": 1, "rows": [{"sql_ms": 82.168, "commit_ms": 186.492, "elapsed_ms": 268.681}], "peak": {"total": 586, "slow": 564, "advisory": 480, "cards": 478, "boxes": 1, "waiting": 0}}
+{"wall_ms": 268.788, "delta": {"events": 504, "ledger": 1, "members": 0, "transit": -500}}
+{"operation": "request", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 300.283, "commit_ms": 54.881, "elapsed_ms": 355.183}], "peak": {"total": 73, "slow": 53, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 355.31, "delta": {"events": 1001, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "submit", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 27.589, "commit_ms": 2.065, "elapsed_ms": 29.667}], "peak": {"total": 36, "slow": 17, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 29.763, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "start", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 2.053, "commit_ms": 1.818, "elapsed_ms": 3.885}], "peak": {"total": 2, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 3.984, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "found", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 541.668, "commit_ms": 20.346, "elapsed_ms": 562.032}], "peak": {"total": 75, "slow": 56, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 562.239, "delta": {"events": 1000, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "issue_draft", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 67.594, "commit_ms": 54.254, "elapsed_ms": 121.867}], "peak": {"total": 98, "slow": 78, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 121.967, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "issue", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 190.552, "commit_ms": 603.495, "elapsed_ms": 794.065}], "peak": {"total": 1101, "slow": 1082, "advisory": 981, "cards": 980, "boxes": 0, "waiting": 0}}
+{"wall_ms": 794.162, "delta": {"events": 1001, "ledger": 1, "members": 0, "transit": 1000}}
+{"operation": "issue_receipt", "n": 1000, "sessions": 1, "rows": [{"sql_ms": 452.192, "commit_ms": 943.804, "elapsed_ms": 1396.015}], "peak": {"total": 1116, "slow": 1090, "advisory": 1001, "cards": 1000, "boxes": 0, "waiting": 0}}
+{"wall_ms": 1396.298, "delta": {"events": 2003, "ledger": 1, "members": 0, "transit": -1000}}
+{"verified": 1000, "counts": {"events": 8846, "ledger": 104, "members": 1100, "transit": 0}}
+{"operation": "draft", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 33.73, "commit_ms": 2.013, "elapsed_ms": 35.759}], "peak": {"total": 78, "slow": 56, "advisory": 2, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 35.929, "delta": {"events": 1, "ledger": 2, "members": 0, "transit": 0}}
+{"operation": "cancel", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 2.747, "commit_ms": 1.659, "elapsed_ms": 4.42}], "peak": {"total": 30, "slow": 9, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 4.574, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "draft", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 32.027, "commit_ms": 2.787, "elapsed_ms": 34.829}], "peak": {"total": 44, "slow": 20, "advisory": 2, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 34.983, "delta": {"events": 1, "ledger": 2, "members": 0, "transit": 0}}
+{"operation": "handover", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 1137.845, "commit_ms": 2785.322, "elapsed_ms": 3923.195}], "peak": {"total": 5110, "slow": 5081, "advisory": 4980, "cards": 4977, "boxes": 2, "waiting": 0}}
+{"wall_ms": 3923.337, "delta": {"events": 5003, "ledger": 1, "members": 0, "transit": 5000}}
+{"operation": "receive_box", "n": 2500, "sessions": 1, "rows": [{"sql_ms": 593.766, "commit_ms": 1305.086, "elapsed_ms": 1898.873}], "peak": {"total": 2617, "slow": 2595, "advisory": 2502, "cards": 2500, "boxes": 1, "waiting": 0}}
+{"wall_ms": 1899.023, "delta": {"events": 2503, "ledger": 1, "members": 0, "transit": -2500}}
+{"operation": "receive_box", "n": 2500, "sessions": 1, "rows": [{"sql_ms": 501.635, "commit_ms": 1171.756, "elapsed_ms": 1673.41}], "peak": {"total": 2617, "slow": 2595, "advisory": 2502, "cards": 2500, "boxes": 1, "waiting": 0}}
+{"wall_ms": 1673.613, "delta": {"events": 2504, "ledger": 1, "members": 0, "transit": -2500}}
+{"operation": "request", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 1323.29, "commit_ms": 83.095, "elapsed_ms": 1406.407}], "peak": {"total": 73, "slow": 53, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 1406.572, "delta": {"events": 5001, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "submit", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 349.352, "commit_ms": 6.151, "elapsed_ms": 355.522}], "peak": {"total": 36, "slow": 17, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 355.645, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "start", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 1.372, "commit_ms": 3.92, "elapsed_ms": 5.308}], "peak": {"total": 3, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 5.448, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "found", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 6055.631, "commit_ms": 191.505, "elapsed_ms": 6247.249}], "peak": {"total": 75, "slow": 56, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 6247.639, "delta": {"events": 5000, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "issue_draft", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 407.989, "commit_ms": 192.621, "elapsed_ms": 600.631}], "peak": {"total": 100, "slow": 80, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 600.796, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "issue", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 824.348, "commit_ms": 5101.784, "elapsed_ms": 5926.235}], "peak": {"total": 5116, "slow": 5097, "advisory": 4996, "cards": 4995, "boxes": 0, "waiting": 0}}
+{"wall_ms": 5926.446, "delta": {"events": 5001, "ledger": 1, "members": 0, "transit": 5000}}
+{"operation": "issue_receipt", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 1880.249, "commit_ms": 7098.112, "elapsed_ms": 8978.451}], "peak": {"total": 5116, "slow": 5090, "advisory": 5001, "cards": 5000, "boxes": 0, "waiting": 0}}
+{"wall_ms": 8978.828, "delta": {"events": 10003, "ledger": 1, "members": 0, "transit": -5000}}
+{"verified": 5000, "counts": {"events": 48869, "ledger": 121, "members": 6100, "transit": 0}}
+{"operation": "draft", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 54.558, "commit_ms": 4.19, "elapsed_ms": 58.766}], "peak": {"total": 78, "slow": 56, "advisory": 2, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 58.938, "delta": {"events": 1, "ledger": 2, "members": 0, "transit": 0}}
+{"operation": "cancel", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 1.641, "commit_ms": 1.094, "elapsed_ms": 2.749}], "peak": {"total": 3, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 2.906, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "draft", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 48.094, "commit_ms": 4.154, "elapsed_ms": 52.267}], "peak": {"total": 44, "slow": 20, "advisory": 2, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 52.437, "delta": {"events": 1, "ledger": 2, "members": 0, "transit": 0}}
+{"operation": "handover", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 1979.274, "commit_ms": 4637.234, "elapsed_ms": 6616.528}], "peak": {"total": 10133, "slow": 10104, "advisory": 10003, "cards": 10000, "boxes": 2, "waiting": 0}}
+{"wall_ms": 6616.715, "delta": {"events": 10003, "ledger": 1, "members": 0, "transit": 10000}}
+{"operation": "receive_box", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 886.295, "commit_ms": 2086.071, "elapsed_ms": 2972.386}], "peak": {"total": 5108, "slow": 5087, "advisory": 5002, "cards": 5000, "boxes": 1, "waiting": 0}}
+{"wall_ms": 2972.589, "delta": {"events": 5003, "ledger": 1, "members": 0, "transit": -5000}}
+{"operation": "receive_box", "n": 5000, "sessions": 1, "rows": [{"sql_ms": 881.615, "commit_ms": 2144.105, "elapsed_ms": 3025.739}], "peak": {"total": 5091, "slow": 5070, "advisory": 5002, "cards": 5000, "boxes": 1, "waiting": 0}}
+{"wall_ms": 3026.109, "delta": {"events": 5004, "ledger": 1, "members": 0, "transit": -5000}}
+{"operation": "request", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 2440.093, "commit_ms": 171.162, "elapsed_ms": 2611.274}], "peak": {"total": 73, "slow": 53, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 2611.471, "delta": {"events": 10001, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "submit", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 796.919, "commit_ms": 7.495, "elapsed_ms": 804.433}], "peak": {"total": 31, "slow": 6, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 804.638, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "start", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 1.553, "commit_ms": 8.654, "elapsed_ms": 10.225}], "peak": {"total": 3, "slow": 0, "advisory": 0, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 10.388, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "found", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 7755.598, "commit_ms": 160.921, "elapsed_ms": 7916.539}], "peak": {"total": 87, "slow": 68, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 7916.742, "delta": {"events": 10000, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "issue_draft", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 826.582, "commit_ms": 316.16, "elapsed_ms": 1142.776}], "peak": {"total": 92, "slow": 72, "advisory": 1, "cards": 0, "boxes": 0, "waiting": 0}}
+{"wall_ms": 1142.961, "delta": {"events": 1, "ledger": 1, "members": 0, "transit": 0}}
+{"operation": "issue", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 1448.145, "commit_ms": 4268.194, "elapsed_ms": 5716.406}], "peak": {"total": 10064, "slow": 10038, "advisory": 9960, "cards": 9959, "boxes": 0, "waiting": 0}}
+{"wall_ms": 5716.583, "delta": {"events": 10001, "ledger": 1, "members": 0, "transit": 10000}}
+{"operation": "issue_receipt", "n": 10000, "sessions": 1, "rows": [{"sql_ms": 3572.121, "commit_ms": 6945.53, "elapsed_ms": 10517.672}], "peak": {"total": 10116, "slow": 10090, "advisory": 10001, "cards": 10000, "boxes": 0, "waiting": 0}}
+{"wall_ms": 10517.893, "delta": {"events": 20003, "ledger": 1, "members": 0, "transit": -10000}}
+{"verified": 10000, "counts": {"events": 128892, "ledger": 138, "members": 16100, "transit": 0}}

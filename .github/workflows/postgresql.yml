@@ -2,7 +2,7 @@ name: PostgreSQL foundation
 
 on:
   push:
-    branches: [master, docs/target-architecture-spec, feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency, feature/i11-d01-deployment]
+    branches: [master, docs/target-architecture-spec, feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency, feature/i11-d01-deployment, feature/i11-e03b-db-performance]
   pull_request:
     branches: [master, feature/ux-implementation, feature/uat-refinement]
   workflow_dispatch:
@@ -145,7 +145,7 @@ jobs:
         run: |
           PGPASSWORD=medarchive createdb --host=localhost --username=medarchive medarchive_target
           MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_target alembic upgrade head
-          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0075_central_receipt
+          psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT version_num FROM alembic_version" | grep -Fxq 0077_manifest_checks
           psql "postgresql://medarchive:medarchive@localhost:5432/medarchive_target" -X -v ON_ERROR_STOP=1 -Atc "SELECT to_regclass('public.grouped_fulfillment_courier_snapshot') IS NOT NULL" | grep -qx t
       - name: P08-FIX-01 upgrade 0073 with prepared, in-transit and missing cards
         env:
@@ -332,7 +332,7 @@ jobs:
           path: ${{ runner.temp }}/medarchive-p08/
           if-no-files-found: error
           retention-days: 14
-      - name: P07-08 live dialogs, exceptions and empty states on 0075
+      - name: P07-08 live dialogs, exceptions and empty states on 0077
         env:
           MEDARCHIVE_DATABASE_URL: postgresql+asyncpg://medarchive:medarchive@localhost:5432/medarchive_final
           MEDARCHIVE_FINAL_ARTIFACTS: ${{ runner.temp }}/medarchive-final
@@ -348,7 +348,7 @@ jobs:
           name: medarchive-final-diagnostics
           path: ${{ runner.temp }}/medarchive-final/
           retention-days: 14
-      - name: P06 disposable PG16 UAT, I11-C01 runtime races and recovery on 0075
+      - name: P06 disposable PG16 UAT, I11-C01 runtime races and recovery on 0077
         run: python scripts/local_uat.py --check
       - name: Verify encrypted PostgreSQL backup and restore
         env:

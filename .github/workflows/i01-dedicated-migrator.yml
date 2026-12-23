@@ -2,7 +2,7 @@ name: I01 dedicated Alembic principal integration
 
 on:
   push:
-    branches: [feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency, feature/i11-d01-deployment]
+    branches: [feature/ux-implementation, feature/ux-frontend-redesign, feature/uat-refinement, 'feature/uat-p**', feature/i11-c01-concurrency, feature/i11-d01-deployment, feature/i11-e03b-db-performance]
   pull_request:
     branches: [feature/uat-refinement]
   workflow_dispatch:
@@ -43,7 +43,7 @@ jobs:
         run: |
           expected_head="$(python -c 'from alembic.config import Config; from alembic.script import ScriptDirectory; h=ScriptDirectory.from_config(Config("alembic.ini")).get_current_head(); assert h; print(h)')"
           test -n "$expected_head"
-          test "$expected_head" = 0075_central_receipt
+          test "$expected_head" = 0077_manifest_checks
           echo "CURRENT_HEAD=$expected_head" >> "$GITHUB_ENV"
           echo "EXPECTED_ALEMBIC_HEAD=0067_system_units" >> "$GITHUB_ENV"
       - name: Bootstrap isolated database principals
@@ -310,7 +310,7 @@ jobs:
             python -m tests.migrations.check_q15 blocked
             alembic upgrade 0070_year_guards
             EXPECTED_ALEMBIC_HEAD=0070_year_guards python -m tests.migrations.check_q15 guarded
-            alembic upgrade head
+            alembic upgrade 0076_local_consistency
             MEDARCHIVE_Q15_READ_URL="$copy" python scripts/q15_preflight.py
           )
           alembic upgrade 0071_service_year
@@ -318,9 +318,8 @@ jobs:
           alembic upgrade 0072_history_view
           EXPECTED_ALEMBIC_HEAD=0072_history_view python -m tests.migrations.check_q15 history
           alembic upgrade 0073_archive_issue
-          alembic upgrade head
-          export EXPECTED_ALEMBIC_HEAD="$CURRENT_HEAD"
-          python -m tests.migrations.check_q15 after
+          alembic upgrade 0076_local_consistency
+          EXPECTED_ALEMBIC_HEAD=0076_local_consistency python -m tests.migrations.check_q15 after
           rm -f "$dump" "$RUNNER_TEMP"/q15-{before,dirty,evidence}.json
           echo "EXPECTED_ALEMBIC_HEAD=$CURRENT_HEAD" >> "$GITHUB_ENV"
       - name: Verify dedicated offline rejection and legacy fallback
@@ -330,8 +329,13 @@ jobs:
             exit 1
           fi
           grep -q 'Dedicated migrations require online identity verification' "$RUNNER_TEMP/i01-offline.log"
+          psql "$ADMIN_URL" -X -v ON_ERROR_STOP=1 -c 'CREATE DATABASE medarchive_i01_head'
+          head_db="${ADMIN_URL%/*}/medarchive_i01_head"
+          psql "$head_db" -X -v ON_ERROR_STOP=1 -c 'GRANT USAGE, CREATE ON SCHEMA public TO medarchive_owner'
+          psql "$head_db" -X -v ON_ERROR_STOP=1 -c 'GRANT CONNECT ON DATABASE medarchive_i01_head TO medarchive_migrator, medarchive_runtime, medarchive_backup'
+          MEDARCHIVE_MIGRATION_DATABASE_URL=postgresql+asyncpg://medarchive_migrator:ci-migrator-only@localhost:5432/medarchive_i01_head alembic upgrade head
           unset MEDARCHIVE_MIGRATION_DATABASE_URL
-          export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://postgres:ci-admin-only@localhost:5432/medarchive_i01
+          export MEDARCHIVE_DATABASE_URL=postgresql+asyncpg://postgres:ci-admin-only@localhost:5432/medarchive_i01_head
           alembic current | grep -Fxq "$EXPECTED_ALEMBIC_HEAD (head)"
       - name: Rehearse existing schema ownership transfer in disposable database
         run: |
@@ -396,7 +400,7 @@ jobs:
           psql "$target" -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $cutover$
           BEGIN
-            IF (SELECT version_num FROM public.alembic_version) <> '0075_central_receipt'
+            IF (SELECT version_num FROM public.alembic_version) <> '0077_manifest_checks'
               OR to_regclass('public.uq_card_one_active_archive_request') IS NOT NULL
               OR NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='trg_rehearsal_route_guard' AND tgenabled='O')
               OR EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
@@ -436,3 +440,22 @@ jobs:
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           python -m pip install -c constraints/ci-python312.txt -e '.[dev]'
           python -m tests.i11_recovery
+      - name: I11-E03B populated upgrade, rollback, equivalence and concurrent writers
+        run: PATH="/usr/lib/postgresql/16/bin:$PATH" python -m tests.i11_consistency
+      - name: I11-E03B-FIX-01 writer isolation, HTTP deadlocks and five-way bulk smoke
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          python -m tests.i11_fix
+          python -m tests.i11_bulk
+      - name: I11-E03B-FIX-02 manifest cutover, differential replay and concurrent writers
+        run: |
+          set -eo pipefail
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          python -m tests.i11_manifest_checks | tee manifest-checks.jsonl
+          python -m tests.i11_manifest_load --smoke | tee -a manifest-checks.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: manifest-checks-${{ github.event.pull_request.head.sha || github.sha }}
+          path: manifest-checks.jsonl
+          if-no-files-found: error

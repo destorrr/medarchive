@@ -25,7 +25,7 @@ async def state(db):
     )]
 
 
-async def exercise(previous=None):
+async def exercise(previous=None, *, upgraded=False):
     engine = create_async_engine(os.environ["MEDARCHIVE_DATABASE_URL"])
     try:
         async with AsyncSession(engine, expire_on_commit=False) as db, db.begin():
@@ -56,17 +56,19 @@ async def exercise(previous=None):
                 return await state(db), args, boxes, key, result
 
             before, args, boxes, key, result = previous
-            assert revision == "0075_central_receipt"
+            assert revision == ("0077_manifest_checks" if upgraded else "0075_central_receipt")
             assert before == await state(db)
             await db.execute(text("SET LOCAL ROLE medarchive_runtime"))
             assert await flow.receive_box(**args, box_id=boxes[0], command_id=key) == result
-            assert (await flow.receive_box(**args, box_id=boxes[1]))["auto_unpacked"]
+            if not upgraded:
+                assert (await flow.receive_box(**args, box_id=boxes[1]))["auto_unpacked"]
             await db.execute(text("RESET ROLE"))
             for box, expected in zip(boxes, [("active", 1), ("written_off", 0)], strict=True):
                 assert (await db.execute(text("""
                     SELECT status,(SELECT count(*) FROM box_card_memberships WHERE box_id=:b AND removed_at IS NULL)
                     FROM boxes WHERE id=:b
                 """), {"b":box})).one() == expected
+            return await state(db), args, boxes, key, result
     finally:
         await engine.dispose()
 
@@ -75,6 +77,8 @@ if __name__ == "__main__":
     config = Config("alembic.ini")
     command.upgrade(config, "0074_request_results")
     previous = asyncio.run(exercise())
+    command.upgrade(config, "0075_central_receipt")
+    received = asyncio.run(exercise(previous))
     command.upgrade(config, "head")
-    asyncio.run(exercise(previous))
+    asyncio.run(exercise(received, upgraded=True))
     print("0075 retained 0074 data, replay and legacy composition, unpacked the outstanding box")

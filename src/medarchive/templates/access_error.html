@@ -6,6 +6,9 @@
 <h1>Операция недоступна</h1>
 {% endif %}
 <p class="flash flash-error" role="alert">{{ message }}</p>
+{% if packing_box %}<a class="btn btn-primary" href="/packing?box_id={{ packing_box }}">Вернуться к коробке</a>
+{% else %}
 {% if status != 401 %}<a class="btn btn-secondary" href="/dashboard">К рабочему экрану</a>{% endif %}
 <a class="btn btn-primary" href="/login">Войти</a>
+{% endif %}
 {% if not fragment %}</section></main></body></html>{% endif %}

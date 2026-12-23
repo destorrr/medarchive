@@ -182,7 +182,7 @@ def percentiles(values):
                                  for p in (50, 95, 99)})
 
 
-async def exercise(urls, password, count, rounds):
+async def exercise(urls, password, count, rounds, *, raw=False):
     conn = await asyncpg.connect(dsn(urls["runtime"]))
     try:
         require(await conn.fetchval("SELECT session_user=current_user AND current_user='medarchive_runtime'"),
@@ -288,6 +288,8 @@ async def exercise(urls, password, count, rounds):
             result[name] = path.read_text().strip()
     print(json.dumps(result), flush=True)
     require(ok and not errors, "load errors or integrity failure")
+    if raw:
+        result["samples_ms"] = {name: list(values) for name, values in samples.items()}
     return result
 
 

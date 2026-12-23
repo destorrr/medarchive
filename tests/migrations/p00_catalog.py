@@ -161,7 +161,7 @@ MARKERS = {
     "rehearsal_parent_fulfillment()": ["issued_pending_receipt"],
     "rehearsal_route_guard()": ["NEW.request_id"],
 }
-PRIVATE = {"alembic_version", "command_ledger", "i01_backup_probe"}
+PRIVATE = {"manifest_pending", "alembic_version", "command_ledger", "i01_backup_probe"}
 
 
 def check_catalog(cat, *, commands=COMMANDS, patches=MARKERS):

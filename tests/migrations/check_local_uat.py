@@ -23,6 +23,7 @@ from medarchive.main import create_app
 from tests.migrations.check_i11_concurrency import competing_reservations, competing_scans
 from tests.migrations.check_q15 import COMMANDS, HEAD, MARKERS
 from tests.migrations.check_p00 import runtime_boundary
+from tests.migrations.consistency import verify_consistency
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 
@@ -31,6 +32,7 @@ async def snapshot(url):
     try:
         async with conn.transaction(isolation="repeatable_read", readonly=True):
             require(await conn.fetchval("SELECT version_num FROM alembic_version") == HEAD, "wrong revision")
+            await verify_consistency(conn)
             cat = await catalog(conn, commands=COMMANDS, patches=MARKERS)
             data = await fingerprints(conn, cat)
             for name in ("users", "boxes", "cards", "box_card_memberships", "domain_events",
@@ -277,8 +279,8 @@ async def verify(passwords, docker, admin):
                    input=dump, check=True)
     copy = admin.rsplit("/", 1)[0] + "/uat_restore"
     restored = await snapshot(copy)
-    require(source[0] == restored[0], "0075 catalog/ACL mismatch")
-    require(source[1] == restored[1], "0075 data mismatch")
+    require(source[0] == restored[0], "0077 catalog/ACL mismatch")
+    require(source[1] == restored[1], "0077 data mismatch")
     conn = await asyncpg.connect(runtime.rsplit("/", 1)[0] + "/uat_restore")
     try:
         await runtime_boundary(conn)
@@ -294,4 +296,4 @@ async def verify(passwords, docker, admin):
                       history_grants=1, grant_audit=1, restored_replay=True, catalog_acl_equal=True)
         (Path(directory) / "p07-runtime.json").write_text(json.dumps(report, indent=2))
     print("P07-08: concurrent history_view grant, single ledger/audit and restored replay passed")
-    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0075 restore passed")
+    print("P06: runtime login, scope, concurrent scans, five routes, custody, catalog, 0077 restore passed")

@@ -1,0 +1,10 @@
+{"defaults": {"postgres": "repeatable read", "migrator": "repeatable read", "runtime": "serializable", "backup": "repeatable read"}, "pooled": "read committed", "rejected": "0A000", "snapshot": "repeatable read, read only"}
+{"phase": "statement", "wait": "transactionid", "sqlstate": "40P01", "status": 409, "unchanged_tables": 13}
+{"retry": {"cards": 1, "box_card_memberships": 1, "domain_events": 2, "command_ledger": 1}}
+{"context": 200, "retry": 303, "replay": 303, "duplicate_effects": false}
+{"phase": "commit", "wait": "advisory", "sqlstate": "40P01", "status": 409, "unchanged_tables": 13}
+{"retry": {"cards": 1, "box_card_memberships": 1, "domain_events": 2, "command_ledger": 1}}
+{"context": 200, "retry": 303, "replay": 303, "duplicate_effects": false}
+{"phase": "commit-json", "wait": "advisory", "sqlstate": "40P01", "status": 409, "unchanged_tables": 13}
+{"retry": {"cards": 1, "box_card_memberships": 1, "domain_events": 2, "command_ledger": 1}}
+{"context": 200, "retry": 303, "replay": 303, "duplicate_effects": false}

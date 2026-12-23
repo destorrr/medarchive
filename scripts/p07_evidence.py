@@ -117,7 +117,7 @@ def check_print(directory):
 
 def check_runtime(report):
     routes = report["routes"]
-    require(report["revision"] == "0075_central_receipt" and report["restored_relations"] > 0
+    require(report["revision"] == "0077_manifest_checks" and report["restored_relations"] == 33
             and report["catalog_acl_equal"] and report["restored_replay"], "restore")
     require(report["history_grants"] == report["grant_audit"] == 1, "permission race")
     for scenario, refusal in (("C01-01", "membership"), ("C01-02", "reserved")):

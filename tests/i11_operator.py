@@ -12,6 +12,7 @@ import asyncpg
 from scripts.backup import STAMP, digest
 from tests.i11_lab import empty_cluster, provision_reference
 from tests.migrations.check_q15 import COMMANDS, HEAD, MARKERS
+from tests.migrations.consistency import verify_consistency
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 
@@ -90,6 +91,7 @@ async def snapshot(env, database):
     try:
         async with conn.transaction(isolation="repeatable_read", readonly=True):
             require(await conn.fetchval("SELECT version_num FROM public.alembic_version") == HEAD, "revision")
+            await verify_consistency(conn)
             cat = await catalog(conn, commands=COMMANDS, patches=MARKERS)
             return cat, await fingerprints(conn, cat)
     finally:
@@ -115,8 +117,8 @@ def fresh_restore(backup, archive, key, password, smoke, source_env):
         # Before any second bootstrap or password assignment, compare directly
         # across clusters. Re-provisioning must not mask a missing membership.
         restored = asyncio.run(snapshot(env, target))
-        require(restored == source and len(restored[1]) == 32, "pristine restore differs from source")
-        print("Before reference provisioning: exact source catalog, roles, ACL and 32 fingerprints OK")
+        require(restored == source and len(restored[1]) == 33, "pristine restore differs from source")
+        print("Before reference provisioning: exact source catalog, roles, ACL and 33 fingerprints OK")
 
         # Compare against a separately migrated reference, then an exact copy of
         # the known-good snapshot. No commands have changed the idle source.

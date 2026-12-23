@@ -1,0 +1,2 @@
+{"max_locks_per_transaction" : "64", "max_connections" : "100", "max_prepared_transactions" : "0", "shared_memory_size" : "143MB", "buffer_size" : "128MB", "sum_shmem_allocations" : 149544960}
+{"max_locks_per_transaction" : "1024", "max_connections" : "100", "max_prepared_transactions" : "0", "shared_memory_size" : "187MB", "buffer_size" : "128MB", "sum_shmem_allocations" : 195051520}

@@ -261,6 +261,7 @@ async def scan_card(
     user: User = Depends(branch_only),
     session: AsyncSession = Depends(get_pg_session),
 ):
+    request.state.packing_box = box_id
     try:
         await reject_year_override(request)
         box = await session.scalar(
@@ -326,6 +327,7 @@ async def manual_card(
 ):
     manual = dict(card_number=card_number, full_name=full_name,
                   birth_date=birth_date, phone=phone)
+    request.state.packing_box = box_id
     try:
         await reject_year_override(request)
         context = await _packing_context(request, user, session, box_id=box_id)

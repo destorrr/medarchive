@@ -7,6 +7,7 @@ import asyncpg
 from scripts.q15_preflight import report
 from tests.migrations.check_p00 import runtime_boundary
 from tests.migrations.check_q15 import COMMANDS, HEAD, MARKERS
+from tests.migrations.consistency import verify_consistency
 from tests.migrations.p00_catalog import catalog, fingerprints, require
 
 
@@ -17,6 +18,7 @@ async def snapshot(database, compare_data):
         async with conn.transaction(isolation="repeatable_read", readonly=True):
             require(await conn.fetchval("SELECT array_agg(version_num) FROM public.alembic_version") == [HEAD],
                     "unexpected Alembic revision")
+            await verify_consistency(conn)
             cat = await catalog(conn, commands=COMMANDS, patches=MARKERS)
             require(not (await report(conn))["blockers"], "Q15 consistency")
             require(not await conn.fetchval("""
@@ -76,6 +78,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference")
     parser.add_argument("target")
-    parser.add_argument("--schema-only", action="store_true", help="reference is a clean 0075 installation")
+    parser.add_argument("--schema-only", action="store_true", help="reference is a clean 0077 installation")
     args = parser.parse_args()
     asyncio.run(verify(args.reference, args.target, compare_data=not args.schema_only))
