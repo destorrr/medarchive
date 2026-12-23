@@ -1,0 +1,5 @@
+box_id 67c1b126-4499-46fb-afbf-304e8e21f469
+card EF05A-4e99364d
+card EF05A-359739b1
+search_ok True
+{"box_id": "67c1b126-4499-46fb-afbf-304e8e21f469", "cards": ["EF05A-4e99364d", "EF05A-359739b1"]}

@@ -1,0 +1,12 @@
+== time 2026-12-23T19:53:42+07:00 ==
+-- unit:
+Restart=always
+RestartUSec=5s
+NRestarts=0
+FragmentPath=/home/manager/.config/systemd/user/medarchive-i11.service
+UnitFileState=enabled
+ActiveEnterTimestamp=Wed 2026-12-23 19:52:22 +07
+-- linger: yes
+-- docker: enabled active
+/medarchive-i11-db restart=unless-stopped
+/medarchive-i11-proxy restart=unless-stopped

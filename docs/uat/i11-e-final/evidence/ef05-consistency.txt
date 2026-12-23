@@ -1,0 +1,1 @@
+verify_consistency medarchive_restore_ef05: OK

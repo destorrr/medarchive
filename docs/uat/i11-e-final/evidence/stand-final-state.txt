@@ -1,0 +1,32 @@
+== Окончательное состояние стенда moodle 192.168.2.92 — 2026-12-23T21:56:22+0700 ==
+-- приложение: active / enabled=enabled
+-- HTTP: 200 (login, через medarchive-i11-proxy 192.168.2.92:8085)
+-- контейнеры:
+medarchive-i11-proxy | Up 2 hours | 
+medarchive-i11-db | Up 2 hours | 127.0.0.1:5432->5432/tcp
+-- БД: revision=0077_manifest_checks cards=4 boxes=3
+-- таймер: active / enabled
+Wed 2026-12-23 22:00:00 +07 3min 33s Wed 2026-12-23 21:00:27 +07 55min ago medarchive-backup.timer medarchive-backup.service
+
+-- последний запуск backup: external_age_seconds= 3
+Dec 23 21:00:27 moodle systemd[1557]: Starting medarchive-backup.service - МедАрхив I11 — резервная копия PostgreSQL и внешний перенос...
+Dec 23 21:00:31 moodle medarchive-backup-run.sh[3027788]: local=medarchive-20261223T140028Z.dump bytes=511837
+Dec 23 21:00:31 moodle medarchive-backup-run.sh[3027788]: previous_external_age_seconds= 3625
+Dec 23 21:00:31 moodle medarchive-backup-run.sh[3027788]: external_age_seconds= 3
+Dec 23 21:00:31 moodle medarchive-backup-run.sh[3027788]: duration_seconds=3.653
+Dec 23 21:00:31 moodle systemd[1557]: Finished medarchive-backup.service - МедАрхив I11 — резервная копия PostgreSQL и внешний перенос.
+-- mount: mounted active
+/home/manager/projects/medarchive-i11/i11/backup/external manager@192.168.2.37:/home/manager/medarchive-external fuse.sshfs rw,nosuid,nodev,relatime,user_id=1001,group_id=1001
+-- последняя внешняя копия:
+drwx------ 1 manager manager   4096 2026-12-23 19:52 ..
+-rw------- 1 manager manager 510757 2026-12-23 19:55 medarchive-20261223T125508Z.dump
+-rw------- 1 manager manager 510757 2026-12-23 20:00 medarchive-20261223T130006Z.dump
+-rw------- 1 manager manager 511837 2026-12-23 21:00 medarchive-20261223T140028Z.dump
+dc4ad024c8eba96996cb88780b41115ce0fdaa09fecbc10960d13cad5ba976fd  i11/backup/external/archives/medarchive-20261223T130006Z.dump
+10cb0b2e2fdef9894ce50f9b19a95fe8d6dd4ea08645c173d8b847c222d47660  i11/backup/external/archives/medarchive-20261223T140028Z.dump
+-- последняя локальная копия:
+-rw------- 1 manager manager 510757 2026-12-23 19:55 medarchive-20261223T125508Z.dump
+-rw------- 1 manager manager 510757 2026-12-23 20:00 medarchive-20261223T130006Z.dump
+-rw------- 1 manager manager 511837 2026-12-23 21:00 medarchive-20261223T140028Z.dump
+-- изолированный кластер восстановления: 127.0.0.1:55432 - accepting connections
+БД: medarchive_restore_dryrun, medarchive_restore_ef05, postgres, reference, template0, template1

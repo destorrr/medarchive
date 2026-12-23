@@ -1,0 +1,20 @@
+== EF-05: восстановление из внешней копии ==
+Архив: i11/backup/external/archives/medarchive-20261223T140028Z.dump (sshfs OnlyOffice, SHA-256 10cb0b2e…47660)
+Кластер: изолированный PG16 127.0.0.1:55432, reference 0077, БД medarchive_restore_ef05
+-- scripts/restore.sh вывод --
+psql:db/postgresql/bootstrap-principals.sql:34: NOTICE:  role "medarchive_migrator" has already been granted membership in role "medarchive_owner" by role "postgres"
+Archive loaded. Keep isolated until catalog, data, privileges and smoke checks pass.
+rc=0 duration_s=5.228455566
+-- verify_restore --
+medarchive_restore_ef05: PG16/0077_manifest_checks, exact catalog, ACL and denials OK, fingerprinted=0
+-- verify_consistency --
+verify_consistency medarchive_restore_ef05: OK
+-- smoke приложения на восстановленной БД (порт 8102) --
+app_ready_after_s=1.86
+login[admin] code=303 location=/admin cookies=['session']
+admin page 200 4018
+login[uat-branch] code=303 location=/dashboard cookies=['session']
+packing page 200 7245
+search page 200 537
+restored card present in search: EF05A-4e99364d
+smoke OK total_s=3.43

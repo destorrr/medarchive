@@ -1,0 +1,20 @@
+== EF-05: восстановление — итоговый (второй) прогон 23.12.2026 ==
+Контекст: первый прогон восстановления выполнен 21:04 +07 (5,23 с, см. ef05-restore.txt) —
+до фиксации окончательного T_fail. После T_fail (21:22:09 +07) выполнено повторное
+восстановление из той же внешней копии в тот же изолированный кластер: БД
+medarchive_restore_ef05 предварительно удалена (drop database) и восстановлена заново.
+
+-- факт запуска (shell, UTC): start=14:23:25Z (= 21:23:25 +07)
+-- длительность: 2.425999905 с (monotonic shell-замер date +%s.%N до/после scripts/restore.sh)
+-- rc=0
+-- вывод restore.sh (первичный лог, полностью): ef05-restore-2.log
+Archive loaded. Keep isolated until catalog, data, privileges and smoke checks pass.
+-- после восстановления:
+   verify_restore reference medarchive_restore_ef05 --schema-only:
+     medarchive_restore_ef05: PG16/0077_manifest_checks, exact catalog, ACL and denials OK, fingerprinted=0
+   verify_consistency: OK
+   ef05-fingerprint.sh (PGTZ=UTC) → ef05-restored-fingerprint.txt; diff с ef05-fingerprint-stand.txt → ef05-fingerprint-diff.txt
+   ef05-smoke.py medarchive_restore_ef05 8102 EF05A-4e99364d → smoke OK total 3.52 s
+-- ограничение доказательства: точное значение длительности 2,43 с получено измерением в
+   оболочке; в самом логе restore.sh длительность не печатается. Время начала (14:23:25Z)
+   и mtime лога/БД (21:23 +07) согласуются с этим замером.

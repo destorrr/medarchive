@@ -1,0 +1,10 @@
+[Unit]
+Description=МедАрхив I11 — ежечасный бэкап БД
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

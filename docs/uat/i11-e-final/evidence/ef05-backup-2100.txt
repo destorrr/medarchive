@@ -1,0 +1,20 @@
+== EF-05: автоматическая hourly-копия 21:00 (2026-12-23) ==
+-- journal --
+Dec 23 21:00:27 moodle systemd[1557]: Starting medarchive-backup.service - МедАрхив I11 — резервная копия PostgreSQL и внешний перенос...
+Dec 23 21:00:31 moodle medarchive-backup-run.sh[3027788]: local=medarchive-20261223T140028Z.dump bytes=511837
+Dec 23 21:00:31 moodle medarchive-backup-run.sh[3027788]: previous_external_age_seconds= 3625
+Dec 23 21:00:31 moodle medarchive-backup-run.sh[3027788]: external_age_seconds= 3
+Dec 23 21:00:31 moodle medarchive-backup-run.sh[3027788]: duration_seconds=3.653
+Dec 23 21:00:31 moodle systemd[1557]: Finished medarchive-backup.service - МедАрхив I11 — резервная копия PostgreSQL и внешний перенос.
+-- timer --
+NEXT                         LEFT LAST                              PASSED UNIT                    ACTIVATES
+Wed 2026-12-23 22:00:00 +07 55min Wed 2026-12-23 21:00:27 +07 3min 42s ago medarchive-backup.timer medarchive-backup.service
+
+-- external archive --
+-rw------- 1 manager manager 511837 Dec 23 21:00 i11/backup/external/archives/medarchive-20261223T140028Z.dump
+-- sha256 local/external --
+10cb0b2e2fdef9894ce50f9b19a95fe8d6dd4ea08645c173d8b847c222d47660  i11/backup/local/medarchive-20261223T140028Z.dump
+10cb0b2e2fdef9894ce50f9b19a95fe8d6dd4ea08645c173d8b847c222d47660  i11/backup/external/archives/medarchive-20261223T140028Z.dump
+-- EF05A control data inside archive (pg_restore -a | grep -c) --
+2
+11

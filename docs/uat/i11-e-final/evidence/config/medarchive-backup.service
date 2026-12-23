@@ -1,0 +1,11 @@
+[Unit]
+Description=МедАрхив I11 — резервная копия PostgreSQL и внешний перенос
+Wants=medarchive-external-mount.service network-online.target
+After=medarchive-external-mount.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/manager/projects/medarchive-i11
+EnvironmentFile=/home/manager/projects/medarchive-i11/i11/etc/backup.env
+UMask=0077
+ExecStart=/home/manager/projects/medarchive-i11/i11/bin/medarchive-backup-run.sh

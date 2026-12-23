@@ -1,0 +1,8 @@
+== 2026-12-23T19:55:16+07:00 corrupted copy detection ==
+good sha: 8f690b0f41a084aec339c0999ca249b28dcd40a14cb7fed64ba55d4b4385fb48
+bad  sha: 985f4964ff0a9944f43f42e8dac07b29574a5cbbf511e0d425d334ce0de05543
+pg_restore --list bad rc=0 err=
+docker: Error response from daemon: error while creating mount source path '/home/manager/projects/medarchive-i11/i11/backup/external/archives': mkdir /home/manager/projects/medarchive-i11/i11/backup/external: file exists
+
+Run 'docker run --help' for more information
+good toc lines=0

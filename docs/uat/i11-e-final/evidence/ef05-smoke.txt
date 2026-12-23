@@ -1,0 +1,8 @@
+app_ready_after_s=1.93
+login[admin] code=303 location=/admin cookies=['session']
+admin page 200 4018
+login[uat-branch] code=303 location=/dashboard cookies=['session']
+packing page 200 7245
+search page 200 537
+restored card present in search: EF05A-4e99364d
+smoke OK total_s=3.52
