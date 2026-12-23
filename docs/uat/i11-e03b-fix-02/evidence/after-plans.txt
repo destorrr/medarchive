@@ -1,0 +1,60 @@
+duration: 0.317 ms  plan:
+Query Text: SELECT count(*), coalesce(jsonb_object_agg(box_id::text, true) FILTER
+        (WHERE public.medarchive_rehearsal_effective_box_receipt(sid,box_id) IS NULL), '{}'::jsonb)
+                                     FROM public.shipment_boxes WHERE shipment_id=sid
+Aggregate  (cost=13.96..13.97 rows=1 width=40) (actual time=0.316..0.316 rows=1 loops=1)
+  Buffers: shared hit=12
+  ->  Bitmap Heap Scan on shipment_boxes  (cost=4.19..12.66 rows=5 width=16) (actual time=0.009..0.010 rows=2 loops=1)
+        Recheck Cond: (shipment_id = 'd58b66ff-29e9-406d-88b1-7abfce594a08'::uuid)
+        Heap Blocks: exact=1
+        Buffers: shared hit=2
+        ->  Bitmap Index Scan on shipment_boxes_pkey  (cost=0.00..4.19 rows=5 width=0) (actual time=0.005..0.006 rows=2 loops=1)
+              Index Cond: (shipment_id = 'd58b66ff-29e9-406d-88b1-7abfce594a08'::uuid)
+              Buffers: shared hit=1
+duration: 1.093 ms  plan:
+Query Text: EXISTS (
+        SELECT FROM public.shipment_cards sc JOIN public.cards c ON c.id=sc.card_id
+        LEFT JOIN public.shipment_boxes sb ON sb.shipment_id=sid AND sb.box_id=sc.box_id
+        LEFT JOIN public.archive_request_items i ON i.id=sc.request_item_id
+        WHERE sc.shipment_id=sid AND (
+            sb.box_id IS NULL OR sc.received_at IS DISTINCT FROM sb.received_at
+            OR sc.received_by IS DISTINCT FROM sb.received_by
+            OR (sh.request_id IS NULL)<>(sc.request_item_id IS NULL)
+            OR (sh.request_id IS NOT NULL AND (i.request_id IS DISTINCT FROM sh.request_id
+              OR i.card_id IS DISTINCT FROM c.id OR i.status IS DISTINCT FROM
+                CASE WHEN sh.status='draft' THEN 'extracted' WHEN (outstanding_boxes ? sc.box_id::text) THEN 'issued_pending_receipt' ELSE 'completed' END))
+            OR ((outstanding_boxes ? sc.box_id::text) AND NOT EXISTS (SELECT FROM public.box_card_memberships m
+                WHERE m.box_id=sc.box_id AND m.card_id=sc.card_id AND m.removed_at IS NULL))
+            OR (sh.handed_over_at IS NOT NULL AND (outstanding_boxes ? sc.box_id::text) IS DISTINCT FROM (c.current_shipment_id IS NOT DISTINCT FROM sid))
+        )
+    ) OR EXISTS (
+        SELECT FROM public.archive_request_items i WHERE i.request_id=sh.request_id AND (
+            i.status='pending' OR (i.status IN ('extracted','issued_pending_receipt','completed')
+            AND NOT EXISTS (SELECT FROM public.shipment_cards sc WHERE sc.shipment_id=sid AND sc.request_item_id=i.id)))
+    )
+Result  (cost=20.93..20.94 rows=1 width=1) (actual time=1.091..1.092 rows=1 loops=1)
+  Buffers: shared hit=2015
+  InitPlan 3 (returns $5)
+    ->  Merge Left Join  (cost=0.58..82.00 rows=4 width=0) (actual time=1.090..1.090 rows=0 loops=1)
+          Merge Cond: (sc.box_id = sb.box_id)
+          Filter: ((sb.box_id IS NULL) OR (sc.received_at IS DISTINCT FROM sb.received_at) OR (sc.received_by IS DISTINCT FROM sb.received_by) OR (sc.request_item_id IS NOT NULL) OR (('{"0d7ee874-79b3-4be8-b477-a85c802859a0": true, "b6791c26-0572-4736-8e85-bf61c26bfe18": true}'::jsonb ? (sc.box_id)::text) AND (NOT (hashed SubPlan 2))) OR (('{"0d7ee874-79b3-4be8-b477-a85c802859a0": true, "b6791c26-0572-4736-8e85-bf61c26bfe18": true}'::jsonb ? (sc.box_id)::text) IS DISTINCT FROM (NOT (c.current_shipment_id IS DISTINCT FROM 'd58b66ff-29e9-406d-88b1-7abfce594a08'::uuid))))
+          Rows Removed by Filter: 400
+          Buffers: shared hit=2015
+          ->  Nested Loop  (cost=0.43..53.41 rows=4 width=88) (actual time=0.024..0.706 rows=400 loops=1)
+                Buffers: shared hit=2005
+                ->  Index Scan using ix_cargo_box on shipment_cards sc  (cost=0.15..20.22 rows=4 width=72) (actual time=0.009..0.047 rows=400 loops=1)
+                      Index Cond: (shipment_id = 'd58b66ff-29e9-406d-88b1-7abfce594a08'::uuid)
+                      Buffers: shared hit=6
+                ->  Index Scan using cards_pkey on cards c  (cost=0.28..8.29 rows=1 width=32) (actual time=0.001..0.001 rows=1 loops=400)
+                      Index Cond: (id = sc.card_id)
+                      Buffers: shared hit=1600
+          ->  Index Scan using shipment_boxes_pkey on shipment_boxes sb  (cost=0.15..20.24 rows=5 width=40) (actual time=0.003..0.004 rows=2 loops=1)
+                Index Cond: (shipment_id = 'd58b66ff-29e9-406d-88b1-7abfce594a08'::uuid)
+                Buffers: shared hit=3
+          SubPlan 2
+            ->  Seq Scan on box_card_memberships m  (cost=0.00..12.00 rows=500 width=32) (actual time=0.004..0.052 rows=500 loops=1)
+                  Filter: (removed_at IS NULL)
+                  Buffers: shared hit=7
+  InitPlan 4 (returns $6)
+    ->  Result  (cost=0.00..0.00 rows=0 width=0) (actual time=0.000..0.000 rows=0 loops=1)
+          One-Time Filter: false

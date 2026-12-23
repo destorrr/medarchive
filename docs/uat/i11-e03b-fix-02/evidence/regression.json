@@ -1,0 +1,120 @@
+{
+  "routes": {
+    "branch_archive": {
+      "totals": [
+        1,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 0
+    },
+    "archive_branch": {
+      "totals": [
+        0,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 1
+    },
+    "branch_co": {
+      "totals": [
+        1,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 0
+    },
+    "co_to_archive": {
+      "totals": [
+        1,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 0
+    },
+    "archive_co": {
+      "totals": [
+        0,
+        2,
+        2
+      ],
+      "mismatches": 1,
+      "corrections": 0
+    }
+  },
+  "races": {
+    "C01-01": [
+      {
+        "login": "medarchive_runtime",
+        "pid": 13693,
+        "xid": "756",
+        "code": "success"
+      },
+      {
+        "login": "medarchive_runtime",
+        "pid": 13694,
+        "xid": "757",
+        "blocked_by": 13693,
+        "code": "membership"
+      }
+    ],
+    "C01-02": [
+      {
+        "login": "medarchive_runtime",
+        "pid": 13694,
+        "xid": "767",
+        "code": "success"
+      },
+      {
+        "login": "medarchive_runtime",
+        "pid": 13693,
+        "xid": "766",
+        "blocked_by": 13694,
+        "code": "reserved"
+      }
+    ]
+  },
+  "control": [
+    "90 passed in 12.66s",
+    "8 passed in 0.23s",
+    "0075 skew, rejection, cutover, backup restore and differential decisions OK 20",
+    "0077 P03, differential decisions, skew, deadlock, writeoff, transport and ACL OK 20",
+    "0076 P03, independent writers, rollback, deadlock retry, C01, writeoff, transport and ACL OK",
+    "0074 -> 0075 -> 0077 passed"
+  ],
+  "restore": [
+    {
+      "mode": "plaintext",
+      "bytes": 649939,
+      "backup_seconds": 0.20556428199961374,
+      "restore_seconds": 0.5388227000003099,
+      "restore_with_checks_seconds": 2.160650746000101
+    },
+    {
+      "mode": "age",
+      "bytes": 650283,
+      "backup_seconds": 0.26816495499952,
+      "restore_seconds": 0.8116990059988893,
+      "restore_with_checks_seconds": 1.9378377489993
+    }
+  ],
+  "restore_checks": [
+    "medarchive_restore_plaintext: PG16/0077_manifest_checks, exact catalog, ACL and denials OK, fingerprinted=33",
+    "medarchive_restore_dr: PG16/0077_manifest_checks, exact catalog, ACL and denials OK, fingerprinted=0",
+    "medarchive_restore_dr: PG16/0077_manifest_checks, exact catalog, ACL and denials OK, fingerprinted=33",
+    "Before reference provisioning: exact source catalog, roles, ACL and 33 fingerprints OK",
+    ".dump: clean PG16, pgpass, bootstrap, independent reference, data and smoke OK",
+    "medarchive_restore_age: PG16/0077_manifest_checks, exact catalog, ACL and denials OK, fingerprinted=33",
+    "medarchive_restore_dr: PG16/0077_manifest_checks, exact catalog, ACL and denials OK, fingerprinted=0",
+    "medarchive_restore_dr: PG16/0077_manifest_checks, exact catalog, ACL and denials OK, fingerprinted=33",
+    "Before reference provisioning: exact source catalog, roles, ACL and 33 fingerprints OK",
+    ".age: clean PG16, pgpass, bootstrap, independent reference, data and smoke OK",
+    "negative restore OK"
+  ],
+  "cpu_max": "200000 100000",
+  "memory_max": 8589934592
+}
