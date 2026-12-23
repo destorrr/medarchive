@@ -1,0 +1,8 @@
+== 2026-12-23T20:03:14+07:00 EF-01 docker restart policy (unless-stopped) ==
+Test: SIGTERM to pid 1 (postgres) inside container = internal shutdown, not docker stop/kill.
+before: restarts=1
+status after signal: restarting at 1.208698116s
+container restarted by policy: status=running restarts=2 at 2.108070712s
+pg ready at 3.114324261s
+http=200 at 2026-12-23T20:03:18+07:00
+NOTE: explicit 'docker kill'/'docker stop' is treated by docker as manual stop and does not trigger the restart policy.

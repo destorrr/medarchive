@@ -1,0 +1,21 @@
+== 2026-12-23T20:00:26+07:00 EF-01 dependency order: app starts while DB is down ==
+db stopped; starting app first...
+app state after 8s: active NRestarts=1
+--- journal (expected DB connection error):
+Dec 23 20:00:29 moodle uvicorn[2944179]:   File "uvloop/loop.pyx", line 2017, in uvloop.loop.Loop.create_connection
+Dec 23 20:00:29 moodle uvicorn[2944179]: ConnectionRefusedError: [Errno 111] Connection refused
+Dec 23 20:00:29 moodle uvicorn[2944179]: ERROR:    Application startup failed. Exiting.
+Dec 23 20:00:29 moodle systemd[1557]: medarchive-i11.service: Main process exited, code=exited, status=3/NOTIMPLEMENTED
+Dec 23 20:00:29 moodle systemd[1557]: medarchive-i11.service: Failed with result 'exit-code'.
+Dec 23 20:00:29 moodle systemd[1557]: medarchive-i11.service: Consumed 2.050s CPU time.
+Dec 23 20:00:34 moodle systemd[1557]: medarchive-i11.service: Scheduled restart job, restart counter is at 1.
+Dec 23 20:00:34 moodle systemd[1557]: Started medarchive-i11.service - МедАрхив I11 — сайт-приёмка на moodle (HTTP/IP, upstream 127.0.0.1:8100).
+--- starting db now 2026-12-23T20:00:35+07:00
+db ready after 1.495599475 s
+login code=200 after total 1.548659531 s; app=active NRestarts=1
+--- final journal:
+Dec 23 20:00:34 moodle systemd[1557]: Started medarchive-i11.service - МедАрхив I11 — сайт-приёмка на moodle (HTTP/IP, upstream 127.0.0.1:8100).
+Dec 23 20:00:36 moodle uvicorn[2944342]: INFO:     Started server process [2944342]
+Dec 23 20:00:36 moodle uvicorn[2944342]: INFO:     Waiting for application startup.
+Dec 23 20:00:36 moodle uvicorn[2944342]: INFO:     Application startup complete.
+Dec 23 20:00:36 moodle uvicorn[2944342]: INFO:     Uvicorn running on http://127.0.0.1:8100 (Press CTRL+C to quit)

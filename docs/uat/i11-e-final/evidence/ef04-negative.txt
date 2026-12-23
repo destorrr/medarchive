@@ -1,0 +1,5 @@
+A interrupted copy: OSError -> simulated write error | partial cleaned, published=0
+B checksum mismatch: RuntimeError -> external checksum mismatch | published=0, partial cleaned
+C repeated publish: RuntimeError -> archive timestamp collision | existing archive kept
+D rlimit write failure: OSError 27 File too large
+D low-space emulation (RLIMIT_FSIZE 4 KiB): failure handled, published=0, partial cleaned

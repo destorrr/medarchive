@@ -1,0 +1,3 @@
+total_before 180 kept 85 removed 95
+kept by level (hour buckets/48h, days/30d, weeks/12w, months/12m): 46 30 12 6
+rotation invariants: OK

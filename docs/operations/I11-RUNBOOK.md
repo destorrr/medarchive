@@ -81,3 +81,56 @@ python -m scripts.verify_restore reference medarchive_restore_dr --schema-only
 2. Создать контрольную копию и проверить внешний результат. Закрыть пользовательский доступ, остановить таймер, дождаться текущего задания, остановить medarchive, исключить другие записи. Повторить контрольную копию уже без записей и сохранить отдельно до приёмки. Не продолжать без проверенного восстановления этой точки.
 3. Переключить код и отдельную venv на согласованный релиз. Выполнить штатные preflight, upgrade head и сверку current только под мигратором. Проверить выдачу прав backup и точный каталог. После запуска проверить локальную доступность, журналы, роли, чтение истории и отказ лишних прав. Снять блокировку только после принятого smoke, успешной новой копии и возврата таймера.
 4. При аварии изолировать неисправный экземпляр и заблокировать все записи. Сохранить журналы и состояние, определить последнюю проверенную точку. Вернуть утверждённый код, зависимости и конфигурацию соответствующей версии, восстановить её копию в отдельную чистую БД по процедуре выше. Не применять downgrade или stamp. Согласовать с владельцем потерю операций после снимка и способ сверки до переключения. Перенастроить **оба** раздельных URL, исключить двойную запись. Проверить доступ, smoke и первую новую внешнюю копию, возобновить таймер, записать фактические RPO/RTO и решение владельца.
+
+## Площадка moodle — фактическая эксплуатация (I11-E-FINAL, 23.12.2026)
+
+Раздел фиксирует фактическую конфигурацию тестового стенда moodle 192.168.2.92 после эксплуатационной приёмки I11-E-FINAL. Основной текст выше описывает целевую ВМ с системными unit-файлами, `/etc/medarchive` и `/opt/medarchive`; на площадке moodle нет root-доступа и используется эквивалентная схема без root: user-unit, файлы конфигурации в `i11/etc`, PostgreSQL в Docker. Имена и пути ниже — фактические для moodle.
+
+### Рекомендуемая конфигурация
+
+- 4 vCPU, 8 ГиБ RAM, SSD 100 ГиБ, 1 Гбит/с; Ubuntu 24.04 LTS; Python 3.12; PostgreSQL 16.16.
+- `max_locks_per_transaction=1024` (проверено на E03D: пик блокировок 50 420 при 5×10 000 карт, запас памяти достаточен).
+- Доступ: только корпоративная локальная сеть; порты 5432 и 8100 только loopback; внешний доступ через прокси на 8085 (HTTP/IP, D09/D14).
+- Каталог стенда `/home/manager/projects/medarchive-i11` (0700), venv `.venv`, конфигурация и секреты в `i11/etc` (0600).
+
+### Запуск и остановка
+
+| Компонент | Запуск / состояние | Остановка |
+|---|---|---|
+| Приложение | `systemctl --user start medarchive-i11.service` (uvicorn 127.0.0.1:8100) | `systemctl --user stop medarchive-i11.service` |
+| PostgreSQL 16 | `docker start medarchive-i11-db` (том `medarchive-i11-pgdata`, `restart=unless-stopped`) | `docker stop medarchive-i11-db` |
+| Nginx (HTTP-прокси) | `docker start medarchive-i11-proxy` (192.168.2.92:8085, `restart=unless-stopped`) | `docker stop medarchive-i11-proxy` |
+| Внешнее хранилище | `systemctl --user start medarchive-external-mount.service` (sshfs) | `systemctl --user stop medarchive-external-mount.service` |
+| Таймер копий | `systemctl --user enable --now medarchive-backup.timer` | `systemctl --user stop medarchive-backup.timer` |
+
+- `medarchive-i11.service`: `Restart=always`, `RestartSec=5`, `Linger=yes` для manager, `WantedBy=default.target`. При недоступной БД приложение падает на startup и systemd перезапускает его каждые 5 с; после готовности PostgreSQL запуск проходит без ручного вмешательства (проверено EF-01).
+- Docker-демон `enabled`; контейнеры БД и прокси имеют `restart=unless-stopped` (проверено: внутренний SIGTERM postgres → контейнер перезапущен политикой за ~2 с, БД готова через ~3 с). Явные `docker stop`/`docker kill` считаются ручной остановкой и политикой не перезапускаются.
+- Полная перезагрузка moodle не проверялась (общий сервер, нет отдельного разрешения владельца) — остаточный блокер EF-01.
+
+### Резервное копирование
+
+- Таймер `medarchive-backup.timer` (user): `OnCalendar=hourly`, `Persistent=true`; запускает `medarchive-backup.service` (Type=oneshot, `UMask=0077`, `EnvironmentFile=/home/manager/projects/medarchive-i11/i11/etc/backup.env`), который вызывает `scripts/backup.sh` через `i11/bin/medarchive-backup-run.sh` (PATH с pg-обёртками стенда).
+- Режим: `MEDARCHIVE_BACKUP_MODE=plaintext` (D16/D18), `MEDARCHIVE_BACKUP_AGE_RECIPIENT` пуст; поддержка `age` в скриптах сохранена.
+- Пути: `MEDARCHIVE_BACKUP_DIR=/home/manager/projects/medarchive-i11/i11/backup/local` (0700); `MEDARCHIVE_BACKUP_EXTERNAL_DIR=/home/manager/projects/medarchive-i11/i11/backup/external/archives`; `MEDARCHIVE_BACKUP_DATABASE_URL` — отдельный логин `medarchive_backup` (SELECT/последовательности).
+- Имена `medarchive-YYYYMMDDTHHMMSSZ.dump`, права 0600, flock, pg_restore --list, временный `.partial-*`, fsync+rename, SHA-256 на обеих сторонах, защита контрольной точки `MEDARCHIVE_BACKUP_RESTORED` (D19).
+- Контроль: `systemctl --user list-timers medarchive-backup.timer`; `journalctl --user -u medarchive-backup.service --since "2 hours ago"`; `systemctl --user show medarchive-backup.service -p Result -p ExecMainStatus`; возраст внешнего снимка — `MEDARCHIVE_BACKUP_MODE=plaintext ... scripts/backup.sh --status` (с тем же `i11/etc/backup.env`). Возраст > 3600 с или неуспешный код — эскалация IT. Автомониторинг и уведомления отложены (D22, D23).
+
+### Внешнее хранилище
+
+- На moodle в качестве внешнего хранилища для приёмки используется sshfs-монтирование на OnlyOffice 192.168.2.37: `manager@192.168.2.37:/home/manager/medarchive-external` → `/home/manager/projects/medarchive-i11/i11/backup/external`, подкаталог `archives` (0700, владелец manager), SSH-ключ `i11/etc/onlyoffice_ed25519` (0600), sshfs из `i11/opt/usr/bin/sshfs`, unit `medarchive-external-mount.service`.
+- `backup.py` проверяет: отдельный st_dev, `os.path.ismount`, владельца/0700, атомарный rename и fsync. `scripts/backup.sh` при отсутствии mount/ошибке копирования/несовпадении SHA-256 завершается ошибкой; локальный снимок остаётся, внешние прежние копии не ротируются; ротация локальной истории выполняется только после успеха внешней.
+- Это тестовое хранилище приёмки. Для эксплуатации IT предоставляет согласованное корпоративное хранилище (отдельная ФС/mount) и реквизиты; замена каталога на том же диске недопустима.
+
+### Восстановление и проверка
+
+- Изолированный кластер PG16 на moodle: локальные бинарники `i11/opt/usr/lib/postgresql/16/bin` (с `LD_LIBRARY_PATH=i11/opt/usr/lib/x86_64-linux-gnu:i11/opt/usr/lib/postgresql/16/lib`), данные `i11/dr/pgdata`, порт 55432, `max_locks_per_transaction=1024`; reference 0077 собран заново из `provision-database.sql` и `alembic upgrade head` под migrator.
+- `scripts/restore.sh <архив> medarchive_restore_<суффикс>` → `python -m scripts.verify_restore reference medarchive_restore_<суффикс> --schema-only` → проверка целостности (`verify_consistency`) и сверка контрольных данных → запуск приложения на восстановленной БД на отдельном порту → smoke (вход, поиск, операции) → RPO/RTO.
+- Ежемесячно, перед обновлением схемы и при аварии — полный цикл восстановления из внешней копии; результат и SHA-256 фиксировать в журнале IT; после успешной проверки обновить `MEDARCHIVE_BACKUP_RESTORED` (D19), таймер останавливать на время выбора/проверки/обновления отметки.
+
+### Согласованные ограничения первоначальной эксплуатации
+
+- **HTTP (D09/D14):** пароль, cookie и медицинские данные передаются по локальной сети открыто; `MEDARCHIVE_TRANSPORT=http`, `MEDARCHIVE_COOKIE_SECURE=false`, прокси слушает 8085. HTTPS не внедрён; граница допуска реальных данных требует отдельного согласования.
+- **Незашифрованные резервные копии (D16/D18):** plaintext-дампы содержат все данные; age-режим поддержан, но ключи не заведены; хранение/доступ/перенос копий должен подтвердить ответственный.
+- **Отложенные дополнительные меры защиты (D21), мониторинг (D22), автоматические уведомления (D23):** отсутствуют; сбой копирования может остаться незамеченным и нарушить RPO — требуется ручной контроль по регламенту.
+- **Площадка:** user-unit вместо системных, конфигурация в `i11/etc`, PostgreSQL и nginx в Docker, прокси на 8085; полная перезагрузка не проверялась; внешнее хранилище — тестовое sshfs.
+- Эти ограничения не являются отсутствием рисков: они приняты владельцем как временные (D14–D23), риски конфиденциальности и непрерывности зафиксированы и подлежат пересмотру.

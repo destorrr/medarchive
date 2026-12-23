@@ -1,0 +1,17 @@
+== EF-05: операция после снимка (T_fail) и отпечаток стенда ==
+-- EF05B: карта, созданная через HTTP после снимка 21:00 --
+box_present_in_packing True
+scan_status 303
+search_status 200 search_ok True
+card EF05B-827c59ab
+-- T_fail (момент условного отказа после операции EF05B) --
+2026-12-23T21:01:30+07:00
+-- отпечаток stand-БД medarchive на T_fail --
+снят скриптом ef05-fingerprint.sh (PGTZ=UTC), 28 таблиц; файл ef05-stand-fingerprint.txt
+-- контрольные строки stand (после EF05B) --
+admin_security_audit|21|811a62cf0a4e4a3bbdd92f9b4e53cf20
+box_card_memberships|3|bfb0ee762c47067b9994e6c154f3e514
+boxes|3|d6f90fa3a56502d942c0e7730e5c72b1
+cards|3|d0e16dfd59ebb12cd091ef6075b57817
+command_ledger|11|89143f908606feb03fe77007b12e9e62
+domain_events|9|1e8c7d69237a9406de46a6ca4325491e

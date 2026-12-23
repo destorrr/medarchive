@@ -1,0 +1,47 @@
+== EF-05: аварийное восстановление (RPO ≤1 ч, RTO ≤4 ч) — сводка 23.12.2026 ==
+Стенд: moodle 192.168.2.92; PostgreSQL 16.16 (medarchive-i11-db), изолированный кластер PG16 127.0.0.1:55432.
+Все данные синтетические; общий сервер не перезагружался.
+
+1. Снимок для восстановления
+   файл: i11/backup/external/archives/medarchive-20261223T140028Z.dump (sshfs OnlyOffice)
+   размер: 511837 Б; SHA-256: 10cb0b2e2fdef9894ce50f9b19a95fe8d6dd4ea08645c173d8b847c222d47660
+   local sha256 совпадает; archive marker 2026-12-23T14:00:28Z = 21:00:28 +07
+   содержит контрольные данные EF05A: 2 карты EF05A, box_id 67c1b126-4499-46fb-afbf-304e8e21f469.
+
+2. Операция после снимка и T_fail
+   EF05B: карта EF05B-827c59ab создана через HTTP (/packing/scan-card, uat-branch, Origin 192.168.2.92:8085)
+   в box_id 67c1b126-4499-46fb-afbf-304e8e21f469 в 21:01:25 +07; поиск находит карту.
+   T_fail = 2026-12-23T21:01:30+07:00 (условный отказ зафиксирован после операции EF05B).
+   RPO (факт): 62 с от метки снимка 21:00:28 до T_fail (норматив ≤ 1 ч — выполнено).
+
+3. Восстановление из внешней копии (sshfs)
+   scripts/restore.sh ... medarchive_restore_ef05: rc=0, duration 5.228 с
+   БД medarchive_restore_ef05 на изолированном PG16 55432; ревизия 0077_manifest_checks.
+
+4. Проверки восстановленной БД
+   python -m scripts.verify_restore reference medarchive_restore_ef05 --schema-only:
+     medarchive_restore_ef05: PG16/0077_manifest_checks, exact catalog, ACL and denials OK, fingerprinted=0
+   verify_consistency(medarchive_restore_ef05): OK
+   Отпечатки ef05-fingerprint.sh (PGTZ=UTC; иначе timestamptz рендерятся в TZ сессии):
+     stand на T_fail vs restored: 28 таблиц, совпадают все, кроме:
+       admin_security_audit 21 -> 20 (authn.login_succeeded при создании EF05B)
+       box_card_memberships  3 -> 2
+       cards                 3 -> 2
+       command_ledger       11 -> 10
+       domain_events         9 -> 7
+   Фактическая потеря данных после снимка (до T_fail):
+     1 карта (EF05B-827c59ab), 1 членство box_card_memberships, 1 запись command_ledger,
+     2 события domain_events (card.registered_from_medical_system_qr, card.added_to_box),
+     1 запись аудита входа. Остальные таблицы и счётчики идентичны.
+
+5. Запуск приложения на восстановленной БД
+   ef05-smoke.py medarchive_restore_ef05 8102 EF05A-4e99364d:
+     app_ready_after_s=1.86; login admin -> 303 /admin, страница 200;
+     login uat-branch -> 303 /dashboard, /packing 200; /search/results 200,
+     карта EF05A-4e99364d найдена; smoke OK total_s=3.43.
+
+6. Итог
+   RPO факт 62 с (≤1 ч); RTO: восстановление 5.23 с, готовность приложения 1.86 с,
+   smoke 3.43 с — существенно ниже 4 ч. Восстановление из внешней копии работает,
+   потеря операций после снимка зафиксирована и ожидаема (EF05B отсутствует в restored).
+   Изолированная БД medarchive_restore_ef05 оставлена для разбора; стенд medarchive не менялся.

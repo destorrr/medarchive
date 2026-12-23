@@ -1,0 +1,10 @@
+== 2026-12-23T19:54:59+07:00 external storage unavailable (sshfs unmounted) ==
+rc=1
+local=medarchive-20261223T125459Z.dump bytes=510757
+duration_seconds=3.929
+backup failed: external filesystem is not mounted
+local_before=4 local_after=5
+partial_local=0
+-rw------- 1 manager manager 502250 Dec 23 15:06 medarchive-20261223T080627Z.dump
+-rw------- 1 manager manager 510757 Dec 23 19:53 medarchive-20261223T125320Z.dump
+-rw------- 1 manager manager 510757 Dec 23 19:55 medarchive-20261223T125459Z.dump

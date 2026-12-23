@@ -1,0 +1,21 @@
+== timer fired automatically at 20:00:06 (timer unit) ==
+Dec 23 20:00:06 moodle systemd[1557]: Starting medarchive-backup.service - МедАрхив I11 — резервная копия PostgreSQL и внешний перенос...
+Dec 23 20:00:10 moodle medarchive-backup-run.sh[2943386]: local=medarchive-20261223T130006Z.dump bytes=510757
+Dec 23 20:00:10 moodle medarchive-backup-run.sh[2943386]: previous_external_age_seconds= 302
+Dec 23 20:00:11 moodle medarchive-backup-run.sh[2943386]: external_age_seconds= 5
+Dec 23 20:00:11 moodle medarchive-backup-run.sh[2943386]: duration_seconds=4.061
+Dec 23 20:00:11 moodle systemd[1557]: Finished medarchive-backup.service - МедАрхив I11 — резервная копия PostgreSQL и внешний перенос.
+--
+NEXT                         LEFT LAST                         PASSED UNIT                    ACTIVATES
+Wed 2026-12-23 21:00:00 +07 59min Wed 2026-12-23 20:00:06 +07 11s ago medarchive-backup.timer medarchive-backup.service
+
+1 timers listed.
+-- state:
+Wed 2026-12-23 21:00:00 +07
+yes
+enabled
+-- files:
+-rw------- 1 manager manager 510757 Dec 23 20:00 i11/backup/external/archives/medarchive-20261223T130006Z.dump
+-rw------- 1 manager manager 510757 Dec 23 20:00 i11/backup/local/medarchive-20261223T130006Z.dump
+dc4ad024c8eba96996cb88780b41115ce0fdaa09fecbc10960d13cad5ba976fd  i11/backup/local/medarchive-20261223T130006Z.dump
+dc4ad024c8eba96996cb88780b41115ce0fdaa09fecbc10960d13cad5ba976fd  i11/backup/external/archives/medarchive-20261223T130006Z.dump
