@@ -8,6 +8,7 @@ from uuid import uuid4
 import asyncpg
 import pytest
 
+from tests.i11_bulk import loose
 from tests.i11_consistency import blocked, session, snapshot
 from tests.i11_lab import empty_cluster, provision_reference, run
 from tests.i11_load import directory
@@ -26,6 +27,98 @@ CLEAR = "DELETE FROM shipment_cards WHERE shipment_id=$1"
 REMOVE = CLEAR + " AND card_id=(SELECT min(card_id::text)::uuid FROM shipment_cards WHERE shipment_id=$1)"
 NAMED = "SET CONSTRAINTS trg_shipment_cards_rehearsal_manifest "
 NOW = "SET CONSTRAINTS ALL IMMEDIATE"
+DEFERRED = "SET CONSTRAINTS ALL DEFERRED"
+CARD_OK = "UPDATE cards SET updated_at=now() WHERE id=$1"
+CARD_BAD = "UPDATE cards SET status='inactive' WHERE id=$1"
+CARD_FIX = "UPDATE cards SET status='active' WHERE id=$1"
+ITEM_OK = "UPDATE archive_request_items SET updated_at=now() WHERE id=$1"
+ITEM_BAD = "UPDATE archive_request_items SET status='completed' WHERE id=$1"
+ITEM_FIX = "UPDATE archive_request_items SET status='issued_pending_receipt' WHERE id=$1"
+CARD_NAMED = "SET CONSTRAINTS trg_cards_rehearsal_manifest IMMEDIATE"
+P09_NAMED = "SET CONSTRAINTS trg_p09_manifest_consistency IMMEDIATE"
+PARENT_NAMED = "SET CONSTRAINTS trg_rehearsal_parent_fulfillment IMMEDIATE"
+RESERVATION_NAMED = "SET CONSTRAINTS trg_target_request_consistency IMMEDIATE"
+BOX_NAMED = "SET CONSTRAINTS trg_cards_box_card_consistency IMMEDIATE"
+
+
+async def linked_issue(db, c, worker, courier, archive, receiver):
+    """A P09 request whose loose cards are in transit to the originating unit."""
+    actor, location = worker
+    cards = await loose(db, location, 2, destination=archive)
+    result = await command(c, "grouped_draft", actor, "create", None, cards)
+    rid = result["request_id"]
+    await command(c, "grouped_draft", actor, "submit", rid, [])
+    await command(c, "grouped_process", receiver, "start", rid, None, None, "")
+    items = await db.fetchval("SELECT array_agg(id ORDER BY id) FROM archive_request_items WHERE request_id=$1", rid)
+    await command(c, "grouped_found", receiver, rid, items)
+    result = await command(c, "grouped_fulfill", receiver, "create", rid, None, courier)
+    sid = result["shipment_id"]
+    await command(c, "grouped_fulfill", receiver, "handover", None, sid, None)
+    return sid
+
+
+async def replay_sources(db, issues):
+    """The same decisions on 0076 and 0077 for cards and archive_request_items."""
+    cards, items = [], []
+    for sid in issues:
+        cards.append(await db.fetchval("SELECT array_agg(card_id ORDER BY card_id) FROM shipment_cards WHERE shipment_id=$1", sid))
+        items.append(await db.fetchval("""SELECT array_agg(i.id ORDER BY i.id)
+            FROM archive_request_items i JOIN shipments s ON s.request_id=i.request_id WHERE s.id=$1""", sid))
+    c1, c2, i1, i2 = cards[0][0], cards[1][0], items[0][0], items[1][0]
+    histories = {
+        "cards_valid": [(CARD_OK, c1)],
+        "cards_invalid": [(CARD_BAD, c1)],
+        "cards_repair": [(CARD_BAD, c1), (CARD_FIX, c1)],
+        "cards_named": [(CARD_OK, c1), (CARD_NAMED,)],
+        "cards_named_invalid": [(CARD_BAD, c1), (CARD_NAMED,)],
+        "cards_other_named": [(CARD_BAD, c1), (BOX_NAMED,)],
+        "cards_after_immediate": [(CARD_OK, c1), (CARD_NAMED,), (CARD_BAD, c1)],
+        "cards_immediate": [(NOW,), (CARD_BAD, c1)],
+        "cards_deferred": [(NOW,), (DEFERRED,), (CARD_BAD, c1), (CARD_FIX, c1)],
+        "cards_savepoint_check": [(CARD_OK, c1), ("SAVEPOINT s",), (NOW,), ("ROLLBACK TO s",), (CARD_BAD, c1)],
+        "cards_savepoint_write": [(CARD_OK, c1), ("SAVEPOINT s",), (CARD_BAD, c1), ("ROLLBACK TO s",)],
+        "cards_two_same": [(CARD_OK, c1), (CARD_OK, cards[0][1])],
+        "cards_two_same_bad": [(CARD_OK, c1), (CARD_BAD, cards[0][1])],
+        "cards_two_shipments": [(CARD_OK, c1), (CARD_OK, c2)],
+        "cards_two_shipments_bad": [(CARD_OK, c1), (CARD_BAD, c2)],
+        "items_valid": [(ITEM_OK, i1)],
+        "items_invalid": [(ITEM_BAD, i1)],
+        "items_repair": [(ITEM_BAD, i1), (ITEM_FIX, i1)],
+        "items_named_p09": [(ITEM_OK, i1), (P09_NAMED,)],
+        "items_named_p09_invalid": [(ITEM_BAD, i1), (P09_NAMED,)],
+        "items_named_parent": [(ITEM_BAD, i1), (PARENT_NAMED,)],
+        "items_named_reservation": [(ITEM_BAD, i1), (RESERVATION_NAMED,)],
+        "items_other_named": [(ITEM_BAD, i1), (CARD_NAMED,)],
+        "items_after_immediate": [(ITEM_OK, i1), (P09_NAMED,), (ITEM_BAD, i1)],
+        "items_immediate": [(NOW,), (ITEM_BAD, i1)],
+        "items_deferred": [(NOW,), (DEFERRED,), (ITEM_BAD, i1), (ITEM_FIX, i1)],
+        "items_savepoint_check": [(ITEM_OK, i1), ("SAVEPOINT s",), (NOW,), ("ROLLBACK TO s",), (ITEM_BAD, i1)],
+        "items_savepoint_write": [(ITEM_OK, i1), ("SAVEPOINT s",), (ITEM_BAD, i1), ("ROLLBACK TO s",)],
+        "items_two_same": [(ITEM_OK, i1), (ITEM_OK, items[0][1])],
+        "items_two_same_bad": [(ITEM_OK, i1), (ITEM_BAD, items[0][1])],
+        "items_two_shipments": [(ITEM_OK, i1), (ITEM_OK, i2)],
+        "items_two_shipments_bad": [(ITEM_OK, i1), (ITEM_BAD, i2)],
+        "mixed_sources": [(CARD_OK, c1), (ITEM_OK, i1)],
+        "mixed_sources_bad": [(CARD_OK, c1), (ITEM_BAD, i1)],
+    }
+    outcomes = {}
+    for case, statements in histories.items():
+        await db.execute("BEGIN")
+        try:
+            for step, statement in enumerate([*statements, (NOW,)], 1):
+                await db.execute(*statement)
+            outcomes[case] = "ok"
+        except asyncpg.CheckViolationError as exc:
+            outcomes[case] = [step, exc.sqlstate, exc.message]
+        finally:
+            await db.execute("ROLLBACK")
+    require({k for k, v in outcomes.items() if v == "ok"} == {
+        "cards_valid", "cards_repair", "cards_named", "cards_deferred", "cards_savepoint_write",
+        "cards_two_same", "cards_two_shipments",
+        "items_valid", "items_repair", "items_named_p09", "items_deferred", "items_savepoint_write",
+        "items_two_same", "items_two_shipments", "mixed_sources",
+    }, "unexpected source decisions")
+    return outcomes
 
 
 async def replay(db, a, b):
@@ -95,7 +188,9 @@ async def test_cutover(root, urls, env):
     async with session(urls) as db, session(urls, "runtime") as c:
         info = [await fixture(db, c, w, courier, archive, 4) for w in workers[:2]]
         a, b = [await draft(c, f) for f in info]
+        issues = [await linked_issue(db, c, w, courier, archive, receiver) for w in workers[:2]]
         expected = await replay(db, a, b)
+        expected_sources = await replay_sources(db, issues)
         before = await snapshot(db)
         # Rehearse a malformed restoration before post-data constraints exist.
         dump = root / "before.dump"
@@ -181,6 +276,7 @@ async def test_cutover(root, urls, env):
             for row in before[0][section]:
                 require(row in after[0][section], "unexpected catalog delta " + section)
         require(await replay(db, a, b) == expected, "differential mismatch")
+        require(await replay_sources(db, issues) == expected_sources, "source differential mismatch")
         print(
             json.dumps(
                 {
@@ -255,6 +351,16 @@ async def test_cutover(root, urls, env):
                 == ("draft" if rollback else "in_transit"),
                 "handover isolation",
             )
+        async with session(urls, "runtime") as other:
+            await c.execute("BEGIN")
+            first = await command(c, "receive_box", receiver, b, info[1][-1][0], 2, False)
+            second = await blocked(c, other, command(other, "receive_box", receiver, b, info[1][-1][1], 2, False))
+            require(first["accepted"] and second["accepted"], "concurrent receipt")
+        require(await db.fetchval("SELECT status FROM shipments WHERE id=$1", b) == "received",
+                "concurrent receipts completed")
+        await db.execute("SELECT medarchive_validate_target_manifest($1)", b)
+        require(not await db.fetchval("SELECT EXISTS(SELECT * FROM manifest_pending)"),
+                "pending after concurrent receipts")
         for box in info[0][-1]:
             await command(c, "receive_box", receiver, a, box, 2, False)
         box = info[0][-1][0]
