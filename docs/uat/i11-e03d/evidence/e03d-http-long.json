@@ -1,0 +1,104 @@
+{
+  "postgres": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+  "python": "3.12.3",
+  "system": "Linux-6.8.0-155-generic-x86_64-with-glibc2.39",
+  "initial_cards": 200000,
+  "users": 5,
+  "rounds": 5,
+  "seconds": 8.181636912049726,
+  "requests_per_second": 22.61161207576155,
+  "errors": {},
+  "integrity": true,
+  "totals": {
+    "cards": 200025,
+    "events": 418610,
+    "received": 80,
+    "registrations": 200025,
+    "committed": 25,
+    "memberships": 200025,
+    "qr": 200025,
+    "packed": 200025,
+    "inconsistent": 0,
+    "db_bytes": 511482903
+  },
+  "client_server_cpu_seconds": 6.7792265,
+  "peak_rss_kib": 117612,
+  "overall": {
+    "n": 185,
+    "p50_ms": 106.8,
+    "p95_ms": 545.35,
+    "p99_ms": 1907.22
+  },
+  "operations": {
+    "login": {
+      "n": 5,
+      "p50_ms": 1420.38,
+      "p95_ms": 2253.99,
+      "p99_ms": 2253.99
+    },
+    "search": {
+      "n": 25,
+      "p50_ms": 288.64,
+      "p95_ms": 638.6,
+      "p99_ms": 955.98
+    },
+    "packing": {
+      "n": 25,
+      "p50_ms": 115.01,
+      "p95_ms": 390.22,
+      "p99_ms": 462.96
+    },
+    "shipments": {
+      "n": 25,
+      "p50_ms": 101.25,
+      "p95_ms": 208.46,
+      "p99_ms": 302.01
+    },
+    "history": {
+      "n": 25,
+      "p50_ms": 115.78,
+      "p95_ms": 449.57,
+      "p99_ms": 496.19
+    },
+    "denied": {
+      "n": 25,
+      "p50_ms": 44.32,
+      "p95_ms": 63.07,
+      "p99_ms": 331.02
+    },
+    "scan": {
+      "n": 25,
+      "p50_ms": 117.55,
+      "p95_ms": 154.4,
+      "p99_ms": 155.71
+    },
+    "replay": {
+      "n": 25,
+      "p50_ms": 93.58,
+      "p95_ms": 137.47,
+      "p99_ms": 174.47
+    },
+    "logout": {
+      "n": 5,
+      "p50_ms": 57.31,
+      "p95_ms": 70.68,
+      "p99_ms": 70.68
+    }
+  },
+  "recovery": [
+    {
+      "mode": "plaintext",
+      "bytes": 48318667,
+      "backup_seconds": 10.951017120969482,
+      "restore_seconds": 30.97445682506077,
+      "restore_with_checks_seconds": 118.48735756904352
+    },
+    {
+      "mode": "age",
+      "bytes": 48330659,
+      "backup_seconds": 11.760571056976914,
+      "restore_seconds": 32.55697924597189,
+      "restore_with_checks_seconds": 124.12789950799197
+    }
+  ]
+}

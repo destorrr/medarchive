@@ -1,0 +1,12 @@
+autovacuum_max_workers=3
+effective_cache_size=524288 8kB
+jit=on
+maintenance_work_mem=65536 kB
+max_connections=100
+max_locks_per_transaction=64
+max_parallel_workers_per_gather=2
+max_prepared_transactions=0
+password_encryption=scram-sha-256
+shared_buffers=16384 8kB
+shared_memory_size=143 MB
+work_mem=4096 kB
