@@ -5,9 +5,10 @@
    "step": "07-archive-receive-box",
    "role": "archive",
    "action": "POST /receive/box actual_count=2",
-   "http": 303,
+   "http": null,
    "ok": true,
-   "note": "выполнено в предыдущем запуске"
+   "note": "результат первого запуска f02_run.py; HTTP-ответ не сохранён (скрипт завершился исключением до записи); состояние подтверждено по БД (shipment received, карты в архиве)",
+   "derived": true
   },
   {
    "scenario": "F02-01",

@@ -1,0 +1,87 @@
+{
+ "task": "I11-F-02-FIX-01 (уточнение)",
+ "checks": [
+  {
+   "step": "R05-repeat-scan-fixed",
+   "role": "branch",
+   "action": "POST /packing/scan-card (повтор)",
+   "http": 303,
+   "location": "/packing?box_id=6a8d6055-f18b-4dc7-aac1-694dd1871536&message=Карта уже находится в этой коробке.",
+   "ok": true,
+   "detail": "/packing?box_id=6a8d6055-f18b-4dc7-aac1-694dd1871536&message=Карта уже находится в этой коробке."
+  },
+  {
+   "step": "R05-repeat-no-dup",
+   "role": "db",
+   "action": "состав после повтора: одна активная связь",
+   "http": 303,
+   "location": "/packing?box_id=6a8d6055-f18b-4dc7-aac1-694dd1871536&message=Карта уже находится в этой коробке.",
+   "ok": true,
+   "detail": "memberships=1"
+  },
+  {
+   "step": "R02-saved-success",
+   "role": "evidence",
+   "action": "перепроверка сохранённого 303 и полки 01→02",
+   "http": 303,
+   "location": "/packing?box_id=6a8d6055-f18b-4dc7-aac1-694dd1871536&message=Карта уже находится в этой коробке.",
+   "ok": true,
+   "detail": "HTTP=303, location=/placement?tab=move&message=Размещение исправлено., полки=[['01'], ['02']], событие=1, состав=2"
+  },
+  {
+   "step": "R04-search-branch",
+   "role": "branch",
+   "action": "GET /search?query=Синтетика (содержание)",
+   "http": 200,
+   "location": "",
+   "ok": true,
+   "detail": "F02-05-MN-1: True; F02-01-QR-1: False"
+  },
+  {
+   "step": "R04-search-archive",
+   "role": "archive",
+   "action": "GET /search?query=Синтетика (содержание)",
+   "http": 200,
+   "location": "",
+   "ok": true,
+   "detail": "F02-01-QR-1: True; F02-05-MN-1: False"
+  },
+  {
+   "step": "R04-search-admin",
+   "role": "admin",
+   "action": "GET /search?query=Синтетика (содержание)",
+   "http": 200,
+   "location": "",
+   "ok": true,
+   "detail": "F02-01-QR-1: True; F02-05-MN-1: True"
+  },
+  {
+   "step": "R04-search-by-number",
+   "role": "branch",
+   "action": "GET /search?query=F02-01-QR-1",
+   "http": 200,
+   "location": "",
+   "ok": true,
+   "detail": "номер карты не подменяет поиск по ФИО: «По запросу … ничего не найдено»"
+  },
+  {
+   "step": "R04-denied-admin",
+   "role": "branch",
+   "action": "GET /admin",
+   "http": 403,
+   "location": "",
+   "ok": true,
+   "detail": "{\"detail\":\"Forbidden\"}"
+  },
+  {
+   "step": "R04-restore-ref",
+   "role": "evidence",
+   "action": "ссылка на R04-restore (карта active; card.written_off, card.restored)",
+   "http": 403,
+   "location": "",
+   "ok": true,
+   "detail": "status=active; events=card.written_off,card.restored"
+  }
+ ],
+ "all_ok": true
+}

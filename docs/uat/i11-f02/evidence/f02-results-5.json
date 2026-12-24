@@ -1,0 +1,571 @@
+{
+ "task": "I11-F-02-FIX-01",
+ "checks": [
+  {
+   "step": "R05-box-create",
+   "role": "branch",
+   "action": "POST /packing/new-box initial 2026",
+   "http": 303,
+   "location": "/packing?box_id=57155fd0-8868-47c1-a720-e37fb1ae4d8d",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R05-manual-card",
+   "role": "branch",
+   "action": "POST /packing/manual-card",
+   "http": 303,
+   "location": "/packing?box_id=57155fd0-8868-47c1-a720-e37fb1ae4d8d&message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0%20%D0%BD%D0%B0%D1%85%D0%BE%D0%B4%D0%B8%D1%82%D1%81%D1%8F%20%D0%B2%20%D0%BA%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R05-scan-qr-card",
+   "role": "branch",
+   "action": "POST /packing/scan-card (новая карта)",
+   "http": 303,
+   "location": "/packing?box_id=57155fd0-8868-47c1-a720-e37fb1ae4d8d&message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0%20%D0%B7%D0%B0%D1%80%D0%B5%D0%B3%D0%B8%D1%81%D1%82%D1%80%D0%B8%D1%80%D0%BE%D0%B2%D0%B0%D0%BD%D0%B0%20%D0%B8%",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R05-repeat-scan",
+   "role": "branch",
+   "action": "POST /packing/scan-card (повтор той же карты)",
+   "http": 303,
+   "location": "/packing?box_id=57155fd0-8868-47c1-a720-e37fb1ae4d8d&message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0%20%D1%83%D0%B6%D0%B5%20%D0%BD%D0%B0%D1%85%D0%BE%D0%B4%D0%B8%D1%82%D1%81%D1%8F%20%D0%B2%20%D1%8D%D1%82%D0%BE%",
+   "ok": false,
+   "detail": ""
+  },
+  {
+   "step": "R05-memberships",
+   "role": "db",
+   "action": "SELECT состав коробки после повтора",
+   "http": 303,
+   "location": "/packing?box_id=57155fd0-8868-47c1-a720-e37fb1ae4d8d&message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0%20%D1%83%D0%B6%D0%B5%20%D0%BD%D0%B0%D1%85%D0%BE%D0%B4%D0%B8%D1%82%D1%81%D1%8F%20%D0%B2%20%D1%8D%D1%82%D0%BE%",
+   "ok": true,
+   "detail": "active memberships=2"
+  },
+  {
+   "step": "R01-draft",
+   "role": "branch",
+   "action": "POST /transfer/drafts",
+   "http": 303,
+   "location": "/transfer?message=%D0%A1%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B%20%D1%87%D0%B5%D1%80%D0%BD%D0%BE%D0%B2%D0%B8%D0%BA%D0%B8%20%E2%84%96%207.",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R01-handover",
+   "role": "branch",
+   "action": "POST /transfer/draft/{id}/handover",
+   "http": 303,
+   "location": "/transfer?message=%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D0%B5%D1%80%D0%B5%D0%B4%D0%B0%D0%BD%D0%BE%20%D0%BA%D1%83%D1%80%D1%8C%D0%B5%D1%80%D1%83.",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R01-db-link",
+   "role": "db",
+   "action": "shipment_cards → shipment.courier_id → couriers.full_name",
+   "http": 303,
+   "location": "/transfer?message=%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D0%B5%D1%80%D0%B5%D0%B4%D0%B0%D0%BD%D0%BE%20%D0%BA%D1%83%D1%80%D1%8C%D0%B5%D1%80%D1%83.",
+   "ok": true,
+   "detail": "[[\"F02-FIX-MN-1\", \"t\", \"in_transit\", \"Курьер UAT\"], [\"F02-FIX-QR-1\", \"t\", \"in_transit\", \"Курьер UAT\"]]"
+  },
+  {
+   "step": "R01-ui-shipment",
+   "role": "branch",
+   "action": "GET /shipments/{id} (отображение ответственности)",
+   "http": 200,
+   "location": "",
+   "ok": true,
+   "detail": "найдено"
+  },
+  {
+   "step": "R01-ui-receive",
+   "role": "archive",
+   "action": "GET /receive?selected_shipment={id}",
+   "http": 200,
+   "location": "",
+   "ok": true,
+   "detail": "найдено"
+  },
+  {
+   "step": "R01-receive-box",
+   "role": "archive",
+   "action": "POST /receive/box actual_count=2",
+   "http": 303,
+   "location": "/receive?selected_shipment=0cdc5ee7-349f-4a73-b7ba-e123e58fdbb7&message=%D0%9A%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%B0%20%D0%BF%D1%80%D0%B8%D0%BD%D1%8F%D1%82%D0%B0.",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R02-place-UAT01",
+   "role": "archive",
+   "action": "POST /placement/box UAT/01",
+   "http": 303,
+   "location": "/placement?tab=place&message=%D0%9A%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%B0+%D1%80%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B0",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R02-request-create",
+   "role": "co",
+   "action": "POST /requests/grouped/create",
+   "http": 303,
+   "location": "/requests/grouped?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.&selected_request=84c31264-265c-49b7-90f7-dfcbf21eb2d6",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R02-request-submit",
+   "role": "co",
+   "action": "POST /requests/grouped/submit",
+   "http": 303,
+   "location": "/requests/grouped?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.&selected_request=84c31264-265c-49b7-90f7-dfcbf21eb2d6",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R02-archive-start",
+   "role": "archive",
+   "action": "POST .../grouped/start",
+   "http": 303,
+   "location": "/requests/archive/grouped?selected_request=84c31264-265c-49b7-90f7-dfcbf21eb2d6&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R02-reserved",
+   "role": "db",
+   "action": "SELECT reservation_active",
+   "http": 303,
+   "location": "/requests/archive/grouped?selected_request=84c31264-265c-49b7-90f7-dfcbf21eb2d6&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "detail": "reserved=1"
+  },
+  {
+   "step": "R02-correct-denied",
+   "role": "archive",
+   "action": "POST /placement/correct-box без полномочия",
+   "http": 200,
+   "location": "",
+   "ok": true,
+   "detail": "текст отказа получен"
+  },
+  {
+   "step": "R02-grant",
+   "role": "admin",
+   "action": "POST permissions/placement_correct=true",
+   "http": 303,
+   "location": "/admin/users/363f5574-3db5-466d-ad0d-075aa8b00486?tab=permissions",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R02-correct-allowed",
+   "role": "archive",
+   "action": "POST /placement/correct-box UAT/01→02 с полномочием",
+   "http": 303,
+   "location": "/placement?tab=move&message=%D0%A0%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B8%D0%B5+%D0%B8%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%BE.",
+   "ok": false,
+   "detail": "/placement?tab=move&message=%D0%A0%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B8%D0%B5+%D0%B8%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%BE."
+  },
+  {
+   "step": "R02-shelf-change",
+   "role": "db",
+   "action": "SELECT активная полка до/после",
+   "http": 303,
+   "location": "/placement?tab=move&message=%D0%A0%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B8%D0%B5+%D0%B8%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%BE.",
+   "ok": true,
+   "detail": "01 -> 02"
+  },
+  {
+   "step": "R02-invariants",
+   "role": "db",
+   "action": "состав/резерв/событие исправления",
+   "http": 303,
+   "location": "/placement?tab=move&message=%D0%A0%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B8%D0%B5+%D0%B8%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%BE.",
+   "ok": true,
+   "detail": "состав=2, резерв=1, событий=1"
+  },
+  {
+   "step": "R02-cancel-request",
+   "role": "archive",
+   "action": "POST .../grouped/cancel с причиной",
+   "http": 303,
+   "location": "/requests/archive/grouped?selected_request=84c31264-265c-49b7-90f7-dfcbf21eb2d6&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "R02-cancel-state",
+   "role": "db",
+   "action": "заявка отменена, резерв снят",
+   "http": 303,
+   "location": "/requests/archive/grouped?selected_request=84c31264-265c-49b7-90f7-dfcbf21eb2d6&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "detail": "status=cancelled, reserved=0"
+  },
+  {
+   "step": "R04-search-branch",
+   "role": "branch",
+   "action": "GET /search?query=Синтетика F02",
+   "http": 200,
+   "location": "",
+   "ok": false,
+   "detail": "своя F02-05-MN-1: False; чужая F02-01-QR-1: False"
+  },
+  {
+   "step": "R04-search-archive",
+   "role": "archive",
+   "action": "GET /search?query=Синтетика F02",
+   "http": 200,
+   "location": "",
+   "ok": false,
+   "detail": "F02-01-QR-1: False"
+  },
+  {
+   "step": "R04-search-admin",
+   "role": "admin",
+   "action": "GET /search?query=Синтетика F02",
+   "http": 200,
+   "location": "",
+   "ok": false,
+   "detail": "F02-01-QR-1: False; F02-05-MN-1: False"
+  },
+  {
+   "step": "R04-search-by-number",
+   "role": "branch",
+   "action": "GET /search?query=<номер карты>",
+   "http": 200,
+   "location": "",
+   "ok": false,
+   "detail": "номер карты не показан как результат ФИО-поиска"
+  },
+  {
+   "step": "R04-denied-history",
+   "role": "branch",
+   "action": "GET /history без полномочия",
+   "http": 403,
+   "location": "",
+   "ok": true,
+   "detail": "{\"detail\":\"Просмотр истории недоступен\"}"
+  },
+  {
+   "step": "R04-denied-admin",
+   "role": "branch",
+   "action": "GET /admin",
+   "http": 403,
+   "location": "",
+   "ok": false,
+   "detail": "{\"detail\":\"Forbidden\"}"
+  },
+  {
+   "step": "R04-restore",
+   "role": "db",
+   "action": "карта после восстановления: статус и события",
+   "http": 403,
+   "location": "",
+   "ok": true,
+   "detail": "status=active; events=card.written_off,card.restored"
+  }
+ ],
+ "all_ok": false,
+ "entities": {
+  "box": "57155fd0-8868-47c1-a720-e37fb1ae4d8d",
+  "card_mn": [
+   "0813be1e-2f0f-45b5-8fac-6c487f3bf34e"
+  ],
+  "card_qr": [
+   "52418189-a5b0-4cc3-86bc-7842093bbf96"
+  ],
+  "shipment": "0cdc5ee7-349f-4a73-b7ba-e123e58fdbb7",
+  "request": "84c31264-265c-49b7-90f7-dfcbf21eb2d6",
+  "shelf_before": "01",
+  "shelf_after": "02"
+ },
+ "final_state": {
+  "cards": [
+   [
+    "EF05A-359739b1",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "EF05A-4e99364d",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "EF05B-5b597793",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "EF05B-827c59ab",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "F02-01-MN-1",
+    "active",
+    "available",
+    "2026",
+    "456f9951-037b-4f8b-836b-a27ca507041f",
+    "",
+    "1"
+   ],
+   [
+    "F02-01-QR-1",
+    "active",
+    "available",
+    "2026",
+    "456f9951-037b-4f8b-836b-a27ca507041f",
+    "",
+    "1"
+   ],
+   [
+    "F02-02-MN-1",
+    "active",
+    "available",
+    "2026",
+    "560c3adb-d368-41d7-906e-b8452de3a94e",
+    "",
+    "0"
+   ],
+   [
+    "F02-05-MN-1",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "0"
+   ],
+   [
+    "F02-FIX-MN-1",
+    "active",
+    "available",
+    "2026",
+    "456f9951-037b-4f8b-836b-a27ca507041f",
+    "",
+    "1"
+   ],
+   [
+    "F02-FIX-QR-1",
+    "active",
+    "available",
+    "2026",
+    "456f9951-037b-4f8b-836b-a27ca507041f",
+    "",
+    "1"
+   ],
+   [
+    "F409-d692aaaa",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ]
+  ],
+  "boxes": [
+   [
+    "BX-1",
+    "active",
+    "",
+    "mixed",
+    "branch",
+    "0",
+    ""
+   ],
+   [
+    "BX-2",
+    "active",
+    "2026",
+    "initial",
+    "branch",
+    "0",
+    ""
+   ],
+   [
+    "BX-3",
+    "active",
+    "2026",
+    "initial",
+    "branch",
+    "5",
+    ""
+   ],
+   [
+    "BX-4",
+    "active",
+    "2026",
+    "initial",
+    "archive",
+    "2",
+    "UAT/02"
+   ],
+   [
+    "BX-5",
+    "active",
+    "2026",
+    "initial",
+    "branch",
+    "0",
+    ""
+   ],
+   [
+    "BX-6",
+    "written_off",
+    "",
+    "mixed",
+    "central_office",
+    "0",
+    ""
+   ],
+   [
+    "BX-7",
+    "active",
+    "",
+    "mixed",
+    "archive",
+    "0",
+    ""
+   ],
+   [
+    "BX-8",
+    "active",
+    "2026",
+    "initial",
+    "archive",
+    "0",
+    ""
+   ],
+   [
+    "BX-9",
+    "active",
+    "2026",
+    "initial",
+    "archive",
+    "2",
+    "UAT/02"
+   ]
+  ],
+  "shipments": [
+   [
+    "1",
+    "received",
+    "branch",
+    "archive",
+    "",
+    "1"
+   ],
+   [
+    "2",
+    "received",
+    "branch",
+    "central_office",
+    "",
+    "1"
+   ],
+   [
+    "3",
+    "received",
+    "central_office",
+    "archive",
+    "",
+    "1"
+   ],
+   [
+    "4",
+    "received",
+    "archive",
+    "central_office",
+    "197a2fe0-4193-4949-821e-5048f0898a39",
+    "0"
+   ],
+   [
+    "5",
+    "received",
+    "branch",
+    "archive",
+    "",
+    "1"
+   ],
+   [
+    "6",
+    "received",
+    "archive",
+    "branch",
+    "7b7906fe-161e-4f93-8a9b-c82a78e71cab",
+    "0"
+   ],
+   [
+    "7",
+    "received",
+    "branch",
+    "archive",
+    "",
+    "1"
+   ]
+  ],
+  "requests": [
+   [
+    "1",
+    "completed",
+    "uat-co",
+    "1",
+    ""
+   ],
+   [
+    "2",
+    "completed",
+    "uat-branch",
+    "1",
+    ""
+   ],
+   [
+    "3",
+    "cancelled",
+    "uat-branch",
+    "1",
+    ""
+   ],
+   [
+    "4",
+    "cancelled",
+    "uat-co",
+    "1",
+    ""
+   ]
+  ],
+  "counts": [
+   "138",
+   "106",
+   "4",
+   "6",
+   "0",
+   "140"
+  ]
+ }
+}
