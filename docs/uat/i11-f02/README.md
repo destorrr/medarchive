@@ -44,14 +44,15 @@
 - `evidence/f02-results-3.json`, `evidence/f02-results-4.json` — 38 шагов F02-06, включая предусмотренные отказы; часть первых попыток перепроверена при уточнении предусловий (см. `f02-scenarios.json`, раздел `notes_superseded_retests`).
 - `evidence/f02-results-5.json` — проверки F02-FIX-01: R05 (создание карт, повторный скан), R01 (ответственность через shipment/courier и UI), R02 (отказ без полномочия → успех с полномочием и резервом, полка 01→02, состав/резерв/история), R04 (поиск/отказы/восстановление).
 - `evidence/f02-results-6.json` — уточнение проверок после разбора артефактов ожиданий (R02 по сохранённому 303, поиск/отказ 403/повторный скан).
-- `evidence/FINDINGS.md` — реестр замечаний ревью F02-R01…R05 и их закрытие.
+- `FINDINGS.md` — реестр замечаний ревью F02-R01…R05 и их закрытие.
 - `evidence/f02-scenarios.json` — сводная матрица, контрольная копия, итоговое состояние и проверка целостности.
 - `evidence/screens-index.json` + `evidence/screens/*.png` — 8 ключевых экранов (1440×900): хранение архива, завершённые заявки, отправления/заявки филиала, реестр ЦО, восстановление карты, аудит, отказ истории 403.
-- `evidence/SHA256SUMS` — контрольные суммы всех файлов доказательств.
+- `evidence/SHA256SUMS` — контрольные суммы всех файлов доказательств; пути относительные **от корня репозитория** (`medarchive-uat`), проверка: `sha256sum -c docs/uat/i11-f02/evidence/SHA256SUMS`.
+- `evidence/f02-results-7.json` — F02-FIX-02 / R03: локальный сценарий преждевременного формирования отправления.
 
 ## Итоговая проверка целостности БД
 
-`tests.migrations.consistency.verify_consistency` на стенде после F-02: **OK**, `0077_manifest_checks`, `manifest_pending=0`, `reservation_active=0`; 9 карт, 8 коробок, 6 отправлений (все `received`), 3 заявки (2 `completed`, 1 `cancelled`), 115 событий, 90 записей ledger. После точечных проверок F02-FIX-01 (повторная проверка, `evidence/f02-integrity-final.json`): **OK**, `0077_manifest_checks`, `manifest_pending=0`, `reservation_active=0`; 12 карт, 10 коробок, 7 отправлений, 4 заявки, 141 событие, 111 записей ledger.
+`tests.migrations.consistency.verify_consistency` на стенде после F-02: **OK**, `0077_manifest_checks`, `manifest_pending=0`, `reservation_active=0`; 9 карт, 8 коробок, 6 отправлений (все `received`), 3 заявки (2 `completed`, 1 `cancelled`), 115 событий, 90 записей ledger. После точечных проверок F02-FIX-01 (`evidence/f02-integrity-final.json`): **OK**, `0077_manifest_checks`, `manifest_pending=0`, `reservation_active=0`; 12 карт, 10 коробок, 7 отправлений, 4 заявки, 141 событие, 111 записей ledger. После F02-FIX-02 / R03 (`evidence/f02-integrity-fix02.json`): **OK**, `0077_manifest_checks`, `manifest_pending=0`, `reservation_active=0`; 12 карт, 10 коробок, 9 отправлений, 6 заявок, 178 событий, 125 записей ledger.
 
 ## Замечания
 
@@ -85,3 +86,19 @@
 | F02-R03 | Групповые заявки: подтвердить запрет отправления при частично обработанном составе | Существующая проверка: `tests/routers/test_postgresql_grouped_http.py::test_p09_grouped_http_lifecycle` — после `start` карточка draft отсутствует (`'/requests/archive/grouped/draft"' not in processing.text`), `malformed` draft с произвольным составом отклоняется (`error=`), shipment создаётся только после подтверждения всех `found`; целевой набор 52 passed без skip в Foundation 51519243252 (job 159218845991). Новых многокарточных маршрутов не повторяли. |
 | F02-R04 | Достоверность результатов: 200/303 не доказывают успех/отказ; поиск/ACL/восстановление | `f02-results-5.json`/`f02-results-6.json`: поиск по ФИО проверен по содержанию и scope (branch — только своя карта, archive/admin — своя область; номер карты не подменяет ФИО-поиск: «ничего не найдено»); отказы — по тексту (`Нет полномочия…`, `Просмотр истории недоступен`, `{"detail":"Forbidden"}`); восстановление — `R04-restore` (status `active`, события `card.written_off`, `card.restored`). Искусственный `http: 303` заменён на `http: null, derived: true`. Заявление о пошаговых снимках снято. |
 | F02-R05 | Первичный `f02-results.json` отсутствует | Оригинал не сохранился: первый запуск `f02_01.py` завершился исключением до записи файла (в `evidence/` файла нет). Точечно воспроизведено без реконструкции: `f02-results-5.json` — `R05-manual-card`, `R05-scan-qr-card`, `R05-repeat-scan` (текст «Карта уже находится в этой коробке», 303), `R05-memberships` (2); `f02-results-6.json` — `R05-repeat-scan-fixed`, `R05-repeat-no-dup` (1 активная связь). |
+
+
+## F02-FIX-02 — закрытие F02-R03 (локальный сценарий)
+
+Проверяемый SHA ветки: `334598e0d37b193c2934f354fcfcd7b73fc39f9c`. Один локальный сценарий на синтетических данных (`scripts/f02_fix02_r03.py`, `evidence/f02-results-7.json`); полноценный маршрут перевозки не повторялся, приложение не менялось.
+
+| Шаг | Ожидание | Факт | Доказательство |
+|---|---|---|---|
+| Заявка на 3 карты (ЦО), submit, архив `start` | `processing`, 3 активных резерва | выполнено (303; 3 резерва) | `R03-create`, `R03-submit`, `R03-start` |
+| Подтверждена 1 из 3 (`found`) | 1 позиция `extracted`, 2 `pending`, резервы 3 | выполнено | `R03-found-one`, `R03-state-before` |
+| `POST /requests/archive/grouped/draft` с корректными параметрами (`request_id`, `courier_id`, `command_id`) | отказ по содержанию | 303, `error=Завершите обработку всех позиций` | `R03-draft-premature` |
+| Состояние после отказа (SQL) | без отправления; заявка/позиции/резервы без изменений | подтверждено: shipments 8→8, `processing`, items идентичны, резервов 3 | `R03-no-shipment` |
+| Подтверждение остальных 2, затем `draft` | единое отправление `draft` на 3 карты | 303; одно отправление `draft`, 3 `shipment_cards` | `R03-all-found`, `R03-draft-allowed`, `R03-single-shipment` |
+| Отмена заявки с причиной | `cancelled`, активных резервов 0, черновик отменён | подтверждено: request `cancelled`, reserved 0, shipment `cancelled` | `R03-cancel`, `R03-final-no-reservations` |
+
+SQL-проверки отмечены `http: null` (фактического HTTP-ответа у них нет); в `f02-results-5.json` и `f02-results-6.json` прежние SQL/evidence-строки нормализованы (`http: null`, `derived: true`, сохранён `http_previous_step`). Дефект не выявлен.

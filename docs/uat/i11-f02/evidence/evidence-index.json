@@ -1,12 +1,8 @@
 {
- "task": "I11-F-02-FIX-01",
- "checked_sha": "0fc0ebc5611c9175ffbde56aded4f9e6360b70e3",
+ "task": "I11-F-02-FIX-02",
+ "checked_sha": "334598e0d37b193c2934f354fcfcd7b73fc39f9c",
+ "base_dir": "repository root (medarchive-uat)",
  "files": [
-  {
-   "path": "docs/uat/i11-f02/evidence/evidence-index.json",
-   "bytes": 2463,
-   "sha256": "328cc8806966955a0c31a466a9d303352fe3f75567f1ea6dfe036b16a8923ce9"
-  },
   {
    "path": "docs/uat/i11-f02/evidence/f02-baseline-state.json",
    "bytes": 1011,
@@ -16,6 +12,11 @@
    "path": "docs/uat/i11-f02/evidence/f02-integrity-final.json",
    "bytes": 196,
    "sha256": "c3c696566d8456f01762df7def8d524dcc32a021c98c97b1d19f4e8fe473afdd"
+  },
+  {
+   "path": "docs/uat/i11-f02/evidence/f02-integrity-fix02.json",
+   "bytes": 210,
+   "sha256": "a992dbafefc33179df0bb82ac00c660ce80a382003e70fb836c7368315223243"
   },
   {
    "path": "docs/uat/i11-f02/evidence/f02-results-2.json",
@@ -34,13 +35,18 @@
   },
   {
    "path": "docs/uat/i11-f02/evidence/f02-results-5.json",
-   "bytes": 13554,
-   "sha256": "1588dddc40e8e2a34c03fda0e30c351703194c98d02ca3d7c05a170a444a34e2"
+   "bytes": 13911,
+   "sha256": "61e4211d92374e9a7a2b222f9c20c5d5f864edf8b667a88245e20b27b09073d6"
   },
   {
    "path": "docs/uat/i11-f02/evidence/f02-results-6.json",
-   "bytes": 2863,
-   "sha256": "6e0ae6d7ef2bc18bb6b3577b9da608adb339a40d1a08d9d9220a1b19c548e6f7"
+   "bytes": 3016,
+   "sha256": "65cbfc16bc7ee6ece5a2e70e9e5546fd524e9a4ecec792b7aec74093111239a7"
+  },
+  {
+   "path": "docs/uat/i11-f02/evidence/f02-results-7.json",
+   "bytes": 5120,
+   "sha256": "e518eacd777a638fcb5aceba9e7c0ec9d2330833476f6d962e8b6fa144910ffb"
   },
   {
    "path": "docs/uat/i11-f02/evidence/f02-scenarios.json",
@@ -98,6 +104,7 @@
   "docs/uat/i11-f02/scripts/f02_01.py",
   "docs/uat/i11-f02/scripts/f02_fix01.py",
   "docs/uat/i11-f02/scripts/f02_fix01_rerun.py",
+  "docs/uat/i11-f02/scripts/f02_fix02_r03.py",
   "docs/uat/i11-f02/scripts/f02_lib.py",
   "docs/uat/i11-f02/scripts/f02_run.py",
   "docs/uat/i11-f02/scripts/f02_run2.py",

@@ -41,10 +41,12 @@
    "step": "R05-memberships",
    "role": "db",
    "action": "SELECT состав коробки после повтора",
-   "http": 303,
    "location": "/packing?box_id=57155fd0-8868-47c1-a720-e37fb1ae4d8d&message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0%20%D1%83%D0%B6%D0%B5%20%D0%BD%D0%B0%D1%85%D0%BE%D0%B4%D0%B8%D1%82%D1%81%D1%8F%20%D0%B2%20%D1%8D%D1%82%D0%BE%",
    "ok": true,
-   "detail": "active memberships=2"
+   "detail": "active memberships=2",
+   "http_previous_step": 303,
+   "http": null,
+   "derived": true
   },
   {
    "step": "R01-draft",
@@ -68,10 +70,12 @@
    "step": "R01-db-link",
    "role": "db",
    "action": "shipment_cards → shipment.courier_id → couriers.full_name",
-   "http": 303,
    "location": "/transfer?message=%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D0%B5%D1%80%D0%B5%D0%B4%D0%B0%D0%BD%D0%BE%20%D0%BA%D1%83%D1%80%D1%8C%D0%B5%D1%80%D1%83.",
    "ok": true,
-   "detail": "[[\"F02-FIX-MN-1\", \"t\", \"in_transit\", \"Курьер UAT\"], [\"F02-FIX-QR-1\", \"t\", \"in_transit\", \"Курьер UAT\"]]"
+   "detail": "[[\"F02-FIX-MN-1\", \"t\", \"in_transit\", \"Курьер UAT\"], [\"F02-FIX-QR-1\", \"t\", \"in_transit\", \"Курьер UAT\"]]",
+   "http_previous_step": 303,
+   "http": null,
+   "derived": true
   },
   {
    "step": "R01-ui-shipment",
@@ -140,10 +144,12 @@
    "step": "R02-reserved",
    "role": "db",
    "action": "SELECT reservation_active",
-   "http": 303,
    "location": "/requests/archive/grouped?selected_request=84c31264-265c-49b7-90f7-dfcbf21eb2d6&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
    "ok": true,
-   "detail": "reserved=1"
+   "detail": "reserved=1",
+   "http_previous_step": 303,
+   "http": null,
+   "derived": true
   },
   {
    "step": "R02-correct-denied",
@@ -176,19 +182,23 @@
    "step": "R02-shelf-change",
    "role": "db",
    "action": "SELECT активная полка до/после",
-   "http": 303,
    "location": "/placement?tab=move&message=%D0%A0%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B8%D0%B5+%D0%B8%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%BE.",
    "ok": true,
-   "detail": "01 -> 02"
+   "detail": "01 -> 02",
+   "http_previous_step": 303,
+   "http": null,
+   "derived": true
   },
   {
    "step": "R02-invariants",
    "role": "db",
    "action": "состав/резерв/событие исправления",
-   "http": 303,
    "location": "/placement?tab=move&message=%D0%A0%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B8%D0%B5+%D0%B8%D1%81%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%BE.",
    "ok": true,
-   "detail": "состав=2, резерв=1, событий=1"
+   "detail": "состав=2, резерв=1, событий=1",
+   "http_previous_step": 303,
+   "http": null,
+   "derived": true
   },
   {
    "step": "R02-cancel-request",
@@ -203,10 +213,12 @@
    "step": "R02-cancel-state",
    "role": "db",
    "action": "заявка отменена, резерв снят",
-   "http": 303,
    "location": "/requests/archive/grouped?selected_request=84c31264-265c-49b7-90f7-dfcbf21eb2d6&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
    "ok": true,
-   "detail": "status=cancelled, reserved=0"
+   "detail": "status=cancelled, reserved=0",
+   "http_previous_step": 303,
+   "http": null,
+   "derived": true
   },
   {
    "step": "R04-search-branch",
@@ -266,10 +278,12 @@
    "step": "R04-restore",
    "role": "db",
    "action": "карта после восстановления: статус и события",
-   "http": 403,
    "location": "",
    "ok": true,
-   "detail": "status=active; events=card.written_off,card.restored"
+   "detail": "status=active; events=card.written_off,card.restored",
+   "http_previous_step": 403,
+   "http": null,
+   "derived": true
   }
  ],
  "all_ok": false,

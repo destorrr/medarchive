@@ -14,19 +14,23 @@
    "step": "R05-repeat-no-dup",
    "role": "db",
    "action": "состав после повтора: одна активная связь",
-   "http": 303,
    "location": "/packing?box_id=6a8d6055-f18b-4dc7-aac1-694dd1871536&message=Карта уже находится в этой коробке.",
    "ok": true,
-   "detail": "memberships=1"
+   "detail": "memberships=1",
+   "http_previous_step": 303,
+   "http": null,
+   "derived": true
   },
   {
    "step": "R02-saved-success",
    "role": "evidence",
    "action": "перепроверка сохранённого 303 и полки 01→02",
-   "http": 303,
    "location": "/packing?box_id=6a8d6055-f18b-4dc7-aac1-694dd1871536&message=Карта уже находится в этой коробке.",
    "ok": true,
-   "detail": "HTTP=303, location=/placement?tab=move&message=Размещение исправлено., полки=[['01'], ['02']], событие=1, состав=2"
+   "detail": "HTTP=303, location=/placement?tab=move&message=Размещение исправлено., полки=[['01'], ['02']], событие=1, состав=2",
+   "http_previous_step": 303,
+   "http": null,
+   "derived": true
   },
   {
    "step": "R04-search-branch",
@@ -77,10 +81,12 @@
    "step": "R04-restore-ref",
    "role": "evidence",
    "action": "ссылка на R04-restore (карта active; card.written_off, card.restored)",
-   "http": 403,
    "location": "",
    "ok": true,
-   "detail": "status=active; events=card.written_off,card.restored"
+   "detail": "status=active; events=card.written_off,card.restored",
+   "http_previous_step": 403,
+   "http": null,
+   "derived": true
   }
  ],
  "all_ok": true

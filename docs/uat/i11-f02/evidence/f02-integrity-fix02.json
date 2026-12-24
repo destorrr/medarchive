@@ -1,0 +1,13 @@
+{
+ "ok": true,
+ "head": "0077_manifest_checks",
+ "cards": 12,
+ "boxes": 10,
+ "shipments": 9,
+ "requests": 6,
+ "events": 178,
+ "ledger": 125,
+ "pending": 0,
+ "reserved": 0,
+ "checked_after": "F02-FIX-02 (R03)"
+}
