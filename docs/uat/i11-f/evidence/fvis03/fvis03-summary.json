@@ -1,0 +1,39 @@
+{
+ "id": "F-VIS-03",
+ "source_ci": {
+  "artifact": "medarchive-p07-08-2a209a1d42983f283fd34caba1579cd472214caf",
+  "artifact_id": 17681402056,
+  "file": "history/q39.json",
+  "measurements_total": 330,
+  "with_nonempty_out": 15,
+  "with_nonempty_out_screen": "storage (role archive, heading «Коробка BX-9»)",
+  "all_15_nonempty_out_value": ["История"],
+  "overflow_clip_overlap_in_those_rows": "0 / 0 / none"
+ },
+ "probe_definition": "docs/uat/p07/geometry.js.txt: out.push(tag(e)) when getBoundingClientRect: a.left < -1 || a.right > innerWidth + 1; scrollable ancestors are not considered (clip only checks ancestors with overflow hidden/clip)",
+ "layout": {
+  "template": "src/medarchive/templates/postgresql_storage.html:145-151 (таблица «Состав коробки», последний столбец «История» — <a class=\"btn btn-secondary btn-sm\">История</a>)",
+  "container": "div.table-wrap.compact-cards, role=region, tabindex=0 (шаблон строка 144); CSS: app.css:276 .table-wrap {width:100%; overflow-x:auto}",
+  "width_driver": "длинное неразрывное ФИО из фикстуры CI (tests/q39_workspaces.py: full_name='Пациент '+'А'*110) расширяет таблицу за пределы контейнера"
+ },
+ "reproduction": {
+  "environment": "изолированная копия снапшота стенда medarchive_restore_ef05 (PG16 127.0.0.1:55432), локальный uvicorn 127.0.0.1:8103; uat-archive: history_view выдан; BX-3 в архиве; ФИО карты EF05A-4e99364d заменено на 'Пациент '+'А'*110 (эмуляция фикстуры CI)",
+  "viewport": "1366x768, zoom 100%",
+  "before_scroll": {
+   "out": ["Извлечь", "История", "Извлечь", "История"],
+   "table_wrap_client_width": 921,
+   "table_wrap_scroll_width": 1773,
+   "history_link_right_x": 2102,
+   "innerWidth": 1366
+  },
+  "after_scroll_table_wrap": {
+   "scroll_left": 852,
+   "history_link_rect": [1163, 1250],
+   "visible_in_viewport": true,
+   "out": ["card_ids", "card_ids"]
+  },
+  "click_result": "переход на /history/card/55c09002-3a95-4649-a341-1b95b53f0a58 (страница истории карты открылась)",
+  "png": ["fvis03/fvis03-storage-before-scroll.png", "fvis03/fvis03-storage-after-scroll.png", "fvis03/fvis03-history-card.png"]
+ },
+ "conclusion": "Не дефект. Элемент «История» находится в последнем столбце таблицы внутри горизонтально прокручиваемого .table-wrap (overflow-x:auto); зонд out учитывает rect относительно viewport и не исключает прокручиваемые контейнеры. Элемент доступен: после прокрутки контейнера вправо становится видимым в viewport (rect 1163..1250 при 1366) и кликабельным; переход в историю карты работает. Для надежности: контейнер имеет role=region tabindex=0."
+}

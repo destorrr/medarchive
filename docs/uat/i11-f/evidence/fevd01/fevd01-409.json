@@ -1,0 +1,45 @@
+{
+ "scenario": "controlled deadlock 40P01 on /packing/scan-card (stand moodle)",
+ "box": "67c1b126-4499-46fb-afbf-304e8e21f469",
+ "card_number": "F409-d692aaaa",
+ "command_id": "fd0eb6f4-7c20-4967-a77d-0e36720ca9a5",
+ "before": {
+  "cards": 4,
+  "box_card_memberships": 4,
+  "command_ledger": 14,
+  "domain_events": 11
+ },
+ "after_conflict": {
+  "cards": 4,
+  "box_card_memberships": 4,
+  "command_ledger": 14,
+  "domain_events": 11
+ },
+ "status": 409,
+ "header_x_medarchive_conflict": "retry",
+ "header_cache_control": "no-store",
+ "header_vary": "Accept, HX-Request",
+ "message_ok": true,
+ "link_ok": true,
+ "leak_check": true,
+ "wait_event": "transactionid",
+ "png": {
+  "file": "fevd01/fevd01-409-page.png",
+  "bytes": 22634,
+  "sha256": "0ad57e546c493c2a1d9f6bb21adffbe2d01c2c1f9a126bf8ebbf3cd93a32392d"
+ },
+ "retry_status": 303,
+ "replay_status": 303,
+ "delta_retry": {
+  "cards": 1,
+  "box_card_memberships": 1,
+  "command_ledger": 1,
+  "domain_events": 2
+ },
+ "delta_replay": {
+  "cards": 0,
+  "box_card_memberships": 0,
+  "command_ledger": 0,
+  "domain_events": 0
+ }
+}

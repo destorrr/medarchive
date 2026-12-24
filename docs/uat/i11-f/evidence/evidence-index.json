@@ -1,0 +1,29 @@
+{
+ "kit": "I11-F-01-FIX-01",
+ "screens": {
+  "index": "screens-index.json",
+  "count": 31,
+  "dir": "screens"
+ },
+ "f01_04_version": "f01-04-version.txt",
+ "fevd01": {
+  "description": "F-EVD-01 HTTP 409 evidence",
+  "files": [
+   "fevd01-409-page.png",
+   "fevd01-409-response.html",
+   "fevd01-409.json"
+  ]
+ },
+ "fvis03": {
+  "description": "F-VIS-03 storage out analysis",
+  "files": [
+   "ci-q39-storage-out.json",
+   "fvis03-history-card.png",
+   "fvis03-storage-after-scroll.png",
+   "fvis03-storage-before-scroll.png",
+   "fvis03-summary.json"
+  ]
+ },
+ "sha256sums": "SHA256SUMS",
+ "file_count": 41
+}
