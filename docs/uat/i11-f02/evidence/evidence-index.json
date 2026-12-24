@@ -1,0 +1,85 @@
+{
+ "task": "I11-F-02",
+ "checked_sha": "0fc0ebc5611c9175ffbde56aded4f9e6360b70e3",
+ "files": [
+  {
+   "path": "evidence/f02-baseline-state.json",
+   "bytes": 1011,
+   "sha256": "bc5f9a30c3f796f8ef38023e034f66291286ab2844457c01fe6ea09d9b18bc37"
+  },
+  {
+   "path": "evidence/f02-results-2.json",
+   "bytes": 15606,
+   "sha256": "3e1490780908904367ca5eb1251f042df35a56a0636120b6697242f7e34cc086"
+  },
+  {
+   "path": "evidence/f02-results-3.json",
+   "bytes": 10319,
+   "sha256": "a2d67d7e5c076237476d97993826e02ad9fde761d577cf9c7325f7b85916c15d"
+  },
+  {
+   "path": "evidence/f02-results-4.json",
+   "bytes": 5147,
+   "sha256": "6bfe5b1ce6961ca572db1fdebfd3efd3750c0086360f3d69d7ede5dd5ef9b7d4"
+  },
+  {
+   "path": "evidence/f02-scenarios.json",
+   "bytes": 5535,
+   "sha256": "e30cd6b14f1c795d3b158b3fc322a062f40d88249de6b10e09a6312faf9581bf"
+  },
+  {
+   "path": "evidence/screens/admin-audit.png",
+   "bytes": 622566,
+   "sha256": "87348dce47aa42b83f4c5912b09bbd25c68c84845146bea75f6ba79a4089d863"
+  },
+  {
+   "path": "evidence/screens/admin-card-restore.png",
+   "bytes": 67651,
+   "sha256": "8959f5deaa71459cacab78f222d7ce8549a18d745785d2cb3a152701003ba279"
+  },
+  {
+   "path": "evidence/screens/archive-requests.png",
+   "bytes": 87091,
+   "sha256": "48a241a23eb2850e0b5a38489eb87d683243812da88e978f7522de00bc6787aa"
+  },
+  {
+   "path": "evidence/screens/archive-storage.png",
+   "bytes": 59652,
+   "sha256": "abc4f22058c3b653e4ca9f54df1f25ef5bb55083212f34812096fcffc7088e6c"
+  },
+  {
+   "path": "evidence/screens/branch-history-denied.png",
+   "bytes": 21960,
+   "sha256": "9752712238e0dd5d56b287be77585ef58092dd6d905789a04ee50c268de562b1"
+  },
+  {
+   "path": "evidence/screens/branch-packing.png",
+   "bytes": 77968,
+   "sha256": "32a99f92b9bdc889b4ee9b06b44bb2dfbcf0d5e54636f833f98b2ff997966ffe"
+  },
+  {
+   "path": "evidence/screens/branch-requests.png",
+   "bytes": 64389,
+   "sha256": "60e3e301b6c8c3480b9b9595527feaaf2071a30a439245f8647c5432cbd1eb23"
+  },
+  {
+   "path": "evidence/screens/co-custody.png",
+   "bytes": 78563,
+   "sha256": "437e6d9770e28227347903af1546d52cb20f195a24ff7e121c65b9f76ff06520"
+  },
+  {
+   "path": "evidence/screens-index.json",
+   "bytes": 2316,
+   "sha256": "4ac5acca6d7d77426d7f8f7f3a1d18b0400b42ec401e95ecf345243e76fcb427"
+  }
+ ],
+ "scripts": [
+  "scripts/capture_f02.py",
+  "scripts/f02_01.py",
+  "scripts/f02_lib.py",
+  "scripts/f02_run.py",
+  "scripts/f02_run2.py",
+  "scripts/f02_run3.py",
+  "scripts/f02_run4.py"
+ ]
+}

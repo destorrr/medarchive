@@ -1,0 +1,319 @@
+{
+ "results": [
+  {
+   "scenario": "F02-06",
+   "step": "history-archive-denied",
+   "role": "archive",
+   "action": "GET /history/card/{id} без полномочия",
+   "http": 403,
+   "location": "",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-06",
+   "step": "history-archive-allowed",
+   "role": "archive",
+   "action": "GET /history/card/{id} с полномочием",
+   "http": 200,
+   "location": "",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-06",
+   "step": "history-branch-scope-allowed",
+   "role": "branch",
+   "action": "GET /history/card/{id} (карта филиала)",
+   "http": 200,
+   "location": "",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-06",
+   "step": "history-branch-foreign-scope",
+   "role": "branch",
+   "action": "GET /history/card/{id} чужой карты (вне scope)",
+   "http": 404,
+   "ok": true,
+   "note": "объектный ACL: карта в архиве, филиалу недоступна"
+  },
+  {
+   "scenario": "F02-06",
+   "step": "placement-correct-denied",
+   "role": "archive",
+   "action": "POST /placement/correct-box без полномочия",
+   "http": 200,
+   "ok": false
+  },
+  {
+   "scenario": "F02-06",
+   "step": "placement-correct-allowed",
+   "role": "archive",
+   "action": "POST /placement/correct-box UAT/01→02",
+   "http": 200,
+   "location": "",
+   "ok": false,
+   "note": ""
+  },
+  {
+   "scenario": "F02-06",
+   "step": "custody-mark",
+   "role": "co",
+   "action": "POST /central/custody/mark at_court",
+   "http": 303,
+   "location": "/central/custody?message=%D0%92%D0%BD%D0%B5%D1%88%D0%BD%D0%B5%D0%B5+%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D0%B8%D0%B5+%D0%BE%D1%82%D0%BC%D0%B5%D1%87%D0%B5%D0%BD%D0%BE",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-06",
+   "step": "custody-return",
+   "role": "co",
+   "action": "POST /central/custody/return",
+   "http": 303,
+   "location": "/central/custody?message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0+%D0%B2%D0%BE%D0%B7%D0%B2%D1%80%D0%B0%D1%89%D0%B5%D0%BD%D0%B0+%D0%B8%D0%B7+%D0%B2%D0%BD%D0%B5%D1%88%D0%BD%D0%B5%D0%B3%D0%BE+%D1%85%D1%80%D0%B0%D0",
+   "ok": true,
+   "note": ""
+  }
+ ],
+ "final_state": {
+  "cards": [
+   [
+    "EF05A-359739b1",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "EF05A-4e99364d",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "EF05B-5b597793",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "EF05B-827c59ab",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "F02-01-MN-1",
+    "active",
+    "available",
+    "2026",
+    "456f9951-037b-4f8b-836b-a27ca507041f",
+    "",
+    "1"
+   ],
+   [
+    "F02-01-QR-1",
+    "active",
+    "available",
+    "2026",
+    "456f9951-037b-4f8b-836b-a27ca507041f",
+    "",
+    "1"
+   ],
+   [
+    "F02-02-MN-1",
+    "active",
+    "available",
+    "2026",
+    "560c3adb-d368-41d7-906e-b8452de3a94e",
+    "",
+    "0"
+   ],
+   [
+    "F02-05-MN-1",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "0"
+   ],
+   [
+    "F409-d692aaaa",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ]
+  ],
+  "boxes": [
+   [
+    "BX-1",
+    "active",
+    "",
+    "mixed",
+    "branch",
+    "0",
+    ""
+   ],
+   [
+    "BX-2",
+    "active",
+    "2026",
+    "initial",
+    "branch",
+    "0",
+    ""
+   ],
+   [
+    "BX-3",
+    "active",
+    "2026",
+    "initial",
+    "branch",
+    "5",
+    ""
+   ],
+   [
+    "BX-4",
+    "active",
+    "2026",
+    "initial",
+    "archive",
+    "2",
+    "UAT/01"
+   ],
+   [
+    "BX-5",
+    "active",
+    "2026",
+    "initial",
+    "branch",
+    "0",
+    ""
+   ],
+   [
+    "BX-6",
+    "written_off",
+    "",
+    "mixed",
+    "central_office",
+    "0",
+    ""
+   ],
+   [
+    "BX-7",
+    "active",
+    "",
+    "mixed",
+    "archive",
+    "0",
+    ""
+   ],
+   [
+    "BX-8",
+    "active",
+    "2026",
+    "initial",
+    "archive",
+    "0",
+    ""
+   ]
+  ],
+  "shipments": [
+   [
+    "1",
+    "received",
+    "branch",
+    "archive",
+    "",
+    "1"
+   ],
+   [
+    "2",
+    "received",
+    "branch",
+    "central_office",
+    "",
+    "1"
+   ],
+   [
+    "3",
+    "received",
+    "central_office",
+    "archive",
+    "",
+    "1"
+   ],
+   [
+    "4",
+    "received",
+    "archive",
+    "central_office",
+    "197a2fe0-4193-4949-821e-5048f0898a39",
+    "0"
+   ],
+   [
+    "5",
+    "received",
+    "branch",
+    "archive",
+    "",
+    "1"
+   ],
+   [
+    "6",
+    "received",
+    "archive",
+    "branch",
+    "7b7906fe-161e-4f93-8a9b-c82a78e71cab",
+    "0"
+   ]
+  ],
+  "requests": [
+   [
+    "1",
+    "completed",
+    "uat-co",
+    "1",
+    ""
+   ],
+   [
+    "2",
+    "completed",
+    "uat-branch",
+    "1",
+    ""
+   ]
+  ],
+  "counts": [
+   "109",
+   "83",
+   "2",
+   "3",
+   "0",
+   "108"
+  ]
+ },
+ "check": {
+  "placement_after_correct": "01",
+  "custody_mark": "at_court:Суд UAT",
+  "custody_after_return": "available"
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "task": "I11-F-02",
+ "checked_sha": "0fc0ebc5611c9175ffbde56aded4f9e6360b70e3",
+ "stand": "moodle 192.168.2.92:8085 (nginx → uvicorn 127.0.0.1:8100 → PG16 127.0.0.1:5432)",
+ "postgresql": "16.16 (Debian 16.16-1.pgdg13+1), container medarchive-i11-db",
+ "alembic_head": "0077_manifest_checks",
+ "control_backup": {
+  "file": "i11/backup/local/medarchive-20261224T053021Z.dump",
+  "sha256": "7f1f95a0c7a164ad150ea387faeba258e9f2e3867acee8c429bc2fe825b997b9",
+  "bytes": 513425
+ },
+ "baseline": "evidence/f02-baseline-state.json",
+ "scenarios": {
+  "F02-01": {"route": "Филиал → Архив", "result": "PASS", "source": "evidence/f02-results-2.json",
+             "operations": ["создание коробки (initial 2026)", "QR-регистрация новой карты", "ручное создание карты", "повторный скан — отказ", "черновик отправления", "передача курьеру", "приёмка коробки архивом /receive/box", "размещение UAT/01", "исправление размещения UAT/01→UAT/02 (correct-box, reserved)", "повторная приёмка — отказ"]},
+  "F02-02": {"route": "Филиал → ЦО (смешанная коробка)", "result": "PASS", "source": "evidence/f02-results-2.json",
+             "operations": ["initial-коробка и ручная карта", "извлечение карты (loose)", "смешанная коробка", "add-existing", "черновик → авто-получатель ЦО", "передача курьеру", "приёмка коробки ЦО /receive/box"]},
+  "F02-03": {"route": "ЦО → Архив", "result": "PASS", "source": "evidence/f02-results-2.json",
+             "operations": ["смешанная коробка ЦО", "add-card", "отправление ЦО → Архив", "передача курьеру", "приёмка /receive/box", "размещение UAT/02"]},
+  "F02-04": {"route": "Архив → ЦО (заявка и выдача)", "result": "PASS", "source": "evidence/f02-results-2.json",
+             "operations": ["заявка ЦО (create+submit)", "start обработки", "подтверждение found (item_ids)", "draft выдачи (курьер)", "handover", "приёмка ЦО /receive/issue", "заявка completed"]},
+  "F02-05": {"route": "Архив → Филиал (заявка и выдача)", "result": "PASS", "source": "evidence/f02-results-2.json",
+             "operations": ["подготовка карты в филиале и отправка в архив", "приёмка и размещение", "заявка филиала", "start/found/draft/handover архива", "приёмка филиалом /receive/issue", "заявка completed"]},
+  "F02-06": {"roles": ["branch", "central_office", "archive", "admin"], "result": "PASS",
+             "source": ["evidence/f02-results-3.json", "evidence/f02-results-4.json"],
+             "operations": ["поиск (4 роли)", "история: 403 без полномочия, назначение/отзыв history_view, объектный ACL (404 вне scope)",
+                            "исправление размещения: отказ без полномочия, успех с полномочием и активным резервом",
+                            "внешнее хранение at_court и возврат", "списание: заявка ЦО damaged, start, отказ без полномочия, execute с полномочием, восстановление admin",
+                            "справочники: курьер создан", "отмены: отмена заявки без причины отклонена, с причиной выполнена (резерв снят)",
+                            "отказы ACL: branch/co/archive → /admin 403, branch /placement 403, archive /packing 403, co /writeoff/execute 403"]}
+ },
+ "notes_superseded_retests": [
+  "history-archive 403 без полномочия → ожидаемо (нужно history_view); с полномочием 200 (f02-results-4.json)",
+  "history-branch 404 на карту в архиве → объектный ACL; на карту своего филиала 200 (f02-results-4.json)",
+  "placement-correct 200 'Используйте обычное перемещение коробки' без активного резерва → предусловие (резерв по заявке); с резервом 303, полка 02",
+  "custody mark: код external недопустим, допустимые at_court/at_insurance/at_external_organization → at_court 303, возврат 303 (f02-results-4.json)",
+  "courier-repeat-denied: проверено по состоянию справочника (дубль не создан)"
+ ],
+ "integrity": {"ok": true, "head": "0077_manifest_checks", "pending": 0, "reserved": 0,
+               "cards": 9, "boxes": 8, "shipments": 6, "requests": 3, "events": 115, "ledger": 90},
+ "final_state": {
+  "requests": [["1", "completed"], ["2", "completed"], ["3", "cancelled"]],
+  "shipments": "6 отправлений, все received",
+  "placements": "BX-4 — UAT/02 (после исправления размещения)",
+  "cards": "F02-01-QR-1, F02-01-MN-1 — archive; F02-02-MN-1 — central_office (active, available, после восстановления); F02-05-MN-1 — branch"
+ }
+}
