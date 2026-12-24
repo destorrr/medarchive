@@ -1,0 +1,81 @@
+{
+ "base": "http://192.168.2.92:8085",
+ "viewport": {
+  "width": 1440,
+  "height": 900
+ },
+ "screens": [
+  {
+   "role": "admin",
+   "route": "/admin/card-restore?query=F02-02-MN-1",
+   "state": "восстановление карты",
+   "file": "screens/admin-card-restore.png",
+   "http": 200,
+   "bytes": 67651,
+   "sha256": "8959f5deaa71459cacab78f222d7ce8549a18d745785d2cb3a152701003ba279"
+  },
+  {
+   "role": "admin",
+   "route": "/admin/audit",
+   "state": "журнал аудита",
+   "file": "screens/admin-audit.png",
+   "http": 200,
+   "bytes": 622566,
+   "sha256": "87348dce47aa42b83f4c5912b09bbd25c68c84845146bea75f6ba79a4089d863"
+  },
+  {
+   "role": "branch",
+   "route": "/packing",
+   "state": "коробки филиала",
+   "file": "screens/branch-packing.png",
+   "http": 200,
+   "bytes": 77968,
+   "sha256": "32a99f92b9bdc889b4ee9b06b44bb2dfbcf0d5e54636f833f98b2ff997966ffe"
+  },
+  {
+   "role": "branch",
+   "route": "/requests/grouped",
+   "state": "заявки филиала",
+   "file": "screens/branch-requests.png",
+   "http": 200,
+   "bytes": 64389,
+   "sha256": "60e3e301b6c8c3480b9b9595527feaaf2071a30a439245f8647c5432cbd1eb23"
+  },
+  {
+   "role": "branch",
+   "route": "/history/card/0b04d602-b15a-4e18-a2df-3e0d52ca6e2c",
+   "state": "история без полномочия",
+   "file": "screens/branch-history-denied.png",
+   "http": 403,
+   "bytes": 21960,
+   "sha256": "9752712238e0dd5d56b287be77585ef58092dd6d905789a04ee50c268de562b1"
+  },
+  {
+   "role": "co",
+   "route": "/central/custody",
+   "state": "реестр карт ЦО",
+   "file": "screens/co-custody.png",
+   "http": 200,
+   "bytes": 78563,
+   "sha256": "437e6d9770e28227347903af1546d52cb20f195a24ff7e121c65b9f76ff06520"
+  },
+  {
+   "role": "archive",
+   "route": "/storage",
+   "state": "хранение архива",
+   "file": "screens/archive-storage.png",
+   "http": 200,
+   "bytes": 59652,
+   "sha256": "abc4f22058c3b653e4ca9f54df1f25ef5bb55083212f34812096fcffc7088e6c"
+  },
+  {
+   "role": "archive",
+   "route": "/requests/archive/grouped?register=completed",
+   "state": "заявки архива (завершённые)",
+   "file": "screens/archive-requests.png",
+   "http": 200,
+   "bytes": 87091,
+   "sha256": "48a241a23eb2850e0b5a38489eb87d683243812da88e978f7522de00bc6787aa"
+  }
+ ]
+}

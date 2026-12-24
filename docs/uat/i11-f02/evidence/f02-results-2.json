@@ -1,0 +1,623 @@
+{
+ "results": [
+  {
+   "scenario": "F02-01",
+   "step": "07-archive-receive-box",
+   "role": "archive",
+   "action": "POST /receive/box actual_count=2",
+   "http": null,
+   "ok": true,
+   "note": "результат первого запуска f02_run.py; HTTP-ответ не сохранён (скрипт завершился исключением до записи); состояние подтверждено по БД (shipment received, карты в архиве)",
+   "derived": true
+  },
+  {
+   "scenario": "F02-01",
+   "step": "09-repeat-receive-denied",
+   "role": "archive",
+   "action": "повторная приёмка принятой коробки",
+   "http": 200,
+   "location": "",
+   "ok": true
+  },
+  {
+   "scenario": "F02-02",
+   "step": "08-co-receive-box",
+   "role": "co",
+   "action": "POST /receive/box actual_count=1",
+   "http": 303,
+   "expected": 303,
+   "location": "/receive?selected_shipment=94c225cd-e516-469f-852c-497858540545&message=%D0%9A%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%B0%20%D0%BF%D1%80%D0%B8%D0%BD%D1%8F%D1%82%D0%B0.%20%D0%9A%D0%B0%D1%80%D1%82%D1%8B%20%D0%",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-03",
+   "step": "01-co-box",
+   "role": "co",
+   "action": "POST /central/packing/new-box",
+   "http": 303,
+   "expected": 303,
+   "location": "/central/packing?box_id=30a78288-2a7b-401c-9597-db172539042e&message=%D0%9A%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%B0%20BX-7%20%D1%81%D0%BE%D0%B7%D0%B4%D0%B0%D0%BD%D0%B0.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-03",
+   "step": "02-add-card",
+   "role": "co",
+   "action": "POST /central/packing/add-card",
+   "http": 303,
+   "expected": 303,
+   "location": "/central/packing?box_id=30a78288-2a7b-401c-9597-db172539042e&message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0+%D0%B4%D0%BE%D0%B1%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B0+%D0%B2+%D0%BA%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-03",
+   "step": "03-draft-to-archive",
+   "role": "co",
+   "action": "POST /central/transfer/draft (→ Архив)",
+   "http": 303,
+   "expected": 303,
+   "location": "/shipments/8e7fa4c2-f544-4bc6-8c64-0cd086917cb1?message=%D0%A7%D0%B5%D1%80%D0%BD%D0%BE%D0%B2%D0%B8%D0%BA%20%E2%84%96%203%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D1%91%D0%BD.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-03",
+   "step": "04-handover",
+   "role": "co",
+   "action": "POST /central/transfer/draft/{id}/handover",
+   "http": 303,
+   "expected": 303,
+   "location": "/central/transfer?message=%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D0%B5%D1%80%D0%B5%D0%B4%D0%B0%D0%BD%D0%BE%20%D0%BA%D1%83%D1%80%D1%8C%D0%B5%D1%80%D1%83.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-03",
+   "step": "05-archive-receive",
+   "role": "archive",
+   "action": "POST /receive/box actual_count=1",
+   "http": 303,
+   "expected": 303,
+   "location": "/receive?selected_shipment=8e7fa4c2-f544-4bc6-8c64-0cd086917cb1&message=%D0%9A%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%B0%20%D0%BF%D1%80%D0%B8%D0%BD%D1%8F%D1%82%D0%B0.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-03",
+   "step": "06-place-box",
+   "role": "archive",
+   "action": "POST /placement/box UAT/02",
+   "http": 303,
+   "expected": 303,
+   "location": "/placement?tab=place&message=%D0%9A%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%B0+%D1%80%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-04",
+   "step": "01-co-request-create",
+   "role": "co",
+   "action": "POST /requests/grouped/create",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/grouped?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.&selected_request=197a2fe0-4193-4949-821e-5048f0898a39",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-04",
+   "step": "02-co-request-submit",
+   "role": "co",
+   "action": "POST /requests/grouped/submit",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/grouped?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.&selected_request=197a2fe0-4193-4949-821e-5048f0898a39",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-04",
+   "step": "03-archive-start",
+   "role": "archive",
+   "action": "POST .../grouped/start",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/archive/grouped?selected_request=197a2fe0-4193-4949-821e-5048f0898a39&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-04",
+   "step": "04-archive-found",
+   "role": "archive",
+   "action": "POST .../grouped/found (item_ids)",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/archive/grouped?selected_request=197a2fe0-4193-4949-821e-5048f0898a39&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-04",
+   "step": "05-archive-draft",
+   "role": "archive",
+   "action": "POST .../grouped/draft (курьер)",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/archive/grouped?selected_request=197a2fe0-4193-4949-821e-5048f0898a39&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-04",
+   "step": "06-archive-handover",
+   "role": "archive",
+   "action": "POST .../grouped/handover",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/archive/grouped?selected_request=197a2fe0-4193-4949-821e-5048f0898a39&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-04",
+   "step": "07-co-receive",
+   "role": "co",
+   "action": "POST /receive/issue actual_count=1",
+   "http": 303,
+   "expected": 303,
+   "location": "/central/receive/grouped?selected_shipment=94ea2968-7685-4e8c-94ee-2be7c8cf5afd&message=%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D1%80%D0%B8%D0%BD%D1%8F%D1%82%D0%BE%",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "00-box",
+   "role": "branch",
+   "action": "POST /packing/new-box (initial 2026)",
+   "http": 303,
+   "expected": 303,
+   "location": "/packing?box_id=2f5c9989-32cd-4ade-9b35-a1e929256043",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "01-manual-card",
+   "role": "branch",
+   "action": "POST /packing/manual-card",
+   "http": 303,
+   "expected": 303,
+   "location": "/packing?box_id=2f5c9989-32cd-4ade-9b35-a1e929256043&message=%D0%9A%D0%B0%D1%80%D1%82%D0%B0%20%D0%BD%D0%B0%D1%85%D0%BE%D0%B4%D0%B8%D1%82%D1%81%D1%8F%20%D0%B2%20%D0%BA%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "02-to-archive-draft",
+   "role": "branch",
+   "action": "POST /transfer/drafts (→ Архив)",
+   "http": 303,
+   "expected": 303,
+   "location": "/transfer?message=%D0%A1%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B%20%D1%87%D0%B5%D1%80%D0%BD%D0%BE%D0%B2%D0%B8%D0%BA%D0%B8%20%E2%84%96%205.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "03-handover",
+   "role": "branch",
+   "action": "POST /transfer/draft/{id}/handover",
+   "http": 303,
+   "expected": 303,
+   "location": "/transfer?message=%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D0%B5%D1%80%D0%B5%D0%B4%D0%B0%D0%BD%D0%BE%20%D0%BA%D1%83%D1%80%D1%8C%D0%B5%D1%80%D1%83.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "04-archive-receive",
+   "role": "archive",
+   "action": "POST /receive/box actual_count=1",
+   "http": 303,
+   "expected": 303,
+   "location": "/receive?selected_shipment=9d9ae898-098d-4a36-b6bd-bab24e5079da&message=%D0%9A%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%B0%20%D0%BF%D1%80%D0%B8%D0%BD%D1%8F%D1%82%D0%B0.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "05-place-box",
+   "role": "archive",
+   "action": "POST /placement/box UAT/01",
+   "http": 303,
+   "expected": 303,
+   "location": "/placement?tab=place&message=%D0%9A%D0%BE%D1%80%D0%BE%D0%B1%D0%BA%D0%B0+%D1%80%D0%B0%D0%B7%D0%BC%D0%B5%D1%89%D0%B5%D0%BD%D0%B0",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "06-branch-request",
+   "role": "branch",
+   "action": "POST /requests/grouped/create",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/grouped?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.&selected_request=7b7906fe-161e-4f93-8a9b-c82a78e71cab",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "07-branch-submit",
+   "role": "branch",
+   "action": "POST /requests/grouped/submit",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/grouped?message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.&selected_request=7b7906fe-161e-4f93-8a9b-c82a78e71cab",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "08-archive-start",
+   "role": "archive",
+   "action": "POST .../grouped/start",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/archive/grouped?selected_request=7b7906fe-161e-4f93-8a9b-c82a78e71cab&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "09-archive-found",
+   "role": "archive",
+   "action": "POST .../grouped/found",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/archive/grouped?selected_request=7b7906fe-161e-4f93-8a9b-c82a78e71cab&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "10-archive-draft",
+   "role": "archive",
+   "action": "POST .../grouped/draft",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/archive/grouped?selected_request=7b7906fe-161e-4f93-8a9b-c82a78e71cab&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "11-archive-handover",
+   "role": "archive",
+   "action": "POST .../grouped/handover",
+   "http": 303,
+   "expected": 303,
+   "location": "/requests/archive/grouped?selected_request=7b7906fe-161e-4f93-8a9b-c82a78e71cab&message=%D0%98%D0%B7%D0%BC%D0%B5%D0%BD%D0%B5%D0%BD%D0%B8%D1%8F%20%D1%81%D0%BE%D1%85%D1%80%D0%B0%D0%BD%D0%B5%D0%BD%D1%8B.",
+   "ok": true,
+   "note": ""
+  },
+  {
+   "scenario": "F02-05",
+   "step": "12-branch-receive",
+   "role": "branch",
+   "action": "POST /receive/issue actual_count=1",
+   "http": 303,
+   "expected": 303,
+   "location": "/branch/receive?selected_shipment=231b19ad-26bc-4557-9880-7c2c1074d63c&message=%D0%9E%D1%82%D0%BF%D1%80%D0%B0%D0%B2%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5%20%D0%BF%D1%80%D0%B8%D0%BD%D1%8F%D1%82%D0%BE%20%D0%BF%",
+   "ok": true,
+   "note": ""
+  }
+ ],
+ "scenarios": {
+  "F02-01": {
+   "ok": true,
+   "shipment": "cc4ac8c1-2b05-43ff-a70b-ad12b3836a93",
+   "box": "4448057f-06e2-4db7-a6e5-82f8ac261317",
+   "final": {
+    "shipment": "received",
+    "placement": [
+     [
+      "UAT/01"
+     ]
+    ],
+    "cards": [
+     [
+      "F02-01-QR-1",
+      "active",
+      "available"
+     ],
+     [
+      "F02-01-MN-1",
+      "active",
+      "available"
+     ]
+    ]
+   }
+  },
+  "F02-02": {
+   "ok": true,
+   "shipment": "94c225cd-e516-469f-852c-497858540545",
+   "mixed_box": "61a1866b-277d-4fb6-abca-6dc7f7d11527",
+   "card": "f8631001-518e-4ae0-84c2-6d1558a029b1",
+   "final": {
+    "shipment": "received",
+    "card_loc": "central_office",
+    "mixed_box_status": "written_off"
+   }
+  },
+  "F02-03": {
+   "ok": true,
+   "co_box": "30a78288-2a7b-401c-9597-db172539042e",
+   "shipment": "8e7fa4c2-f544-4bc6-8c64-0cd086917cb1",
+   "card": "f8631001-518e-4ae0-84c2-6d1558a029b1",
+   "final": {
+    "shipment": "received",
+    "card_loc": "archive"
+   }
+  },
+  "F02-04": {
+   "ok": true,
+   "request": "197a2fe0-4193-4949-821e-5048f0898a39",
+   "shipment": "94ea2968-7685-4e8c-94ee-2be7c8cf5afd",
+   "card": "f8631001-518e-4ae0-84c2-6d1558a029b1",
+   "final": {
+    "shipment": "received",
+    "request": "completed",
+    "card_loc": "central_office"
+   }
+  },
+  "F02-05": {
+   "ok": true,
+   "request": "7b7906fe-161e-4f93-8a9b-c82a78e71cab",
+   "shipment": "231b19ad-26bc-4557-9880-7c2c1074d63c",
+   "card": "63ddd2b8-d1bf-4dd9-9794-37260e40647d",
+   "final": {
+    "shipment": "received",
+    "request": "completed",
+    "card_loc": "branch"
+   }
+  }
+ },
+ "state": {
+  "cards": [
+   [
+    "EF05A-359739b1",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "EF05A-4e99364d",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "EF05B-5b597793",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "EF05B-827c59ab",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ],
+   [
+    "F02-01-MN-1",
+    "active",
+    "available",
+    "2026",
+    "456f9951-037b-4f8b-836b-a27ca507041f",
+    "",
+    "1"
+   ],
+   [
+    "F02-01-QR-1",
+    "active",
+    "available",
+    "2026",
+    "456f9951-037b-4f8b-836b-a27ca507041f",
+    "",
+    "1"
+   ],
+   [
+    "F02-02-MN-1",
+    "active",
+    "available",
+    "2026",
+    "560c3adb-d368-41d7-906e-b8452de3a94e",
+    "",
+    "0"
+   ],
+   [
+    "F02-05-MN-1",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "0"
+   ],
+   [
+    "F409-d692aaaa",
+    "active",
+    "available",
+    "2026",
+    "0e53e040-d315-4441-9ecb-bab67d4cb4f4",
+    "",
+    "1"
+   ]
+  ],
+  "boxes": [
+   [
+    "BX-1",
+    "active",
+    "",
+    "mixed",
+    "branch",
+    "0",
+    ""
+   ],
+   [
+    "BX-2",
+    "active",
+    "2026",
+    "initial",
+    "branch",
+    "0",
+    ""
+   ],
+   [
+    "BX-3",
+    "active",
+    "2026",
+    "initial",
+    "branch",
+    "5",
+    ""
+   ],
+   [
+    "BX-4",
+    "active",
+    "2026",
+    "initial",
+    "archive",
+    "2",
+    "UAT/01"
+   ],
+   [
+    "BX-5",
+    "active",
+    "2026",
+    "initial",
+    "branch",
+    "0",
+    ""
+   ],
+   [
+    "BX-6",
+    "written_off",
+    "",
+    "mixed",
+    "central_office",
+    "0",
+    ""
+   ],
+   [
+    "BX-7",
+    "active",
+    "",
+    "mixed",
+    "archive",
+    "0",
+    ""
+   ],
+   [
+    "BX-8",
+    "active",
+    "2026",
+    "initial",
+    "archive",
+    "0",
+    ""
+   ]
+  ],
+  "shipments": [
+   [
+    "1",
+    "received",
+    "branch",
+    "archive",
+    "",
+    "1"
+   ],
+   [
+    "2",
+    "received",
+    "branch",
+    "central_office",
+    "",
+    "1"
+   ],
+   [
+    "3",
+    "received",
+    "central_office",
+    "archive",
+    "",
+    "1"
+   ],
+   [
+    "4",
+    "received",
+    "archive",
+    "central_office",
+    "197a2fe0-4193-4949-821e-5048f0898a39",
+    "0"
+   ],
+   [
+    "5",
+    "received",
+    "branch",
+    "archive",
+    "",
+    "1"
+   ],
+   [
+    "6",
+    "received",
+    "archive",
+    "branch",
+    "7b7906fe-161e-4f93-8a9b-c82a78e71cab",
+    "0"
+   ]
+  ],
+  "requests": [
+   [
+    "1",
+    "completed",
+    "uat-co",
+    "1",
+    ""
+   ],
+   [
+    "2",
+    "completed",
+    "uat-branch",
+    "1",
+    ""
+   ]
+  ],
+  "counts": [
+   "102",
+   "64",
+   "2",
+   "3",
+   "0",
+   "74"
+  ]
+ }
+}

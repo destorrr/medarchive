@@ -1,0 +1,14 @@
+{
+ "ok": true,
+ "head": "0077_manifest_checks",
+ "counts": {
+  "cards": 12,
+  "boxes": 10,
+  "shipments": 7,
+  "requests": 4,
+  "events": 141,
+  "ledger": 111,
+  "pending": 0,
+  "reserved": 0
+ }
+}
